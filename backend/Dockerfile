@@ -46,6 +46,7 @@ WORKDIR /app
 COPY --chown=root:root manage.py ./
 COPY --chown=root:root config ./config
 COPY --chown=root:root common ./common
+COPY --chown=root:root apps ./apps
 
 USER lattice:lattice
 

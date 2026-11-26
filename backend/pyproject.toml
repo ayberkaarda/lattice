@@ -4,8 +4,11 @@ version = "0.1.0"
 description = "Lattice backend: Django REST API and ASGI server."
 requires-python = "==3.14.*"
 dependencies = [
+  "argon2-cffi==25.1.0",
+  "celery[redis]==5.7.0",
   "django==6.1.3",
   "djangorestframework==3.18.3",
+  "djangorestframework-simplejwt==5.5.1",
   "drf-spectacular==0.30.0",
   "psycopg[binary,pool]==3.3.9",
   "pydantic==2.14.4",
@@ -18,11 +21,14 @@ dependencies = [
 [dependency-groups]
 dev = [
   "django-stubs==6.1.2",
+  "djangorestframework-stubs==3.18.2",
+  "factory-boy==3.3.3",
   "mypy==2.4.1",
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
   "pytest-django==4.14.0",
   "ruff==0.17.6",
+  "time-machine==3.6.0",
 ]
 # Kept out of the default environment; run with `uv run --only-group audit pip-audit ...`.
 audit = [
@@ -55,10 +61,14 @@ ignore = [
   "D107",
   # No per-file copyright headers.
   "CPY001",
+  # Django's nested Meta classes are configuration, not API.
+  "D106",
+  # The specification names the domain exceptions (DomainConflict, DomainNotFound, ...).
+  "N818",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = [
+"**/tests/**" = [
   "S101",    # assert is the pytest idiom.
   "PLR2004", # literal status codes and values are the clearest expectation.
   "S105",    # fixed credentials in tests are throwaway fixtures, not secrets.
@@ -70,7 +80,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["common", "config"]
+known-first-party = ["apps", "common", "config"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -80,25 +90,35 @@ warn_unreachable = true
 plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
 exclude = ["^\\.venv/"]
 
+[[tool.mypy.overrides]]
+# Celery and kombu ship no type information; tasks are typed through common.tasks.
+module = ["celery", "celery.*", "kombu", "kombu.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# factory_boy declarations are untyped.
+module = ["apps.*.tests.factories"]
+disallow_untyped_calls = false
+
 [tool.django-stubs]
 django_settings_module = "config.settings.test"
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
-testpaths = ["tests"]
+testpaths = ["tests", "apps"]
 addopts = [
   "--strict-markers",
   "--strict-config",
   "--cov",
   "--cov-report=term-missing",
-  "--no-migrations",
 ]
 filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
-source = ["common", "config"]
+source = ["apps", "common", "config"]
+omit = ["*/tests/*", "*/migrations/*"]
 
 [tool.coverage.report]
 fail_under = 90
