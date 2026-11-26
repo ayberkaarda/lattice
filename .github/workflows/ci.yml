@@ -87,6 +87,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --directory backend --locked
+      - name: Apply the real migrations to an empty database
+        run: uv run --directory backend --locked python manage.py migrate --noinput
       - name: Test with coverage gate
         run: uv run --directory backend --locked pytest
       - name: Check for missing migrations
@@ -96,6 +98,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings.prod
           LATTICE_ALLOWED_HOSTS: lattice.example.com
           LATTICE_ALLOWED_ORIGINS: https://lattice.example.com
+          LATTICE_EMAIL_URL: smtp+starttls://smtp.example.com
         run: uv run --directory backend --locked python manage.py check --deploy --fail-level WARNING
 
   frontend-lint:
