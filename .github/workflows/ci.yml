@@ -44,7 +44,8 @@ jobs:
   backend-test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # About 1600 tests incl. Hypothesis state machines: ~3.5 minutes locally.
+    timeout-minutes: 25
     services:
       db:
         image: postgres:19.0
@@ -178,10 +179,12 @@ jobs:
         run: >-
           uv run --directory backend --locked python manage.py spectacular
           --validate --fail-on-warn --file ../contracts/openapi.yaml
-      - name: Regenerate the API types
+      - name: Export the shared JSON Schemas
+        run: uv run --directory backend --locked python manage.py export_shared_types
+      - name: Regenerate the API and realtime types
         working-directory: tools/codegen
         run: npm run generate
-      - name: Fail on uncommitted or untracked generated output
+      - name: Fail on uncommitted or untracked generated output (OpenAPI, shared schemas, generated types)
         run: |
           git add --intent-to-add --all
           git diff --exit-code
