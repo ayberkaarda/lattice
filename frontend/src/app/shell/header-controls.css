@@ -1,0 +1,27 @@
+/* Header buttons and their menus; shared by the menus and the placeholders shown before them. */
+
+.account-trigger {
+  padding-inline: var(--space-1) var(--space-2);
+}
+
+.theme-trigger {
+  padding-inline: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.menu-meta {
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 40rem) {
+  .account-trigger {
+    padding-inline: var(--space-1);
+  }
+
+  .theme-trigger {
+    padding-inline: var(--space-2);
+  }
+}

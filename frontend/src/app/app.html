@@ -1,8 +1,66 @@
-<a class="skip-link" href="#main" i18n="@@shell.skipLink">Skip to main content</a>
+<a class="skip-link" href="#main" (click)="skipToMain($event)" i18n="@@shell.skipLink"
+  >Skip to main content</a
+>
 <header class="shell-header">
-  <a class="brand" routerLink="/" i18n="@@shell.brand">Lattice</a>
-  <span class="tagline" i18n="@@shell.tagline">Collaborative mind mapping</span>
+  <div class="shell-bar">
+    <a class="brand" routerLink="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path class="brand-lines" d="M8.6 10.6 15.6 7.3M8.6 13.4l7 3.3" />
+        <circle class="brand-node brand-root" cx="6" cy="12" r="3.25" />
+        <circle class="brand-node" cx="18" cy="6.25" r="2.5" />
+        <circle class="brand-node" cx="18" cy="17.75" r="2.5" />
+      </svg>
+      <span i18n="@@shell.brand">Lattice</span>
+    </a>
+
+    @if (user(); as user) {
+      <nav class="shell-nav" i18n-aria-label="@@shell.nav.label" aria-label="Main">
+        <a
+          class="nav-link"
+          [routerLink]="home"
+          routerLinkActive="is-active"
+          ariaCurrentWhenActive="page"
+          i18n="@@shell.nav.workspaces"
+          >Workspaces</a
+        >
+      </nav>
+
+      <div class="shell-end">
+        @defer (on idle; on interaction) {
+          <app-account-menu [user]="user" [claimFocus]="placeholderFocused()" />
+        } @placeholder {
+          <button
+            appButton
+            variant="ghost"
+            class="account-trigger"
+            [attr.aria-haspopup]="'menu'"
+            (focus)="placeholderFocused.set(true)"
+          >
+            <app-account-badge [user]="user" />
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="shell-end">
+        @defer (on idle; on interaction) {
+          <app-theme-menu [claimFocus]="placeholderFocused()" />
+        } @placeholder {
+          <button
+            appButton
+            variant="ghost"
+            class="theme-trigger"
+            [attr.aria-haspopup]="'menu'"
+            [attr.aria-label]="themeTriggerLabel()"
+            (focus)="placeholderFocused.set(true)"
+          >
+            <app-theme-badge />
+          </button>
+        }
+      </div>
+    }
+  </div>
 </header>
+
 <main id="main" class="shell-main" tabindex="-1">
   <router-outlet />
 </main>
