@@ -20,6 +20,17 @@ x-backend-env: &backend-env
   LATTICE_EMAIL_URL: smtp://mailpit:1025
   LATTICE_EMAIL_FROM: Lattice <no-reply@localhost>
   LATTICE_FRONTEND_URL: https://localhost:${LATTICE_TEST_EDGE_PORT:-58443}
+  # Optional limits: unset stays unset, so the backend's own defaults apply.
+  LATTICE_MAX_NODES_PER_MAP:
+  LATTICE_MAX_TREE_DEPTH:
+  LATTICE_MAX_LINKS_PER_MAP:
+  LATTICE_MAX_MAPS_PER_WORKSPACE:
+  LATTICE_MAX_NODE_TEXT_LENGTH:
+  LATTICE_MAX_LINK_LABEL_LENGTH:
+  LATTICE_MAX_STYLE_BYTES:
+  LATTICE_MAX_SETTINGS_BYTES:
+  LATTICE_MAX_EXPORT_BYTES:
+  LATTICE_MAX_CONCURRENT_EXPORTS:
   # uvicorn trusts X-Forwarded-* only from these addresses. The edge address is
   # not fixed inside the compose network, so this isolated stack trusts all.
   FORWARDED_ALLOW_IPS: "*"
