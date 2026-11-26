@@ -163,7 +163,7 @@ class WorkspaceDetailView(PrivateMixin, APIView):
         tags=WORKSPACE_TAGS,
         operation_id="workspaces_destroy",
         parameters=[SLUG_PARAMETER],
-        responses={204: None, **problems(401, 403, 404)},
+        responses={204: None, **problems(401, 403, 404, 503)},
         description="Owners only. Deletes the workspace with its members and invitations.",
     )
     def delete(self, request: Request, slug: str) -> Response:
@@ -209,7 +209,7 @@ class MemberDetailView(PrivateMixin, APIView):
         request=serializers.MemberRoleSerializer,
         responses={
             200: serializers.MemberSerializer,
-            **problems(400, 401, 403, 404, 409, 415, 422),
+            **problems(400, 401, 403, 404, 409, 415, 422, 503),
         },
         description="Owners only. Writes role only; the last owner cannot be demoted.",
     )
@@ -234,7 +234,7 @@ class MemberDetailView(PrivateMixin, APIView):
         tags=MEMBER_TAGS,
         operation_id="members_destroy",
         parameters=[SLUG_PARAMETER, USER_ID_PARAMETER],
-        responses={204: None, **problems(401, 403, 404, 409)},
+        responses={204: None, **problems(401, 403, 404, 409, 503)},
         description=(
             "Owners remove any member; every member may remove themselves (leave). "
             "The last owner can neither be removed nor leave."
