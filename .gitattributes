@@ -1,2 +1,29 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize all text files to LF in the repository and the working tree.
+* text=auto eol=lf
+
+# Files executed or parsed inside Linux containers must stay LF.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Windows-native scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.gif binary
+*.ico binary
+*.jpg binary
+*.pdf binary
+*.png binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+
+# Generated files, collapsed in diffs.
+backend/uv.lock linguist-generated=true
+frontend/package-lock.json linguist-generated=true
+tools/codegen/package-lock.json linguist-generated=true
