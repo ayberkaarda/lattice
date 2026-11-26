@@ -19,6 +19,7 @@ PRODUCTION_ENV = EnvSettings.model_validate(
         "allowed_origins": "https://app.example.com",
         "database_url": "postgresql://lattice:pw@db:5432/lattice",
         "redis_url": "redis://redis:6379/0",
+        "email_url": "smtp+starttls://smtp.example.com",
     }
 )
 
@@ -101,4 +102,28 @@ def test_dev_settings_pick_log_renderer(monkeypatch: pytest.MonkeyPatch, *, tty:
 def test_asgi_application_is_django_handler() -> None:
     asgi = _fresh_import("config.asgi")
 
-    assert isinstance(asgi.application, ASGIHandler)
+    assert isinstance(asgi.django_application, ASGIHandler)
+    assert asgi.application.app is asgi.django_application
+    assert asgi.application.max_body_bytes == 256 * 1024
+
+
+@pytest.mark.parametrize("insecure", [False, True])
+def test_dev_settings_can_switch_to_an_insecure_dev_cookie(
+    monkeypatch: pytest.MonkeyPatch, *, insecure: bool
+) -> None:
+    monkeypatch.setenv("LATTICE_DEV_INSECURE_COOKIE", str(insecure).lower())
+    monkeypatch.delitem(sys.modules, "config.settings.base")
+
+    dev = _fresh_import("config.settings.dev")
+
+    expected = ("lattice_rt_dev", False) if insecure else ("__Host-lattice_rt", True)
+    assert expected == (dev.LATTICE_REFRESH_COOKIE_NAME, dev.LATTICE_REFRESH_COOKIE_SECURE)
+
+
+def test_production_pins_the_host_cookie(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(base, "ENV", PRODUCTION_ENV)
+
+    prod = _fresh_import("config.settings.prod")
+
+    assert prod.LATTICE_REFRESH_COOKIE_NAME == "__Host-lattice_rt"
+    assert prod.LATTICE_REFRESH_COOKIE_SECURE is True

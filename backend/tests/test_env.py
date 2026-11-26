@@ -17,6 +17,7 @@ VALID_ENV = {
     "LATTICE_DATABASE_URL": "postgresql://lattice:p%40ss%2Fword@db.internal:6543/lattice",
     "LATTICE_REDIS_URL": "redis://redis.internal:6379/0",
     "LATTICE_LOG_LEVEL": "WARNING",
+    "LATTICE_EMAIL_URL": "smtp+starttls://mailer:secret@smtp.example.com",
 }
 
 
@@ -158,6 +159,8 @@ def test_production_accepts_safe_configuration() -> None:
         ({"secret_key": "django-insecure-" + "x" * 60}, "LATTICE_SECRET_KEY must be at least 50"),
         ({"allowed_hosts": "*"}, "LATTICE_ALLOWED_HOSTS must not contain '*'"),
         ({"allowed_origins": "http://app.example.com"}, "LATTICE_ALLOWED_ORIGINS must use https"),
+        ({"email_url": "console:"}, "LATTICE_EMAIL_URL must be an smtp://"),
+        ({"dev_insecure_cookie": "true"}, "LATTICE_DEV_INSECURE_COOKIE must be false"),
     ],
 )
 def test_production_rejects_unsafe_configuration(changes: dict[str, str], problem: str) -> None:
