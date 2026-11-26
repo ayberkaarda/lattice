@@ -1,0 +1,217 @@
+"""Environment configuration, validated once at startup.
+
+Every runtime setting that differs between environments comes from a
+``LATTICE_*`` environment variable (or a ``.env`` file at the repository root
+for local development). Invalid or missing values stop the process before
+Django finishes loading, with a message that names the variables but never
+echoes their values.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Literal
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
+from pydantic import AnyUrl, Field, SecretStr, ValidationError, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ENV_FILE = REPO_ROOT / ".env"
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+CommaList = Annotated[tuple[str, ...], NoDecode]
+
+POSTGRES_SCHEMES = frozenset({"postgres", "postgresql"})
+REDIS_SCHEMES = frozenset({"redis", "rediss"})
+PRODUCTION_SECRET_MIN_LENGTH = 50
+
+
+def _one_of(*choices: str) -> Callable[[str, str], None]:
+    def check(name: str, value: str) -> None:
+        if value not in choices:
+            msg = f"{name} must be one of {', '.join(choices)}"
+            raise ValueError(msg)
+
+    return check
+
+
+def _positive_int(name: str, value: str) -> None:
+    if not value.isdigit() or int(value) <= 0:
+        msg = f"{name} must be a positive integer"
+        raise ValueError(msg)
+
+
+def _non_empty(name: str, value: str) -> None:
+    if not value:
+        msg = f"{name} must not be empty"
+        raise ValueError(msg)
+
+
+# libpq connection parameters accepted in the query string of LATTICE_DATABASE_URL.
+# Anything else is rejected so no option is ever silently dropped.
+DATABASE_URL_OPTIONS: Mapping[str, Callable[[str, str], None]] = {
+    "sslmode": _one_of("disable", "allow", "prefer", "require", "verify-ca", "verify-full"),
+    "sslrootcert": _non_empty,
+    "sslcert": _non_empty,
+    "sslkey": _non_empty,
+    "sslcrl": _non_empty,
+    "application_name": _non_empty,
+    "connect_timeout": _positive_int,
+    "target_session_attrs": _one_of(
+        "any", "read-write", "read-only", "primary", "standby", "prefer-standby"
+    ),
+}
+
+# redis-py URL options accepted in LATTICE_REDIS_URL; all of them need rediss://.
+# The database number goes in the path. Timeouts and retries are set in code.
+REDIS_URL_TLS_OPTIONS: Mapping[str, Callable[[str, str], None]] = {
+    "ssl_cert_reqs": _one_of("none", "optional", "required"),
+    "ssl_ca_certs": _non_empty,
+    "ssl_check_hostname": _one_of("true", "false"),
+}
+
+
+def parse_url_options(
+    query: str, allowed: Mapping[str, Callable[[str, str], None]]
+) -> dict[str, str]:
+    """Parse and validate URL query options; messages name options, never values."""
+    options: dict[str, str] = {}
+    for name, value in parse_qsl(query, keep_blank_values=True):
+        if name not in allowed:
+            # The unknown name itself is not echoed: it is part of the secret URL.
+            msg = f"unsupported connection option (allowed: {', '.join(allowed) or 'none'})"
+            raise ValueError(msg)
+        if name in options:
+            msg = f"repeats connection option {name!r}"
+            raise ValueError(msg)
+        allowed[name](name, value)
+        options[name] = value
+    return options
+
+
+INSECURE_SECRET_PREFIXES = ("django-insecure", "insecure")
+
+
+class EnvSettings(BaseSettings):
+    """Typed view of the ``LATTICE_*`` environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="LATTICE_",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+    )
+
+    secret_key: SecretStr = Field(min_length=32)
+    debug: bool = False
+    allowed_hosts: CommaList = Field(min_length=1)
+    allowed_origins: CommaList = ()
+    database_url: SecretStr
+    redis_url: SecretStr
+    log_level: LogLevel = "INFO"
+
+    @field_validator("allowed_hosts", "allowed_origins", mode="before")
+    @classmethod
+    def _split_comma_list(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(item.strip() for item in value.split(",") if item.strip())
+        return value
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _validate_origins(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for origin in value:
+            parts = urlsplit(origin)
+            if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path:
+                msg = "each origin must look like scheme://host[:port] without a path"
+                raise ValueError(msg)
+        return value
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: SecretStr) -> SecretStr:
+        url = AnyUrl(value.get_secret_value())
+        if url.scheme not in POSTGRES_SCHEMES or not url.host or not (url.path or "").strip("/"):
+            msg = "must be postgresql://user:password@host:port/database"
+            raise ValueError(msg)
+        parse_url_options(urlsplit(value.get_secret_value()).query, DATABASE_URL_OPTIONS)
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def _validate_redis_url(cls, value: SecretStr) -> SecretStr:
+        url = AnyUrl(value.get_secret_value())
+        if url.scheme not in REDIS_SCHEMES or not url.host:
+            msg = "must be redis://host:port/db or rediss://host:port/db"
+            raise ValueError(msg)
+        parts = urlsplit(value.get_secret_value())
+        database = parts.path.strip("/")
+        if database and not database.isdigit():
+            msg = "database must be a non-negative integer in the URL path"
+            raise ValueError(msg)
+        options = parse_url_options(parts.query, REDIS_URL_TLS_OPTIONS)
+        if options and parts.scheme != "rediss":
+            msg = "TLS options require rediss://"
+            raise ValueError(msg)
+        return value
+
+    def database_settings(self) -> dict[str, object]:
+        """Return the Django ``DATABASES['default']`` entry for ``database_url``."""
+        parts = urlsplit(self.database_url.get_secret_value())
+        return {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(parts.path.lstrip("/")),
+            "USER": unquote(parts.username or ""),
+            "PASSWORD": unquote(parts.password or ""),
+            "HOST": parts.hostname or "",
+            "PORT": str(parts.port or 5432),
+        }
+
+    def database_options(self) -> dict[str, str]:
+        """Return the libpq options from the ``database_url`` query string."""
+        query = urlsplit(self.database_url.get_secret_value()).query
+        return parse_url_options(query, DATABASE_URL_OPTIONS)
+
+
+def format_validation_error(error: ValidationError) -> str:
+    """Describe a validation error by variable name and reason, never by value."""
+    lines = []
+    for item in error.errors(include_input=False, include_url=False):
+        field = ".".join(str(part) for part in item["loc"]) or "?"
+        lines.append(f"  LATTICE_{field.upper()}: {item['msg']}")
+    return "Invalid environment configuration:\n" + "\n".join(lines)
+
+
+def load_env(env_file: Path | None = DEFAULT_ENV_FILE) -> EnvSettings:
+    """Load and validate the environment, raising ``ImproperlyConfigured`` on failure.
+
+    Real environment variables take precedence over ``env_file``; a missing
+    file is ignored, so containers rely on the environment alone.
+    """
+    try:
+        return EnvSettings(_env_file=env_file)
+    except ValidationError as error:
+        raise ImproperlyConfigured(format_validation_error(error)) from None
+
+
+def require_production_safe(env: EnvSettings) -> None:
+    """Reject settings that must never reach production."""
+    problems = []
+    if env.debug:
+        problems.append("LATTICE_DEBUG must be false")
+    secret = env.secret_key.get_secret_value()
+    if len(secret) < PRODUCTION_SECRET_MIN_LENGTH or secret.startswith(INSECURE_SECRET_PREFIXES):
+        problems.append(
+            f"LATTICE_SECRET_KEY must be at least {PRODUCTION_SECRET_MIN_LENGTH} random characters"
+        )
+    if "*" in env.allowed_hosts:
+        problems.append("LATTICE_ALLOWED_HOSTS must not contain '*'")
+    if any(origin.startswith("http://") for origin in env.allowed_origins):
+        problems.append("LATTICE_ALLOWED_ORIGINS must use https")
+    if problems:
+        raise ImproperlyConfigured("Unsafe production configuration:\n  " + "\n  ".join(problems))
