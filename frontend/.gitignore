@@ -1,0 +1,12 @@
+# Build and tool output
+/dist
+/out-tsc
+/coverage
+/.angular/cache
+/playwright-report
+/test-results
+/blob-report
+
+# Dependencies
+/node_modules
+npm-debug.log*
