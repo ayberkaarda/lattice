@@ -1,0 +1,160 @@
+import { type OperatorFunction, map } from 'rxjs';
+
+import { ApiError } from './api-error';
+import type {
+  AccessToken,
+  Detail,
+  Invitation,
+  InvitationRole,
+  LoginResponse,
+  Member,
+  Role,
+  Schemas,
+  User,
+  Workspace,
+} from './api-schema';
+import type { KeysetPage } from './keyset';
+
+/**
+ * Runtime shape checks for API responses. Every JSON body a client returns is checked here
+ * before the app sees it, so a malformed response becomes an `ApiError` instead of a crash.
+ * Each guard lists every property of its generated type (`Shape<T>` makes a missing key a
+ * compile error), which keeps the checks in step with `api.types.ts`.
+ */
+export type Guard<T> = (value: unknown) => value is T;
+
+type Check = (value: unknown) => boolean;
+
+/** One check per property of `T`, optional properties included. */
+type Shape<T> = { readonly [K in keyof T]-?: Check };
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function objectOf<T>(shape: Shape<T>): Guard<T> {
+  const entries = Object.entries<Check>(shape);
+  return (value: unknown): value is T =>
+    isRecord(value) && entries.every(([key, check]) => check(value[key]));
+}
+
+const isString: Check = (value) => typeof value === 'string';
+const isNonEmptyString: Check = (value) => typeof value === 'string' && value !== '';
+const isBoolean: Check = (value) => typeof value === 'boolean';
+const nullable =
+  (check: Check): Check =>
+  (value) =>
+    value === null || check(value);
+const optional =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
+const oneOf = <V extends string>(allowed: Readonly<Record<V, true>>): Check => {
+  const values: ReadonlySet<string> = new Set(Object.keys(allowed));
+  return (value) => typeof value === 'string' && values.has(value);
+};
+
+/** Avatar images are rendered as URLs, so only `https:` is accepted (no `javascript:`/`data:`). */
+const isHttpsUrl: Check = (value) => {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const ROLES: Readonly<Record<Role, true>> = { owner: true, editor: true, viewer: true };
+const INVITATION_ROLES: Readonly<Record<InvitationRole, true>> = { editor: true, viewer: true };
+const PLANS: Readonly<Record<Schemas['PlanEnum'], true>> = { free: true, team: true };
+
+export const isUser: Guard<User> = objectOf<User>({
+  id: isNonEmptyString,
+  email: isString,
+  display_name: isString,
+  is_email_verified: isBoolean,
+  created_at: isString,
+  avatar_url: optional(nullable(isHttpsUrl)),
+  preferences: optional(isRecord),
+});
+
+export const isAccessToken: Guard<AccessToken> = objectOf<AccessToken>({
+  access: isNonEmptyString,
+  access_expires_at: isString,
+});
+
+export const isLoginResponse: Guard<LoginResponse> = objectOf<LoginResponse>({
+  access: isNonEmptyString,
+  access_expires_at: isString,
+  user: isUser,
+});
+
+export const isDetail: Guard<Detail> = objectOf<Detail>({ detail: isString });
+
+export const isWorkspace: Guard<Workspace> = objectOf<Workspace>({
+  id: isNonEmptyString,
+  slug: isNonEmptyString,
+  name: isString,
+  plan: oneOf(PLANS),
+  role: oneOf(ROLES),
+  created_at: isString,
+  created_by: isString,
+});
+
+export const isMember: Guard<Member> = objectOf<Member>({
+  user_id: isNonEmptyString,
+  email: isString,
+  display_name: isString,
+  avatar_url: nullable(isHttpsUrl),
+  invited_by: nullable(isString),
+  joined_at: isString,
+  role: oneOf(ROLES),
+});
+
+export const isInvitation: Guard<Invitation> = objectOf<Invitation>({
+  id: isNonEmptyString,
+  email: isString,
+  role: oneOf(INVITATION_ROLES),
+  invited_by: isString,
+  created_at: isString,
+  expires_at: isString,
+});
+
+function pageOf<T>(item: Guard<T>): Guard<KeysetPage<T>> {
+  return objectOf<KeysetPage<T>>({
+    next: nullable(isString),
+    previous: nullable(isString),
+    results: (value) => Array.isArray(value) && value.every(item),
+  });
+}
+
+export const isWorkspacePage: Guard<KeysetPage<Workspace>> = pageOf(isWorkspace);
+export const isMemberPage: Guard<KeysetPage<Member>> = pageOf(isMember);
+export const isInvitationPage: Guard<KeysetPage<Invitation>> = pageOf(isInvitation);
+
+/** The error raised for a response body that does not match its contract type. */
+export function invalidResponse(what: string): ApiError {
+  return new ApiError({
+    status: 0,
+    reason: 'UNEXPECTED_RESPONSE',
+    title: 'Invalid response',
+    detail: `The server returned an invalid ${what} response.`,
+  });
+}
+
+/** Asserts a value against `guard`; for httpResource's `parse` option. */
+export function parseWith<T>(guard: Guard<T>, what: string): (value: unknown) => T {
+  return (value) => {
+    if (!guard(value)) {
+      throw invalidResponse(what);
+    }
+    return value;
+  };
+}
+
+/** Operator that lets only bodies matching `guard` through and fails with an `ApiError` otherwise. */
+export function validated<T>(guard: Guard<T>, what: string): OperatorFunction<unknown, T> {
+  return map(parseWith(guard, what));
+}
