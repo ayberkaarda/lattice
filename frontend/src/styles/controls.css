@@ -1,0 +1,75 @@
+/*
+ * Text control styles (input, textarea, select). Global so that an [appInput] control looks the
+ * same whether or not it sits inside an app-form-field.
+ */
+
+.lt-input {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--control-height-md);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+input.lt-input,
+select.lt-input {
+  block-size: var(--control-height-md);
+  padding-block: 0;
+}
+
+.lt-input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.lt-input:hover:not(:disabled, :focus) {
+  border-color: var(--color-text-muted);
+}
+
+.lt-input:focus-visible {
+  border-color: var(--color-focus);
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.lt-input[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+.lt-input[aria-invalid='true']:focus-visible {
+  outline-color: var(--color-danger-text);
+}
+
+.lt-input:disabled {
+  border-color: var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+textarea.lt-input {
+  min-block-size: 6rem;
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+
+select.lt-input {
+  appearance: none;
+  padding-inline-end: var(--space-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
+    linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.05rem) 52%,
+    calc(100% - 0.75rem) 52%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}

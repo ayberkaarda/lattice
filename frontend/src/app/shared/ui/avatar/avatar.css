@@ -1,0 +1,48 @@
+:host {
+  --_size: 2rem;
+
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--_size);
+  block-size: var(--_size);
+  border-radius: 50%;
+  background: var(--cat, var(--color-surface-sunken));
+  color: var(--cat-on, var(--color-text));
+  font-size: calc(var(--_size) * 0.4);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  user-select: none;
+}
+
+:host([data-size='xs']) {
+  --_size: 1.25rem;
+
+  letter-spacing: 0;
+}
+
+:host([data-size='sm']) {
+  --_size: 1.625rem;
+}
+
+:host([data-size='lg']) {
+  --_size: 2.75rem;
+}
+
+:host([data-ring]) {
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+@media (forced-colors: active) {
+  :host {
+    border: 1px solid CanvasText;
+  }
+}

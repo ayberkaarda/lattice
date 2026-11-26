@@ -1,0 +1,26 @@
+:host {
+  display: block;
+  max-inline-size: 18rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-inverse-surface);
+  box-shadow: var(--shadow-2);
+  color: var(--color-inverse-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  animation: lt-tooltip-in var(--duration-fast) var(--ease-enter);
+}
+
+@keyframes lt-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  :host {
+    border: 1px solid CanvasText;
+  }
+}

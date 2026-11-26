@@ -1,0 +1,24 @@
+/*
+ * Styles for elements outside component views: CDK dialog panes and backdrops, and the
+ * dialog action row that consumers project. Component panels style themselves.
+ */
+
+.lt-dialog-backdrop {
+  background: var(--color-backdrop);
+}
+
+.lt-dialog-pane {
+  max-block-size: calc(100dvh - 2 * var(--space-5));
+}
+
+.lt-dialog-pane .cdk-dialog-container {
+  outline: none;
+}
+
+/* Button row projected into app-dialog through the appDialogActions directive. */
+.lt-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
