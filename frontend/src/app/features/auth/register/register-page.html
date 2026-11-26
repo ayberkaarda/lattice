@@ -1,0 +1,72 @@
+<app-auth-card
+  i18n-heading="@@auth.register.heading"
+  heading="Create your account"
+  i18n-lead="@@auth.register.lead"
+  lead="Map ideas together with your team. It takes less than a minute."
+>
+  <form class="form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as failure) {
+      <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+    }
+
+    <app-form-field
+      i18n-label="@@auth.field.displayName"
+      label="Your name"
+      i18n-hint="@@auth.register.nameHint"
+      hint="Shown to people you work with."
+      [error]="visibleError(registerForm.displayName)"
+    >
+      <input appInput type="text" autocomplete="name" [formField]="registerForm.displayName" />
+    </app-form-field>
+
+    <app-form-field
+      i18n-label="@@auth.field.email"
+      label="Email address"
+      [error]="visibleError(registerForm.email)"
+    >
+      <input
+        appInput
+        type="email"
+        autocomplete="email"
+        spellcheck="false"
+        autocapitalize="none"
+        [formField]="registerForm.email"
+      />
+    </app-form-field>
+
+    <app-form-field
+      i18n-label="@@auth.field.password"
+      label="Password"
+      [hint]="passwordHint"
+      [error]="visibleError(registerForm.password)"
+    >
+      <div class="password">
+        <input
+          appInput
+          autocomplete="new-password"
+          [id]="passwordId"
+          [type]="showPassword() ? 'text' : 'password'"
+          [formField]="registerForm.password"
+        />
+        <app-password-toggle [(visible)]="showPassword" [controls]="passwordId" />
+      </div>
+    </app-form-field>
+
+    <button
+      appButton
+      type="submit"
+      variant="primary"
+      size="lg"
+      class="submit"
+      [loading]="registerForm().submitting()"
+      i18n="@@auth.register.submit"
+    >
+      Create account
+    </button>
+  </form>
+
+  <p authCardFooter class="alt" i18n="@@auth.register.haveAccount">
+    Already have an account?
+    <a [routerLink]="screens.login" [queryParams]="returnQuery()">Sign in</a>
+  </p>
+</app-auth-card>
