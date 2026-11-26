@@ -1,0 +1,100 @@
+<div class="page">
+  <a class="back" [routerLink]="listLink">
+    <app-icon name="back" />
+    <span i18n="@@workspaces.shell.back">All workspaces</span>
+  </a>
+
+  @switch (store.status()) {
+    @case ('error') {
+      @if (notFound()) {
+        <app-state-panel
+          [tone]="'error'"
+          heading="Workspace not found"
+          i18n-heading="@@workspaces.shell.notFound.heading"
+          message="It may have been deleted, or you are no longer a member. Ask an owner to invite you again if you need access."
+          i18n-message="@@workspaces.shell.notFound.message"
+        >
+          <a appButton [routerLink]="listLink" i18n="@@workspaces.shell.notFound.back"
+            >Go to your workspaces</a
+          >
+        </app-state-panel>
+      } @else {
+        <app-state-panel
+          [tone]="'error'"
+          heading="We could not open this workspace"
+          i18n-heading="@@workspaces.shell.error.heading"
+          [message]="error()"
+        >
+          <button appButton (click)="retry()" i18n="@@workspaces.shell.error.retry">
+            Try again
+          </button>
+        </app-state-panel>
+      }
+    }
+    @case ('ready') {
+      @if (store.workspace(); as workspace) {
+        <header class="head">
+          <app-workspace-mark [name]="workspace.name" [colorKey]="workspace.id" [size]="'lg'" />
+          <div class="head-text">
+            <h1 class="name">{{ workspace.name }}</h1>
+            <p class="role">
+              <span class="visually-hidden" i18n="@@workspaces.shell.yourRole">Your role:</span>
+              <app-role-badge [role]="workspace.role" />
+            </p>
+          </div>
+        </header>
+
+        <nav class="tabs" aria-label="Workspace sections" i18n-aria-label="@@workspaces.shell.tabs">
+          <a
+            class="tab"
+            [routerLink]="overviewLink()"
+            routerLinkActive="tab--active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            [ariaCurrentWhenActive]="'page'"
+            i18n="@@workspaces.shell.tab.overview"
+            >Overview</a
+          >
+          <a
+            class="tab"
+            [routerLink]="membersLink()"
+            routerLinkActive="tab--active"
+            [ariaCurrentWhenActive]="'page'"
+            i18n="@@workspaces.shell.tab.members"
+            >Members</a
+          >
+          @if (store.canManageMembers()) {
+            <a
+              class="tab"
+              [routerLink]="invitationsLink()"
+              routerLinkActive="tab--active"
+              [ariaCurrentWhenActive]="'page'"
+              i18n="@@workspaces.shell.tab.invitations"
+              >Invitations</a
+            >
+          }
+          @if (store.canRename() || store.canDelete()) {
+            <a
+              class="tab"
+              [routerLink]="settingsLink()"
+              routerLinkActive="tab--active"
+              [ariaCurrentWhenActive]="'page'"
+              i18n="@@workspaces.shell.tab.settings"
+              >Settings</a
+            >
+          }
+        </nav>
+
+        <router-outlet />
+      }
+    }
+    @default {
+      <div class="head" aria-hidden="true">
+        <span class="skeleton mark-skeleton"></span>
+        <span class="skeleton title-skeleton"></span>
+      </div>
+      <p class="visually-hidden" role="status" i18n="@@workspaces.shell.loading">
+        Opening workspace…
+      </p>
+    }
+  }
+</div>

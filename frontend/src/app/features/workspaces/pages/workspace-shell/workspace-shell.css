@@ -1,0 +1,85 @@
+.page {
+  gap: var(--space-5);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.head-text {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.role {
+  display: flex;
+  align-items: center;
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-block-start: calc(-1 * var(--space-1));
+  overflow-x: auto;
+  border-block-end: 1px solid var(--color-border);
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  flex: none;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.tab:hover {
+  color: var(--color-text);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab--active {
+  color: var(--color-text);
+}
+
+.tab--active::after {
+  position: absolute;
+  inset-inline: var(--space-3);
+  inset-block-end: -1px;
+  block-size: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+  content: '';
+}
+
+.mark-skeleton {
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--radius-lg);
+}
+
+.title-skeleton {
+  inline-size: min(18rem, 60%);
+  block-size: 2rem;
+}
+
+@media (forced-colors: active) {
+  .tab--active::after {
+    background: Highlight;
+  }
+}

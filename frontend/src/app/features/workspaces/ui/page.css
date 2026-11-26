@@ -1,0 +1,122 @@
+/* Layout shared by the workspace pages; each page adds its own stylesheet after this one. */
+
+:host {
+  display: block;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-6);
+  inline-size: 100%;
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding-block: var(--space-5) var(--space-8);
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.page-head h1:focus,
+.section-title:focus {
+  outline: none;
+}
+
+.lede {
+  max-inline-size: 52ch;
+  margin-block-start: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.section-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.section-lede {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.panel {
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inline-error {
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+.banner app-icon {
+  margin-block-start: 0.1rem;
+}
+
+.banner--note {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--color-text);
+}
+
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  animation: pulse 1.4s var(--ease-standard) infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (max-width: 40rem) {
+  .page {
+    gap: var(--space-5);
+    padding-block-start: var(--space-3);
+  }
+
+  .page-head h1 {
+    font-size: var(--text-2xl);
+  }
+}

@@ -1,0 +1,44 @@
+.settings {
+  display: grid;
+  gap: var(--space-5);
+  max-inline-size: 40rem;
+}
+
+.settings .panel {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rename {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+
+.banner:focus {
+  outline: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.actions--start {
+  justify-content: flex-start;
+  margin-block-start: var(--space-3);
+}
+
+.danger {
+  border-color: color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+}
+
+.danger .banner {
+  margin-block-start: var(--space-3);
+}
+
+@media (forced-colors: active) {
+  .danger {
+    border-color: CanvasText;
+  }
+}

@@ -1,0 +1,82 @@
+@if (store.isOwner()) {
+  <div class="settings">
+    <section class="panel" [attr.aria-labelledby]="'rename-heading'">
+      <h2 id="rename-heading" class="section-title" i18n="@@workspaces.settings.rename.heading">
+        Name
+      </h2>
+      <p class="section-lede" i18n="@@workspaces.settings.rename.lede">
+        Everyone in the workspace sees the new name straight away.
+      </p>
+      <form class="rename" novalidate (submit)="rename($event)">
+        @if (renameFailure(); as message) {
+          <div #renameBanner class="banner" role="alert" tabindex="-1">
+            <app-icon name="alert" />
+            <span>{{ message }}</span>
+          </div>
+        }
+        <app-form-field
+          label="Workspace name"
+          i18n-label="@@workspaces.settings.rename.label"
+          hint="Its address, {{ address() }}, stays the same."
+          i18n-hint="@@workspaces.settings.rename.hint"
+          [error]="nameError()"
+        >
+          <input
+            #nameInput
+            appInput
+            type="text"
+            name="name"
+            autocomplete="off"
+            [value]="name()"
+            (input)="onInput($event)"
+          />
+        </app-form-field>
+        <div class="actions">
+          <button
+            appButton
+            type="submit"
+            [variant]="'primary'"
+            [disabled]="unchanged()"
+            [loading]="store.renaming()"
+            i18n="@@workspaces.settings.rename.submit"
+          >
+            Save name
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel danger" [attr.aria-labelledby]="'delete-heading'">
+      <h2 id="delete-heading" class="section-title" i18n="@@workspaces.settings.delete.heading">
+        Delete workspace
+      </h2>
+      <p class="section-lede" i18n="@@workspaces.settings.delete.lede">
+        Deletes the workspace and everything in it for every member. This cannot be undone.
+      </p>
+      @if (deleteError(); as message) {
+        <div #deleteBanner class="banner" role="alert" tabindex="-1">
+          <app-icon name="alert" />
+          <span>{{ message }}</span>
+        </div>
+      }
+      <div class="actions actions--start">
+        <button
+          appButton
+          [variant]="'danger'"
+          [loading]="store.deleting()"
+          (click)="remove()"
+          i18n="@@workspaces.settings.delete.open"
+        >
+          Delete workspace…
+        </button>
+      </div>
+    </section>
+  </div>
+} @else {
+  <app-state-panel
+    heading="Only owners change workspace settings"
+    i18n-heading="@@workspaces.settings.forbidden.heading"
+    message="Ask an owner if this workspace needs a new name or should be deleted."
+    i18n-message="@@workspaces.settings.forbidden.message"
+  />
+}

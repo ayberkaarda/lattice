@@ -1,0 +1,180 @@
+<section class="section" [attr.aria-labelledby]="'members-heading'">
+  <div class="section-head">
+    <div>
+      <h2
+        #heading
+        id="members-heading"
+        class="section-title"
+        tabindex="-1"
+        i18n="@@workspaces.members.heading"
+      >
+        Members
+      </h2>
+      <p class="section-lede" i18n="@@workspaces.members.lede">
+        Everyone in this workspace and what they can do.
+      </p>
+    </div>
+    @if (canManage()) {
+      <a appButton [routerLink]="invitationsLink()">
+        <app-icon name="plus" />
+        <span i18n="@@workspaces.members.invite">Invite people</span>
+      </a>
+    }
+  </div>
+
+  @if (store.isSoleOwner()) {
+    <p class="banner banner--note">
+      <app-icon name="alert" />
+      <span i18n="@@workspaces.members.soleOwner"
+        >You are the only owner. To leave the workspace or step down, make another member an owner
+        first.</span
+      >
+    </p>
+  }
+
+  @switch (store.status()) {
+    @case ('error') {
+      <app-state-panel
+        [tone]="'error'"
+        [level]="3"
+        heading="Members could not be loaded"
+        i18n-heading="@@workspaces.members.error.heading"
+        [message]="error()"
+      >
+        <button appButton (click)="retry()" i18n="@@workspaces.members.error.retry">
+          Try again
+        </button>
+      </app-state-panel>
+    }
+    @case ('ready') {
+      @if (store.items().length === 0) {
+        <app-state-panel
+          [level]="3"
+          heading="No members to show"
+          i18n-heading="@@workspaces.members.empty.heading"
+          message="This workspace has no members you can see."
+          i18n-message="@@workspaces.members.empty.message"
+        />
+      } @else {
+        <ul class="list" role="list" [class.list--self-only]="!canManage()">
+          @for (member of store.items(); track member.user_id) {
+            <li
+              #row
+              class="row"
+              tabindex="-1"
+              [attr.aria-busy]="store.busy()[member.user_id] ? 'true' : null"
+            >
+              <app-avatar
+                [name]="member.display_name"
+                [src]="member.avatar_url"
+                [colorKey]="member.user_id"
+                decorative
+              />
+              <div class="who">
+                <span class="name">
+                  {{ member.display_name }}
+                  @if (isSelf(member)) {
+                    <span class="you" i18n="@@workspaces.members.you">(you)</span>
+                  }
+                </span>
+                <span class="email">{{ member.email }}</span>
+              </div>
+              <span class="joined" i18n="@@workspaces.members.joined"
+                >Joined {{ member.joined_at | date: 'mediumDate' }}</span
+              >
+              <app-role-badge class="badge" [role]="member.role" />
+              <div class="actions">
+                @if (canManage()) {
+                  <button
+                    appButton
+                    iconOnly
+                    [variant]="'ghost'"
+                    [size]="'sm'"
+                    [loading]="!!store.busy()[member.user_id]"
+                    [attr.aria-label]="actionsLabel(member)"
+                    [appMenuTrigger]="menu.menu"
+                  >
+                    <app-icon name="more" />
+                  </button>
+                  <app-menu #menu (itemSelected)="onAction(member, $event)">
+                    @for (option of roles; track option.role) {
+                      <div
+                        appMenuItem
+                        [value]="'role:' + option.role"
+                        [disabled]="roleDisabled(member, option.role)"
+                      >
+                        {{ option.label }}
+                      </div>
+                    }
+                    <hr />
+                    @if (isSelf(member)) {
+                      <div
+                        appMenuItem
+                        [value]="'leave'"
+                        [tone]="'danger'"
+                        [disabled]="store.isSoleOwner()"
+                        i18n="@@workspaces.members.menu.leave"
+                      >
+                        Leave workspace
+                      </div>
+                    } @else {
+                      <div
+                        appMenuItem
+                        [value]="'remove'"
+                        [tone]="'danger'"
+                        i18n="@@workspaces.members.menu.remove"
+                      >
+                        Remove from workspace
+                      </div>
+                    }
+                  </app-menu>
+                } @else if (isSelf(member)) {
+                  <button
+                    appButton
+                    [size]="'sm'"
+                    [loading]="!!store.busy()[member.user_id]"
+                    (click)="leave()"
+                    i18n="@@workspaces.members.leave"
+                  >
+                    Leave
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+        @if (store.hasMore() || store.moreError()) {
+          <div class="more">
+            @if (store.moreError()) {
+              <p class="inline-error" role="alert">{{ moreError() }}</p>
+            }
+            <button
+              appButton
+              [loading]="store.loadingMore()"
+              (click)="loadMore()"
+              i18n="@@workspaces.members.loadMore"
+            >
+              Load more members
+            </button>
+          </div>
+        }
+      }
+    }
+    @default {
+      <p class="visually-hidden" role="status" i18n="@@workspaces.members.loading">
+        Loading members…
+      </p>
+      <ul class="list" role="list" aria-hidden="true">
+        @for (item of [0, 1, 2]; track item) {
+          <li class="row">
+            <span class="skeleton avatar-skeleton"></span>
+            <span class="who">
+              <span class="skeleton line-skeleton"></span>
+              <span class="skeleton line-skeleton line-skeleton--short"></span>
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

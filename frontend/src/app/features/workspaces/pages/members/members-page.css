@@ -1,0 +1,137 @@
+.section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 5rem 2.5rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 4rem;
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Without row menus the only action is the caller's own Leave button. */
+.list--self-only .row {
+  grid-template-columns: auto minmax(0, 1fr) auto 5rem 4.5rem;
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row[aria-busy='true'] {
+  opacity: 0.7;
+}
+
+.who {
+  display: grid;
+  gap: var(--space-0);
+  min-inline-size: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.email {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.joined {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.badge {
+  justify-self: start;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.avatar-skeleton {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius-pill);
+}
+
+.line-skeleton {
+  display: block;
+  block-size: 0.75rem;
+  inline-size: 40%;
+}
+
+.line-skeleton--short {
+  inline-size: 25%;
+}
+
+@media (max-width: 40rem) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'avatar who actions'
+      'avatar badge actions';
+    row-gap: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+
+  .row > app-avatar,
+  .row > .avatar-skeleton {
+    grid-area: avatar;
+    align-self: start;
+  }
+
+  .who {
+    grid-area: who;
+  }
+
+  .badge {
+    grid-area: badge;
+  }
+
+  .actions {
+    grid-area: actions;
+  }
+
+  .joined {
+    display: none;
+  }
+}

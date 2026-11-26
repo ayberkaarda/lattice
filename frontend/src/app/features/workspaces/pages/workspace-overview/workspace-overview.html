@@ -1,0 +1,88 @@
+<div class="overview">
+  <section class="maps panel" [attr.aria-labelledby]="'maps-heading'">
+    <div class="maps-head">
+      <h2 id="maps-heading" class="section-title" i18n="@@workspaces.overview.maps.heading">
+        Maps
+      </h2>
+      <span class="pill" i18n="@@workspaces.overview.maps.status">Not available yet</span>
+    </div>
+    <p class="maps-text" i18n="@@workspaces.overview.maps.text">
+      Mind maps are not part of Lattice yet. When they arrive they will live here, and the members
+      and roles you set up now will apply to them.
+    </p>
+  </section>
+
+  <div class="side">
+    <section class="panel" [attr.aria-labelledby]="'role-heading'">
+      <h2 id="role-heading" class="section-title" i18n="@@workspaces.overview.role.heading">
+        Your role
+      </h2>
+      @if (workspace.role(); as role) {
+        <p class="role-line"><app-role-badge [role]="role" /></p>
+      }
+      <p class="muted">{{ roleSummary() }}</p>
+    </section>
+
+    <section class="panel" [attr.aria-labelledby]="'people-heading'">
+      <h2 id="people-heading" class="section-title" i18n="@@workspaces.overview.members.heading">
+        Members
+      </h2>
+      @switch (members.status()) {
+        @case ('ready') {
+          <p class="muted">{{ memberCount() }}</p>
+          <ul class="faces" role="list">
+            @for (member of preview(); track member.user_id) {
+              <li>
+                <app-avatar
+                  [name]="member.display_name"
+                  [src]="member.avatar_url"
+                  [colorKey]="member.user_id"
+                  [size]="'sm'"
+                  ring
+                />
+              </li>
+            }
+            @if (hiddenCount() > 0) {
+              <li class="more-faces" i18n="@@workspaces.overview.members.more">
+                +{{ hiddenCount() }}
+              </li>
+            }
+          </ul>
+          <a class="link" [routerLink]="membersLink()" i18n="@@workspaces.overview.members.link"
+            >See all members</a
+          >
+        }
+        @case ('error') {
+          <p class="inline-error" role="alert" i18n="@@workspaces.overview.members.error">
+            Members could not be loaded.
+          </p>
+          <button
+            appButton
+            [size]="'sm'"
+            (click)="retryMembers()"
+            i18n="@@workspaces.overview.members.retry"
+          >
+            Try again
+          </button>
+        }
+        @default {
+          <p class="muted" i18n="@@workspaces.overview.members.loading">Loading members…</p>
+        }
+      }
+    </section>
+
+    @if (workspace.workspace(); as current) {
+      <section class="panel" [attr.aria-labelledby]="'details-heading'">
+        <h2 id="details-heading" class="section-title" i18n="@@workspaces.overview.details.heading">
+          Details
+        </h2>
+        <dl class="details">
+          <dt i18n="@@workspaces.overview.details.created">Created</dt>
+          <dd>{{ current.created_at | date: 'longDate' }}</dd>
+          <dt i18n="@@workspaces.overview.details.plan">Plan</dt>
+          <dd>{{ plan() }}</dd>
+        </dl>
+      </section>
+    }
+  </div>
+</div>
