@@ -7,6 +7,8 @@ and only override what differs. All variable input comes from ``config.env``.
 from datetime import timedelta
 from pathlib import Path
 
+from django.utils.csp import CSP
+
 from common.logging import build_logging_config, configure_structlog
 from config.env import load_env
 
@@ -40,9 +42,12 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "common.middleware.RequestContextMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Before CommonMiddleware, so host-validation 400s get the headers too.
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "common.security.ResponseHeadersMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -203,8 +208,16 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
+# Headers on everything Django serves (common.security); the edge adds none
+# to proxied API responses. JSON loads nothing, so the policy denies everything.
+SECURE_CSP = {
+    "default-src": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "form-action": [CSP.NONE],
+    "frame-ancestors": [CSP.NONE],
+}
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = "same-origin"
+SECURE_REFERRER_POLICY = "no-referrer"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 

@@ -84,6 +84,9 @@ def test_production_settings_are_hardened(monkeypatch: pytest.MonkeyPatch) -> No
     assert prod.DEBUG is False
     assert prod.SECURE_SSL_REDIRECT is True
     assert prod.SECURE_HSTS_SECONDS >= 31_536_000
+    assert prod.SECURE_HSTS_INCLUDE_SUBDOMAINS is True
+    assert prod.SECURE_HSTS_PRELOAD is False
+    assert prod.SILENCED_SYSTEM_CHECKS == ["security.W021"]
     assert prod.SESSION_COOKIE_SECURE is True
     assert prod.CSRF_COOKIE_SECURE is True
     assert prod.SECURE_REDIRECT_EXEMPT == [r"^healthz$", r"^readyz$"]
