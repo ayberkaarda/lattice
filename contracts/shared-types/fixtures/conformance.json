@@ -1,0 +1,2714 @@
+{
+  "description": "Conformance cases shared by the backend contract tests and the generated frontend validators: both must accept every valid value and reject every invalid one.",
+  "cases": {
+    "OperationSubmission": {
+      "valid": [
+        {
+          "name": "node.create minimal: first position, empty text and style",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create with anchor, text and full style",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003",
+              "text": "Idea",
+              "style": {
+                "color": "#0f172a",
+                "icon": "idea"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create text of 2000 astral characters (counted as code points)",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create text with newlines and non-ASCII letters",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "Line one\nSatır iki — ünïcode",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.update_text",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3
+            }
+          }
+        },
+        {
+          "name": "node.update_text to empty text",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "",
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "node.update_style sets a colour",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "color": "#a1b2c3"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.update_style removes a key with null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "icon": null
+              }
+            }
+          }
+        },
+        {
+          "name": "node.update_style sets and removes keys",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "color": null,
+                "icon": "star"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.move after a sibling",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            }
+          }
+        },
+        {
+          "name": "node.move to the first position",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null
+            }
+          }
+        },
+        {
+          "name": "node.delete",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41
+            }
+          }
+        },
+        {
+          "name": "node.delete base_seq zero (a map without operations)",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 0
+            }
+          }
+        },
+        {
+          "name": "node.delete with the largest safe base_seq",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 9007199254740991
+            }
+          }
+        },
+        {
+          "name": "link.create without label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": null
+            }
+          }
+        },
+        {
+          "name": "link.create with a 200-character label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          }
+        },
+        {
+          "name": "link.update",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "depends on",
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "link.update clears the label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": null,
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "link.delete",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "map.update_settings sets the layout",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "horizontal"
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings removes the theme",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "theme": null
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings sets both keys",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "radial",
+                "theme": "cobalt"
+              }
+            }
+          }
+        },
+        {
+          "name": "largest client_seq",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 2147483647,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id of another UUID version",
+          "value": {
+            "client_id": "0192f1a0-0000-7000-8000-000000000002",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "a list",
+          "value": [
+            {
+              "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+              "client_seq": 1,
+              "kind": "link.delete",
+              "payload": {
+                "link_id": "0192f1a0-0000-7000-a000-000000000005"
+              }
+            }
+          ]
+        },
+        {
+          "name": "a string",
+          "value": "node.create"
+        },
+        {
+          "name": "null",
+          "value": null
+        },
+        {
+          "name": "missing kind",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "unknown kind",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.explode",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "kind is not a string",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": 3,
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "server-only kind node.restore",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "deleted_by_seq": 42
+            }
+          }
+        },
+        {
+          "name": "server-only kind link.restore",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.restore",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "deleted_by_seq": 7
+            }
+          }
+        },
+        {
+          "name": "kind and payload do not match",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            }
+          }
+        },
+        {
+          "name": "link payload under a node kind",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "depends on",
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "extra envelope member (undo metadata)",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41
+            },
+            "undo_of_seq": 3
+          }
+        },
+        {
+          "name": "extra payload member",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41,
+              "force": true
+            }
+          }
+        },
+        {
+          "name": "missing payload",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete"
+          }
+        },
+        {
+          "name": "payload is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": null
+          }
+        },
+        {
+          "name": "missing client_id",
+          "value": {
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "missing client_seq",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq zero",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 0,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq negative",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": -1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq above 32 bits",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 2147483648,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq as a string",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": "1",
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq fractional",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1.5,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_seq boolean",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": true,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id upper-case",
+          "value": {
+            "client_id": "6F1C2D3E-4B5A-4C6D-8E7F-8091A2B3C4D5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id without hyphens",
+          "value": {
+            "client_id": "6f1c2d3e4b5a4c6d8e7f8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id in braces",
+          "value": {
+            "client_id": "{6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5}",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id as URN",
+          "value": {
+            "client_id": "urn:uuid:6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id not a UUID",
+          "value": {
+            "client_id": "tab-1",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id as a number",
+          "value": {
+            "client_id": 42,
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "client_id with a trailing newline",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5\n",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "node.create node_id is version 4",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d6",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create node_id has the wrong variant",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-c000-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create node_id upper-case",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192F1A0-0000-7000-9ABC-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create node_id is the nil UUID",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "00000000-0000-0000-0000-000000000000",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create parent_id is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": null,
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create parent_id not a UUID",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "root",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create missing after_id",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create after_id upper-case",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192F1A0-0000-7000-8000-000000000003",
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create missing style",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": ""
+            }
+          }
+        },
+        {
+          "name": "node.create style is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": null
+            }
+          }
+        },
+        {
+          "name": "node.create style stores null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": null
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create collapsed is not a style key",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "collapsed": true
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style colour upper-case",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": "#ABCDEF"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style colour short form",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": "#abc"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style colour name",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": "red"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style colour with alpha",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": "#a1b2c3d4"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style colour with trailing CSS",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "color": "#a1b2c3;x"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style icon not in the allowlist",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {
+                "icon": "skull"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.create style is a list",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": []
+            }
+          }
+        },
+        {
+          "name": "node.create text of 2001 characters",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create text with NUL",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "a\u0000b",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create text is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": null,
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.create text is a number",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": 5,
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "node.update_text missing prev_version",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed"
+            }
+          }
+        },
+        {
+          "name": "node.update_text prev_version zero",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 0
+            }
+          }
+        },
+        {
+          "name": "node.update_text prev_version above 32 bits",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 2147483648
+            }
+          }
+        },
+        {
+          "name": "node.update_text prev_version null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": null
+            }
+          }
+        },
+        {
+          "name": "node.update_text text too long",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "prev_version": 3
+            }
+          }
+        },
+        {
+          "name": "node.update_style empty patch",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {}
+            }
+          }
+        },
+        {
+          "name": "node.update_style patch is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": null
+            }
+          }
+        },
+        {
+          "name": "node.update_style unknown key",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "font": "serif"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.update_style invalid colour",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "color": "#GGGGGG"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.update_style empty icon",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "icon": ""
+              }
+            }
+          }
+        },
+        {
+          "name": "node.move missing after_id",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001"
+            }
+          }
+        },
+        {
+          "name": "node.move parent_id is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": null,
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            }
+          }
+        },
+        {
+          "name": "node.delete base_seq beyond the safe integer range",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 9007199254740992
+            }
+          }
+        },
+        {
+          "name": "node.delete missing base_seq",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002"
+            }
+          }
+        },
+        {
+          "name": "link.create link_id is version 4",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d6",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": null
+            }
+          }
+        },
+        {
+          "name": "link.create missing label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006"
+            }
+          }
+        },
+        {
+          "name": "link.create empty label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": ""
+            }
+          }
+        },
+        {
+          "name": "link.create label of 201 characters",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          }
+        },
+        {
+          "name": "link.create label with NUL",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": "\u0000"
+            }
+          }
+        },
+        {
+          "name": "link.create target_id is null",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": null,
+              "label": null
+            }
+          }
+        },
+        {
+          "name": "link.update missing prev_version",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "depends on"
+            }
+          }
+        },
+        {
+          "name": "link.update empty label",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "",
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "link.delete link_id not a UUID",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "5"
+            }
+          }
+        },
+        {
+          "name": "map.update_settings empty patch",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {}
+            }
+          }
+        },
+        {
+          "name": "map.update_settings unknown layout",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "grid"
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings unknown theme",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "theme": "red"
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings unknown key",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "zoom": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings missing patch",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "map.update_settings",
+            "payload": {}
+          }
+        }
+      ]
+    },
+    "CanonicalOperation": {
+      "valid": [
+        {
+          "name": "node.create",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node.create with rebalanced siblings",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": [
+                {
+                  "node_id": "0192f1a0-0000-7000-8000-000000000003",
+                  "position": "Zz",
+                  "version": 4
+                },
+                {
+                  "node_id": "0192f1a0-0000-7000-8000-000000000002",
+                  "position": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "version": 4
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "node.update_text",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3
+            },
+            "result": {
+              "version": 4
+            }
+          }
+        },
+        {
+          "name": "node.update_text from undo carries the inverse payload",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": 40,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Before"
+            },
+            "result": {
+              "version": 5
+            }
+          }
+        },
+        {
+          "name": "server-created operation without client identity",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": null,
+            "client_seq": null,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Before"
+            },
+            "result": {
+              "version": 5
+            }
+          }
+        },
+        {
+          "name": "node.update_style with the merged style",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "color": "#a1b2c3"
+              }
+            },
+            "result": {
+              "style": {
+                "color": "#a1b2c3",
+                "icon": "flag"
+              },
+              "version": 2
+            }
+          }
+        },
+        {
+          "name": "node.move",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            },
+            "result": {
+              "position": "b",
+              "version": 6,
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node.delete",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41
+            },
+            "result": {
+              "node_ids": [
+                "0192f1a0-0000-7000-8000-000000000002",
+                "0192f1a0-0000-7000-8000-000000000003"
+              ],
+              "link_ids": [
+                "0192f1a0-0000-7000-a000-000000000005"
+              ]
+            }
+          }
+        },
+        {
+          "name": "node.restore from redo",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": 44,
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "deleted_by_seq": 42
+            },
+            "result": {
+              "nodes": [
+                {
+                  "id": "0192f1a0-0000-7000-8000-000000000002",
+                  "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                  "position": "a1",
+                  "text": "",
+                  "style": {},
+                  "version": 3
+                }
+              ],
+              "links": [
+                {
+                  "id": "0192f1a0-0000-7000-a000-000000000005",
+                  "source_id": "0192f1a0-0000-7000-8000-000000000002",
+                  "target_id": "0192f1a0-0000-7000-b000-000000000006",
+                  "label": null,
+                  "version": 1
+                }
+              ],
+              "skipped_links": [
+                "0192f1a0-0000-7000-b000-000000000006"
+              ],
+              "rebalanced": [
+                {
+                  "node_id": "0192f1a0-0000-7000-8000-000000000003",
+                  "position": "Zz",
+                  "version": 4
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "style change of the root node",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000001",
+              "style_patch": {
+                "icon": "star"
+              }
+            },
+            "result": {
+              "style": {
+                "icon": "star"
+              },
+              "version": 2
+            }
+          }
+        },
+        {
+          "name": "link.create",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": null
+            },
+            "result": {
+              "link": {
+                "id": "0192f1a0-0000-7000-a000-000000000005",
+                "source_id": "0192f1a0-0000-7000-8000-000000000002",
+                "target_id": "0192f1a0-0000-7000-b000-000000000006",
+                "label": null,
+                "version": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "link.update",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "depends on",
+              "prev_version": 1
+            },
+            "result": {
+              "version": 2
+            }
+          }
+        },
+        {
+          "name": "link.update from undo carries the inverse payload",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": 12,
+            "redo_of_seq": null,
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": null
+            },
+            "result": {
+              "version": 3
+            }
+          }
+        },
+        {
+          "name": "link.delete",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "link.restore",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.restore",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "deleted_by_seq": 7
+            },
+            "result": {
+              "link": {
+                "id": "0192f1a0-0000-7000-a000-000000000005",
+                "source_id": "0192f1a0-0000-7000-8000-000000000002",
+                "target_id": "0192f1a0-0000-7000-b000-000000000006",
+                "label": "x",
+                "version": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "map.update_settings with all keys removed",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": null
+              }
+            },
+            "result": {
+              "settings": {}
+            }
+          }
+        },
+        {
+          "name": "map.update_settings with merged settings",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "horizontal"
+              }
+            },
+            "result": {
+              "settings": {
+                "layout": "horizontal",
+                "theme": "moss"
+              }
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing result",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "result of another kind",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3
+            },
+            "result": {
+              "position": "b",
+              "version": 6,
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "unknown kind",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.copy",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "seq zero",
+          "value": {
+            "seq": 0,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "missing client_id member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "missing undo_of_seq member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "actor_id is null",
+          "value": {
+            "seq": 43,
+            "actor_id": null,
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {}
+          }
+        },
+        {
+          "name": "extra member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {},
+            "created_at": "2026-01-01T00:00:00Z"
+          }
+        },
+        {
+          "name": "link.delete result with a member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "result": {
+              "version": 2
+            }
+          }
+        },
+        {
+          "name": "node.update_text payload with an extra member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3,
+              "force": true
+            },
+            "result": {
+              "version": 4
+            }
+          }
+        },
+        {
+          "name": "node.delete result without nodes",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41
+            },
+            "result": {
+              "node_ids": [],
+              "link_ids": []
+            }
+          }
+        },
+        {
+          "name": "node.restore result without nodes",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "deleted_by_seq": 42
+            },
+            "result": {
+              "nodes": [],
+              "links": [],
+              "skipped_links": [],
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state with an invalid position character",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a-b",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state with an empty position",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state with a position ending in 0 (not canonical)",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a0",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state with a 65-character position",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state with version zero",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 0
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node state stores a null style value",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {
+                  "icon": null
+                },
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "merged settings store null",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "horizontal"
+              }
+            },
+            "result": {
+              "settings": {
+                "theme": null
+              }
+            }
+          }
+        },
+        {
+          "name": "rebalanced entry with an extra member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            },
+            "result": {
+              "position": "b",
+              "version": 6,
+              "rebalanced": [
+                {
+                  "node_id": "0192f1a0-0000-7000-8000-000000000003",
+                  "position": "Zz",
+                  "version": 4,
+                  "parent_id": "0192f1a0-0000-7000-8000-000000000001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "rebalanced is not a list",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": "0192f1a0-0000-7000-8000-000000000003"
+            },
+            "result": {
+              "position": "b",
+              "version": 6,
+              "rebalanced": {
+                "node_id": "0192f1a0-0000-7000-8000-000000000003",
+                "position": "Zz",
+                "version": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "InverseOperation": {
+      "valid": [
+        {
+          "name": "node.update_text restores the text",
+          "value": {
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Before"
+            }
+          }
+        },
+        {
+          "name": "node.update_style with null for absent keys",
+          "value": {
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {
+                "color": null,
+                "icon": "flag"
+              }
+            }
+          }
+        },
+        {
+          "name": "node.move to the previous place",
+          "value": {
+            "kind": "node.move",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null
+            }
+          }
+        },
+        {
+          "name": "node.delete (inverse of create and restore)",
+          "value": {
+            "kind": "node.delete",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "base_seq": 41
+            }
+          }
+        },
+        {
+          "name": "node.restore (inverse of delete)",
+          "value": {
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "deleted_by_seq": 42
+            }
+          }
+        },
+        {
+          "name": "link.update restores the label",
+          "value": {
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": null
+            }
+          }
+        },
+        {
+          "name": "link.delete (inverse of create and restore)",
+          "value": {
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            }
+          }
+        },
+        {
+          "name": "link.restore (inverse of delete)",
+          "value": {
+            "kind": "link.restore",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "deleted_by_seq": 7
+            }
+          }
+        },
+        {
+          "name": "map.update_settings with null for absent keys",
+          "value": {
+            "kind": "map.update_settings",
+            "payload": {
+              "settings_patch": {
+                "layout": "radial",
+                "theme": null
+              }
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "node.create is never an inverse",
+          "value": {
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "link.create is never an inverse",
+          "value": {
+            "kind": "link.create",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "source_id": "0192f1a0-0000-7000-8000-000000000002",
+              "target_id": "0192f1a0-0000-7000-b000-000000000006",
+              "label": null
+            }
+          }
+        },
+        {
+          "name": "node.update_text inverse has no prev_version",
+          "value": {
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3
+            }
+          }
+        },
+        {
+          "name": "link.update inverse has no prev_version",
+          "value": {
+            "kind": "link.update",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "label": "depends on",
+              "prev_version": 1
+            }
+          }
+        },
+        {
+          "name": "node.update_style inverse with an empty patch",
+          "value": {
+            "kind": "node.update_style",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "style_patch": {}
+            }
+          }
+        },
+        {
+          "name": "undo metadata is never part of an inverse",
+          "value": {
+            "kind": "link.delete",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005"
+            },
+            "undo_of_seq": 4
+          }
+        },
+        {
+          "name": "node.restore missing deleted_by_seq",
+          "value": {
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002"
+            }
+          }
+        },
+        {
+          "name": "link.restore deleted_by_seq zero",
+          "value": {
+            "kind": "link.restore",
+            "payload": {
+              "link_id": "0192f1a0-0000-7000-a000-000000000005",
+              "deleted_by_seq": 0
+            }
+          }
+        }
+      ]
+    },
+    "UndoRedoRequest": {
+      "valid": [
+        {
+          "name": "undo request",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 10,
+            "expected_target_seq": 43
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing expected_target_seq",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 10
+          }
+        },
+        {
+          "name": "expected_target_seq zero",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 10,
+            "expected_target_seq": 0
+          }
+        },
+        {
+          "name": "extra member",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 10,
+            "expected_target_seq": 43,
+            "kind": "undo"
+          }
+        }
+      ]
+    },
+    "NodeState": {
+      "valid": [
+        {
+          "name": "root node",
+          "value": {
+            "id": "0192f1a0-0000-7000-8000-000000000001",
+            "parent_id": null,
+            "position": "a1",
+            "text": "Central topic",
+            "style": {},
+            "version": 1
+          }
+        },
+        {
+          "name": "styled node at the largest version",
+          "value": {
+            "id": "0192f1a0-0000-7000-9abc-000000000004",
+            "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+            "position": "a1",
+            "text": "",
+            "style": {
+              "color": "#ffffff",
+              "icon": "lock"
+            },
+            "version": 2147483647
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing parent_id member",
+          "value": {
+            "id": "0192f1a0-0000-7000-9abc-000000000004",
+            "position": "a1",
+            "text": "",
+            "style": {},
+            "version": 1
+          }
+        },
+        {
+          "name": "version above 32 bits",
+          "value": {
+            "id": "0192f1a0-0000-7000-9abc-000000000004",
+            "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+            "position": "a1",
+            "text": "",
+            "style": {},
+            "version": 2147483648
+          }
+        },
+        {
+          "name": "text too long",
+          "value": {
+            "id": "0192f1a0-0000-7000-9abc-000000000004",
+            "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+            "position": "a1",
+            "text": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "style": {},
+            "version": 1
+          }
+        }
+      ]
+    },
+    "LinkState": {
+      "valid": [
+        {
+          "name": "link without label",
+          "value": {
+            "id": "0192f1a0-0000-7000-a000-000000000005",
+            "source_id": "0192f1a0-0000-7000-8000-000000000002",
+            "target_id": "0192f1a0-0000-7000-b000-000000000006",
+            "label": null,
+            "version": 1
+          }
+        },
+        {
+          "name": "link with label",
+          "value": {
+            "id": "0192f1a0-0000-7000-a000-000000000005",
+            "source_id": "0192f1a0-0000-7000-8000-000000000002",
+            "target_id": "0192f1a0-0000-7000-b000-000000000006",
+            "label": "causes",
+            "version": 1
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "empty label",
+          "value": {
+            "id": "0192f1a0-0000-7000-a000-000000000005",
+            "source_id": "0192f1a0-0000-7000-8000-000000000002",
+            "target_id": "0192f1a0-0000-7000-b000-000000000006",
+            "label": "",
+            "version": 1
+          }
+        },
+        {
+          "name": "missing source_id",
+          "value": {
+            "id": "0192f1a0-0000-7000-a000-000000000005",
+            "target_id": "0192f1a0-0000-7000-b000-000000000006",
+            "label": null,
+            "version": 1
+          }
+        }
+      ]
+    },
+    "Style": {
+      "valid": [
+        {
+          "name": "empty style",
+          "value": {}
+        },
+        {
+          "name": "colour and icon",
+          "value": {
+            "color": "#000000",
+            "icon": "check"
+          }
+        },
+        {
+          "name": "icon only",
+          "value": {
+            "icon": "bookmark"
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "null colour",
+          "value": {
+            "color": null
+          }
+        },
+        {
+          "name": "extra key",
+          "value": {
+            "color": "#000000",
+            "size": 3
+          }
+        },
+        {
+          "name": "not an object",
+          "value": "#000000"
+        }
+      ]
+    },
+    "Settings": {
+      "valid": [
+        {
+          "name": "empty settings",
+          "value": {}
+        },
+        {
+          "name": "layout and theme",
+          "value": {
+            "layout": "radial",
+            "theme": "orchid"
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "null theme",
+          "value": {
+            "theme": null
+          }
+        },
+        {
+          "name": "unknown layout",
+          "value": {
+            "layout": "grid"
+          }
+        }
+      ]
+    },
+    "Reason": {
+      "valid": [
+        {
+          "name": "VERSION_CONFLICT",
+          "value": "VERSION_CONFLICT"
+        },
+        {
+          "name": "UNDO_CONFLICT",
+          "value": "UNDO_CONFLICT"
+        },
+        {
+          "name": "STALE_MAP",
+          "value": "STALE_MAP"
+        },
+        {
+          "name": "INVALID_PAYLOAD",
+          "value": "INVALID_PAYLOAD"
+        }
+      ],
+      "invalid": [
+        {
+          "name": "unknown reason",
+          "value": "UNKNOWN"
+        },
+        {
+          "name": "lower-case reason",
+          "value": "version_conflict"
+        },
+        {
+          "name": "undo sub-reason only",
+          "value": "FIELD_CHANGED"
+        }
+      ]
+    },
+    "UndoConflictReason": {
+      "valid": [
+        {
+          "name": "TARGET_CHANGED",
+          "value": "TARGET_CHANGED"
+        },
+        {
+          "name": "FIELD_CHANGED",
+          "value": "FIELD_CHANGED"
+        },
+        {
+          "name": "SUBTREE_CHANGED",
+          "value": "SUBTREE_CHANGED"
+        }
+      ],
+      "invalid": [
+        {
+          "name": "a top-level reason",
+          "value": "VERSION_CONFLICT"
+        }
+      ]
+    }
+  }
+}

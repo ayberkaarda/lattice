@@ -1,0 +1,32 @@
+{
+  "$id": "urn:lattice:shared-types:undo-redo-request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Body of ``undo/`` and ``redo/``: idempotent like a submission, bound to the target.",
+  "properties": {
+    "client_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "title": "Client Id",
+      "type": "string"
+    },
+    "client_seq": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Client Seq",
+      "type": "integer"
+    },
+    "expected_target_seq": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Expected Target Seq",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "client_id",
+    "client_seq",
+    "expected_target_seq"
+  ],
+  "title": "UndoRedoRequest",
+  "type": "object"
+}

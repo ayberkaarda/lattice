@@ -1,0 +1,725 @@
+{
+  "$defs": {
+    "LinkCreatePayload": {
+      "additionalProperties": false,
+      "description": "Create a cross-link between two live nodes of the map.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "source_id",
+        "target_id",
+        "label"
+      ],
+      "title": "LinkCreatePayload",
+      "type": "object"
+    },
+    "LinkCreateSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``link.create``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "link.create",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkCreatePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "LinkCreateSubmission",
+      "type": "object"
+    },
+    "LinkDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete a link.",
+      "properties": {
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "title": "LinkDeletePayload",
+      "type": "object"
+    },
+    "LinkDeleteSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``link.delete``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "link.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkDeletePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "LinkDeleteSubmission",
+      "type": "object"
+    },
+    "LinkUpdatePayload": {
+      "additionalProperties": false,
+      "description": "Replace the label of a link that is still at ``prev_version``.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "prev_version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Prev Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "link_id",
+        "label",
+        "prev_version"
+      ],
+      "title": "LinkUpdatePayload",
+      "type": "object"
+    },
+    "LinkUpdateSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``link.update``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "link.update",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkUpdatePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "LinkUpdateSubmission",
+      "type": "object"
+    },
+    "MapUpdateSettingsPayload": {
+      "additionalProperties": false,
+      "description": "Merge ``settings_patch`` into the map settings (last writer wins per key).",
+      "properties": {
+        "settings_patch": {
+          "$ref": "#/$defs/SettingsPatch"
+        }
+      },
+      "required": [
+        "settings_patch"
+      ],
+      "title": "MapUpdateSettingsPayload",
+      "type": "object"
+    },
+    "MapUpdateSettingsSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``map.update_settings``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "map.update_settings",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/MapUpdateSettingsPayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "MapUpdateSettingsSubmission",
+      "type": "object"
+    },
+    "NodeCreatePayload": {
+      "additionalProperties": false,
+      "description": "Create a node under ``parent_id``, after the sibling ``after_id`` (``null``: first).",
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After Id"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Parent Id",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/Style"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parent_id",
+        "after_id",
+        "text",
+        "style"
+      ],
+      "title": "NodeCreatePayload",
+      "type": "object"
+    },
+    "NodeCreateSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``node.create``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "node.create",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeCreatePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "NodeCreateSubmission",
+      "type": "object"
+    },
+    "NodeDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete the subtree of a node unless it changed after map version ``base_seq``.\n\n``base_seq`` is the map version the client saw: ``0`` for a map without\noperations, never above the current version.",
+      "properties": {
+        "base_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Base Seq",
+          "type": "integer"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "base_seq"
+      ],
+      "title": "NodeDeletePayload",
+      "type": "object"
+    },
+    "NodeDeleteSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``node.delete``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "node.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeDeletePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "NodeDeleteSubmission",
+      "type": "object"
+    },
+    "NodeMovePayload": {
+      "additionalProperties": false,
+      "description": "Move a node under ``parent_id``, after the sibling ``after_id`` (``null``: first).",
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After Id"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Parent Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parent_id",
+        "after_id"
+      ],
+      "title": "NodeMovePayload",
+      "type": "object"
+    },
+    "NodeMoveSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``node.move``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "node.move",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeMovePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "NodeMoveSubmission",
+      "type": "object"
+    },
+    "NodeUpdateStylePayload": {
+      "additionalProperties": false,
+      "description": "Merge ``style_patch`` into the style of a node (last writer wins per key).",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "style_patch": {
+          "$ref": "#/$defs/StylePatch"
+        }
+      },
+      "required": [
+        "node_id",
+        "style_patch"
+      ],
+      "title": "NodeUpdateStylePayload",
+      "type": "object"
+    },
+    "NodeUpdateStyleSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``node.update_style``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "node.update_style",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeUpdateStylePayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "NodeUpdateStyleSubmission",
+      "type": "object"
+    },
+    "NodeUpdateTextPayload": {
+      "additionalProperties": false,
+      "description": "Replace the text of a node that is still at ``prev_version``.",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "prev_version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Prev Version",
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "text",
+        "prev_version"
+      ],
+      "title": "NodeUpdateTextPayload",
+      "type": "object"
+    },
+    "NodeUpdateTextSubmission": {
+      "additionalProperties": false,
+      "description": "Client submission of ``node.update_text``.",
+      "properties": {
+        "client_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_seq": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Client Seq",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "node.update_text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeUpdateTextPayload"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_seq",
+        "kind",
+        "payload"
+      ],
+      "title": "NodeUpdateTextSubmission",
+      "type": "object"
+    },
+    "SettingsPatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of map settings: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "radial",
+                "horizontal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layout"
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "clay",
+                "ochre",
+                "moss",
+                "fern",
+                "lagoon",
+                "cobalt",
+                "iris",
+                "orchid"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Theme"
+        }
+      },
+      "title": "SettingsPatch",
+      "type": "object"
+    },
+    "Style": {
+      "additionalProperties": false,
+      "description": "Visual style of a node. Keys are optional and never ``null``.",
+      "properties": {
+        "color": {
+          "pattern": "^#[0-9a-f]{6}$",
+          "title": "Color",
+          "type": "string"
+        },
+        "icon": {
+          "enum": [
+            "star",
+            "flag",
+            "check",
+            "alert",
+            "question",
+            "idea",
+            "heart",
+            "bookmark",
+            "clock",
+            "user",
+            "link",
+            "lock"
+          ],
+          "title": "Icon",
+          "type": "string"
+        }
+      },
+      "title": "Style",
+      "type": "object"
+    },
+    "StylePatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of a node style: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Color"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "enum": [
+                "star",
+                "flag",
+                "check",
+                "alert",
+                "question",
+                "idea",
+                "heart",
+                "bookmark",
+                "clock",
+                "user",
+                "link",
+                "lock"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icon"
+        }
+      },
+      "title": "StylePatch",
+      "type": "object"
+    }
+  },
+  "$id": "urn:lattice:shared-types:operation-submission",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An operation as a client submits it over REST or op.submit: {client_id, client_seq, kind, payload}.",
+  "discriminator": {
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/NodeCreateSubmission"
+    },
+    {
+      "$ref": "#/$defs/NodeUpdateTextSubmission"
+    },
+    {
+      "$ref": "#/$defs/NodeUpdateStyleSubmission"
+    },
+    {
+      "$ref": "#/$defs/NodeMoveSubmission"
+    },
+    {
+      "$ref": "#/$defs/NodeDeleteSubmission"
+    },
+    {
+      "$ref": "#/$defs/LinkCreateSubmission"
+    },
+    {
+      "$ref": "#/$defs/LinkUpdateSubmission"
+    },
+    {
+      "$ref": "#/$defs/LinkDeleteSubmission"
+    },
+    {
+      "$ref": "#/$defs/MapUpdateSettingsSubmission"
+    }
+  ],
+  "title": "OperationSubmission",
+  "type": "object"
+}

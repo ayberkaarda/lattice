@@ -1,0 +1,520 @@
+{
+  "$defs": {
+    "LinkDeleteInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``link.create`` and ``link.restore``.",
+      "properties": {
+        "kind": {
+          "const": "link.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkDeletePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "LinkDeleteInverse",
+      "type": "object"
+    },
+    "LinkDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete a link.",
+      "properties": {
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "title": "LinkDeletePayload",
+      "type": "object"
+    },
+    "LinkRestoreInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``link.delete``.",
+      "properties": {
+        "kind": {
+          "const": "link.restore",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkRestorePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "LinkRestoreInverse",
+      "type": "object"
+    },
+    "LinkRestorePayload": {
+      "additionalProperties": false,
+      "description": "Revive a link deleted by operation ``deleted_by_seq`` (undo and redo only).",
+      "properties": {
+        "deleted_by_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Deleted By Seq",
+          "type": "integer"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "deleted_by_seq"
+      ],
+      "title": "LinkRestorePayload",
+      "type": "object"
+    },
+    "LinkUpdateInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``link.update``.",
+      "properties": {
+        "kind": {
+          "const": "link.update",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkUpdateInversePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "LinkUpdateInverse",
+      "type": "object"
+    },
+    "LinkUpdateInversePayload": {
+      "additionalProperties": false,
+      "description": "Inverse of a label update: restore the previous label (no version precondition).",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "label"
+      ],
+      "title": "LinkUpdateInversePayload",
+      "type": "object"
+    },
+    "MapUpdateSettingsInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``map.update_settings`` (previous values, ``null`` for absent keys).",
+      "properties": {
+        "kind": {
+          "const": "map.update_settings",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/MapUpdateSettingsPayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "MapUpdateSettingsInverse",
+      "type": "object"
+    },
+    "MapUpdateSettingsPayload": {
+      "additionalProperties": false,
+      "description": "Merge ``settings_patch`` into the map settings (last writer wins per key).",
+      "properties": {
+        "settings_patch": {
+          "$ref": "#/$defs/SettingsPatch"
+        }
+      },
+      "required": [
+        "settings_patch"
+      ],
+      "title": "MapUpdateSettingsPayload",
+      "type": "object"
+    },
+    "NodeDeleteInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``node.create`` and ``node.restore``.",
+      "properties": {
+        "kind": {
+          "const": "node.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeDeletePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "NodeDeleteInverse",
+      "type": "object"
+    },
+    "NodeDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete the subtree of a node unless it changed after map version ``base_seq``.\n\n``base_seq`` is the map version the client saw: ``0`` for a map without\noperations, never above the current version.",
+      "properties": {
+        "base_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Base Seq",
+          "type": "integer"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "base_seq"
+      ],
+      "title": "NodeDeletePayload",
+      "type": "object"
+    },
+    "NodeMoveInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``node.move`` (previous parent and anchor).",
+      "properties": {
+        "kind": {
+          "const": "node.move",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeMovePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "NodeMoveInverse",
+      "type": "object"
+    },
+    "NodeMovePayload": {
+      "additionalProperties": false,
+      "description": "Move a node under ``parent_id``, after the sibling ``after_id`` (``null``: first).",
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After Id"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Parent Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parent_id",
+        "after_id"
+      ],
+      "title": "NodeMovePayload",
+      "type": "object"
+    },
+    "NodeRestoreInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``node.delete``.",
+      "properties": {
+        "kind": {
+          "const": "node.restore",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeRestorePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "NodeRestoreInverse",
+      "type": "object"
+    },
+    "NodeRestorePayload": {
+      "additionalProperties": false,
+      "description": "Revive the rows deleted by operation ``deleted_by_seq`` (undo and redo only).",
+      "properties": {
+        "deleted_by_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Deleted By Seq",
+          "type": "integer"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "deleted_by_seq"
+      ],
+      "title": "NodeRestorePayload",
+      "type": "object"
+    },
+    "NodeUpdateStyleInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``node.update_style`` (previous values, ``null`` for absent keys).",
+      "properties": {
+        "kind": {
+          "const": "node.update_style",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeUpdateStylePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "NodeUpdateStyleInverse",
+      "type": "object"
+    },
+    "NodeUpdateStylePayload": {
+      "additionalProperties": false,
+      "description": "Merge ``style_patch`` into the style of a node (last writer wins per key).",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "style_patch": {
+          "$ref": "#/$defs/StylePatch"
+        }
+      },
+      "required": [
+        "node_id",
+        "style_patch"
+      ],
+      "title": "NodeUpdateStylePayload",
+      "type": "object"
+    },
+    "NodeUpdateTextInverse": {
+      "additionalProperties": false,
+      "description": "Stored inverse of ``node.update_text``.",
+      "properties": {
+        "kind": {
+          "const": "node.update_text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeUpdateTextInversePayload"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "NodeUpdateTextInverse",
+      "type": "object"
+    },
+    "NodeUpdateTextInversePayload": {
+      "additionalProperties": false,
+      "description": "Inverse of a text update: restore the previous text (no version precondition).",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "text"
+      ],
+      "title": "NodeUpdateTextInversePayload",
+      "type": "object"
+    },
+    "SettingsPatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of map settings: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "radial",
+                "horizontal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layout"
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "clay",
+                "ochre",
+                "moss",
+                "fern",
+                "lagoon",
+                "cobalt",
+                "iris",
+                "orchid"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Theme"
+        }
+      },
+      "title": "SettingsPatch",
+      "type": "object"
+    },
+    "StylePatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of a node style: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Color"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "enum": [
+                "star",
+                "flag",
+                "check",
+                "alert",
+                "question",
+                "idea",
+                "heart",
+                "bookmark",
+                "clock",
+                "user",
+                "link",
+                "lock"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icon"
+        }
+      },
+      "title": "StylePatch",
+      "type": "object"
+    }
+  },
+  "$id": "urn:lattice:shared-types:inverse-operation",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The {kind, payload} stored in Operation.inverse; undo and redo apply it as a new operation.",
+  "discriminator": {
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/NodeUpdateTextInverse"
+    },
+    {
+      "$ref": "#/$defs/NodeUpdateStyleInverse"
+    },
+    {
+      "$ref": "#/$defs/NodeMoveInverse"
+    },
+    {
+      "$ref": "#/$defs/NodeDeleteInverse"
+    },
+    {
+      "$ref": "#/$defs/NodeRestoreInverse"
+    },
+    {
+      "$ref": "#/$defs/LinkUpdateInverse"
+    },
+    {
+      "$ref": "#/$defs/LinkDeleteInverse"
+    },
+    {
+      "$ref": "#/$defs/LinkRestoreInverse"
+    },
+    {
+      "$ref": "#/$defs/MapUpdateSettingsInverse"
+    }
+  ],
+  "title": "InverseOperation",
+  "type": "object"
+}
