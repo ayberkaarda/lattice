@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Style": {
+      "additionalProperties": false,
+      "description": "Visual style of a node. Keys are optional and never ``null``.",
+      "properties": {
+        "color": {
+          "pattern": "^#[0-9a-f]{6}$",
+          "title": "Color",
+          "type": "string"
+        },
+        "icon": {
+          "enum": [
+            "star",
+            "flag",
+            "check",
+            "alert",
+            "question",
+            "idea",
+            "heart",
+            "bookmark",
+            "clock",
+            "user",
+            "link",
+            "lock"
+          ],
+          "title": "Icon",
+          "type": "string"
+        }
+      },
+      "title": "Style",
+      "type": "object"
+    }
+  },
+  "$id": "urn:lattice:shared-types:node-state",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Server state of a live node, as in the snapshot and in conflict rejections.",
+  "properties": {
+    "id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent Id"
+    },
+    "position": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$",
+      "title": "Position",
+      "type": "string"
+    },
+    "style": {
+      "$ref": "#/$defs/Style"
+    },
+    "text": {
+      "maxLength": 2000,
+      "pattern": "^[^\\x00]*$",
+      "title": "Text",
+      "type": "string"
+    },
+    "version": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "parent_id",
+    "position",
+    "text",
+    "style",
+    "version"
+  ],
+  "title": "NodeState",
+  "type": "object"
+}

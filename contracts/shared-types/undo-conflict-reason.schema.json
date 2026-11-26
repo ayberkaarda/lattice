@@ -1,0 +1,16 @@
+{
+  "$id": "urn:lattice:shared-types:undo-conflict-reason",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Sub-reason of ``UNDO_CONFLICT``; values shared with ``Reason`` are identical.",
+  "enum": [
+    "TARGET_CHANGED",
+    "FIELD_CHANGED",
+    "SUBTREE_CHANGED",
+    "PARENT_DELETED",
+    "CYCLE",
+    "INVALID_ANCHOR",
+    "LIMIT_EXCEEDED"
+  ],
+  "title": "UndoConflictReason",
+  "type": "string"
+}

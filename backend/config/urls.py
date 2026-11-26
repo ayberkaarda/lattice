@@ -9,4 +9,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("readyz", readyz, name="readyz"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.workspaces.urls")),
+    path("api/v1/", include("apps.maps.urls")),
+    path("api/v1/", include("apps.operations.urls")),
+    path("api/v1/", include("apps.exports.urls")),
 ]

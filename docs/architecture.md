@@ -2,7 +2,7 @@
 
 ## Current state
 
-Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions) and workspaces (members, roles, invitations) behind a REST API under `/api/v1/`, plus health endpoints and background email delivery. The Angular app provides the screens for them (sign-in, registration, email verification, password reset, account settings, workspaces, members, invitations), served in the test stack by an nginx edge. Mind-map data, the map editor, editing, collaboration sessions, and real-time updates are planned and are not current components.
+Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions), workspaces (members, roles, invitations), and mind maps with an append-only operation log, undo and redo, and exports, behind a REST API under `/api/v1/`, plus health endpoints and background email delivery. The Angular app provides the screens for accounts and workspaces (sign-in, registration, email verification, password reset, account settings, workspaces, members, invitations), served in the test stack by an nginx edge; it has no map screens, although its generated API types and message validators already cover the map contract. The map editor, editing, collaboration sessions, and real-time updates are planned and are not current components.
 
 ## Components
 
@@ -17,6 +17,9 @@ Lattice is a monorepo containing a Django backend, an Angular frontend, service 
 
 - `apps/accounts` — users, authentication sessions, one-time account tokens, login, password flows, profile.
 - `apps/workspaces` — workspaces, memberships, invitations, and the role/action matrix.
+- `apps/maps` — maps, nodes, links, per-user view state, sibling ordering, locking, limits, the consistent snapshot, and the demo seed.
+- `apps/operations` — the operation log: contract models (`schemas.py`), the service that applies, logs and replays operations, the per-kind applier, inverses, and undo and redo.
+- `apps/exports` — Markdown and JSON map exports.
 - `common/` — code shared by apps: Problem Details errors, keyset pagination, the ASGI body-size limit, email sending, typed Celery helpers, health endpoints, logging.
 - `config/` — settings, URL routing, ASGI entry point, Celery application.
 
@@ -48,6 +51,9 @@ Throttles are DRF throttle classes whose admission is a single Lua script over a
 | `password_change` | 10 per hour | user |
 | `invitation` (sending) | 30 per hour | user |
 | `invitation_accept` | 30 per hour | user |
+| `operations` (submit, undo, redo) | 50 per 2 seconds | user |
+| `map_duplicate` | 30 per hour | user |
+| `map_export` | 60 per 10 minutes | user (plus at most `LATTICE_MAX_CONCURRENT_EXPORTS` exports in progress) |
 
 The client address comes from Uvicorn's proxy-header handling (`--proxy-headers`); DRF itself does not read `X-Forwarded-For`.
 
@@ -79,7 +85,88 @@ List endpoints use keyset pagination: `?cursor=` (opaque), `?page_size=` (defaul
 
 - **Invitation flow.** An owner invites an email address as `editor` or `viewer` (`POST /api/v1/workspaces/{slug}/invitations/`). The request does the same work whether or not the address has an account. A newer invitation for the same address replaces the open one. The email task creates the token (so a raw token never passes through the broker), stores only its hash, and mails a link built from `LATTICE_FRONTEND_URL`; invitations expire after 7 days. The invitee, logged in, posts the token to `POST /api/v1/invitations/accept/`. Acceptance locks the workspace and the invitation, and requires that the invitation is pending, unexpired, addressed to the caller's email, and issued by someone who is still an active owner; then it creates the membership and marks the invitation used in one transaction. These failures all look the same (`INVALID_TOKEN`). An existing member is never upgraded (`ALREADY_MEMBER`), and a retry by the user who accepted returns the existing membership. Owners are appointed afterwards by changing a member's role.
 - **Last-owner rule.** A workspace always keeps at least one owner. The service layer enforces it under a lock on the workspace row (`LAST_OWNER`, 409) for role changes, removals, and leaving. A deferred constraint trigger in PostgreSQL is the backstop: it rejects any commit that would leave an existing workspace without an owner, and it takes the workspace row lock itself so that two sessions demoting different owners concurrently cannot both commit. Deleting the workspace is allowed. A second trigger makes the slug immutable.
-- **Lock order.** Every membership change locks the workspace row first, then the invitation, then membership rows, and re-checks the actor's role under that lock, so a demotion committed a moment earlier is honoured.
+- **Lock order.** Every membership change locks the workspace row first, then the invitation, then membership rows, and re-checks the actor's role under that lock, so a demotion committed a moment earlier is honoured. Map locks come after all of these; the global order is in Maps and operations below.
+
+## Maps and operations
+
+A **map** belongs to one workspace and is a tree of **nodes** with one root, plus directed cross-**links** between nodes. All content changes go through the operation log; map metadata (title, archive state) and each user's private view state do not.
+
+### Roles and access
+
+| Action | Owner | Editor | Viewer |
+| --- | :---: | :---: | :---: |
+| Read maps, snapshot, operation log, exports | yes | yes | yes |
+| Create, rename, duplicate a map | yes | yes | no |
+| Submit operations, undo, redo | yes | yes | no |
+| Archive and unarchive a map | yes | no | no |
+| Own view state (collapsed nodes) | yes | yes | yes |
+
+Non-members, and everyone for an unknown or malformed map id, get 404; members without the role get 403. An archived map rejects new operations and renames with 409 `MAP_ARCHIVED` and drops every member's view state; reads, exports, copies, and idempotent replays still work.
+
+### Data model and database invariants
+
+- `Map` has a title, a `version` (the `seq` of its latest operation, 0 for a new map), `settings` (a JSON object), and an optional `archived_at`.
+- `Node` has `parent`, a `position` key among its siblings, `text`, `style`, a `version`, soft-deletion markers (`deleted_at`, `deleted_by_seq`), and server-only bookkeeping: `last_seq` (the latest operation that touched the row) and last-writer stamps per field.
+- `Link` has `source`, `target`, an optional `label`, the same version, deletion markers, and a label stamp.
+- `Operation` is the append-only log: `seq`, actor, `kind`, `payload`, the stored `inverse`, `undo_of_seq` / `redo_of_seq`, the submission identity (`client_id`, `client_seq`) and a hash of the request, the canonical `result`, and a server-only preimage (previous values and stamps).
+
+PostgreSQL enforces what the services must also check: one root per map (a partial unique index plus a deferred constraint trigger that rejects a commit leaving a map without one, and a trigger that stops the root from changing or a node from changing maps); composite foreign keys that keep a node's parent, a link's endpoints and a view-state row's node inside the same map; unique sibling positions among live children, canonical position keys, a root that is never deleted, unique live directed link pairs and no self-links, paired deletion markers, JSON objects that never hold `null`, unique `(map, seq)`, unique `(map, actor, client_id, client_seq)`, at most one undo per target and one redo per undo, and a log that rows cannot be updated or removed from except together with their map.
+
+### Operation log, `seq`, and versions
+
+Every accepted operation, including undo and redo, gets `seq = map.version + 1` under the map lock and bumps `map.version`; rejected requests and idempotent replays add nothing, so a map's log is gap-free and `version` is the cursor clients synchronise on. A node or link `version` starts at 1 and increases by one for every write to that row, including deletion, restoration, and a sibling position rewrite, and never goes back (undo moves it forward). A snapshot (`GET maps/{map_id}/snapshot/`) returns live rows only and a `version` that is exactly the last operation they reflect. Catch-up (`?since=`) returns later operations and answers 410 `STALE_MAP` when the client is more than 2000 operations behind; history (`?before=`) pages backwards. The operation shapes, results, reasons, and a client reconciliation algorithm are specified in `contracts/ws-protocol.md`; the JSON Schemas in `contracts/shared-types/` are exported from the Pydantic models in `backend/apps/operations/schemas.py` and the frontend types and validators are generated from them.
+
+Committed operations are handed to a delivery extension point after commit. The configured sink discards them: no WebSocket transport exists yet, so other members' changes are found by catch-up.
+
+### Concurrency: server-authoritative and per field
+
+There is no CRDT or operational transform. The server applies each operation to the current state under a single lock per map and answers with the canonical result.
+
+- Text and link labels: the client sends `prev_version`, and a mismatch is 409 `VERSION_CONFLICT` with the current row state.
+- Style keys and settings keys: merge patches (RFC 7396); the last writer wins per key, in server order, and unrelated keys survive.
+- Move: no version check; the requested placement is applied to the current tree. Cycles, deleted parents, depth, and anchors are validated against current state.
+- Delete: carries the `base_seq` the user saw and fails with 409 `SUBTREE_CHANGED` if any live node of the subtree or live link touching it changed after it.
+- Create: no precondition; the client chooses the id, so retries are safe.
+
+Sibling order uses base-62 fractional keys; clients send `after_id` (the sibling to insert after, or null for first) and the server assigns the key, rebalancing the siblings inside the same transaction when a key would grow past 64 characters. Rebalanced siblings are reported in the result.
+
+### Idempotency and client-supplied ids
+
+A request is identified by `(map, actor, client_id, client_seq)` and a hash of its content. Resubmitting identical content returns the stored operation with 200 and does nothing else; different content under the same identity is 409 `IDEMPOTENCY_MISMATCH`. New node and link ids are chosen by the client as UUIDv7 and must be fresh: the embedded time may be at most 24 hours old and 5 minutes ahead, otherwise (and for any id already in use anywhere) the answer is one identical 422 `INVALID_PAYLOAD`, so a rejection does not say whether an id was stale or occupied. Within the window, occupancy of an id the caller already knows remains observable; this is an accepted residual risk (see ADR 0014). An accepted create still replays after the window, while a create that was never accepted and has become older than the window must be re-minted by the client.
+
+### Deletion, restoration, and ownership
+
+Deletion is soft. `node.delete` marks the live subtree and every live link touching it with its own `seq`. Restoration (only through undo and redo) revives exactly the rows carrying that marker, places the subtree root after its recorded sibling (first if that is gone), and leaves links whose endpoint is gone or whose directed pair is taken deleted (reported as skipped). A restore's inverse, and the inverse of a create, delete the subtree again, but only if the live subtree and live incident links are exactly the rows that operation brought to life; anything added since gives `SUBTREE_CHANGED`, so undo never removes another member's work.
+
+### Undo and redo from the log
+
+Nothing is stored for undo beyond the log. Each operation records its inverse and the preimage of the fields it wrote. Undo takes the actor's newest operation among their latest 100 normal and redo operations that no undo references; the client states the `expected_target_seq` it believes that is, and a difference is 409 `UNDO_CONFLICT` with `TARGET_CHANGED`. Redo takes the actor's newest undo issued after their last normal operation and not yet redone, so a new edit clears the redo chain. Before applying the inverse, the server checks that every field the target wrote still carries the stamp the target left (for a created or restored node this includes every style key, also keys that were absent then); otherwise it answers `UNDO_CONFLICT` with `FIELD_CHANGED` (or another sub-reason such as `SUBTREE_CHANGED`, `PARENT_DELETED`, `CYCLE`, `INVALID_ANCHOR`, `LIMIT_EXCEEDED`). A successful undo is a new operation with `undo_of_seq`, which reinstates the previous stamps so that consecutive undos work.
+
+### Lock order
+
+Every transaction takes its locks in one global order, which makes concurrent requests wait instead of deadlock:
+
+1. accounts: user, then the user's auth sessions, then account tokens;
+2. workspaces: workspace, then invitation, then membership;
+3. maps: map row, then nodes, links, view state, and the operation log.
+
+Workspace-level locks always come before map-level locks. Map writers and authorized map readers share-lock the actor's own membership row and re-check the role there, then lock the map row; membership removal or a role change locks that membership exclusively, so it waits for requests in flight and later requests see the change. Creating a map locks the workspace first (to count its maps) and then the membership. Duplicating a map normally reads the source and then creates the copy in its own transaction. When duplication is called inside a caller's transaction, the source membership share would outlive the read and precede the destination workspace lock, reversing the order; in that case every workspace involved (source and destination) is locked first, in primary-key order. Deleting a workspace locks the workspace, every membership, and every map, each in primary-key order, before deleting anything. Lock waits time out after 2 seconds and statements after 5 seconds in operation transactions; timeouts, deadlocks, and serialization aborts become 503 `SERVICE_UNAVAILABLE` and the request can be retried.
+
+### Consistent authorized reads
+
+Every map read (map list and detail, snapshot, view state, operation catch-up and history, duplicate, and export) reads inside one `REPEATABLE READ` transaction (or, inside a caller's `READ COMMITTED` transaction, with the map row locked) and checks the caller's membership inside that same transaction, with the membership row share-locked until the read ends. The returned `version`, nodes, and links therefore belong together, and content written after a member lost access is never returned. A read that loses a lock race or exceeds the lock timeout answers 503 `SERVICE_UNAVAILABLE` and can be retried.
+
+### Exports
+
+`GET maps/{map_id}/export/?kind=markdown` or `?kind=json` renders the complete live tree of one consistent snapshot, ignoring per-user collapse, and returns it as an attachment. Markdown is a titled nested bullet list with every cross-link appended to its source as an arrow to the target text (and the label in parentheses); all user text is escaped so it cannot form other Markdown or HTML. JSON is the snapshot plus metadata: `schema_version`, `exported_at`, `map_id`, `title`, `version`, `settings`, `nodes`, `links`. `schema_version` is 1 and changes only when an existing member is removed, renamed, or changes type or meaning; adding an optional member keeps the version, so readers must ignore unknown members. The document is streamed with an exact `Content-Length`: it is rendered once to measure its size and again to send it, so no byte is sent before the size is known. If the document would exceed the output budget (`LATTICE_MAX_EXPORT_BYTES`, default 64 MiB), or the map holds more live rows than the configured limits (possible only after a limit was lowered), the export is refused with 409 `LIMIT_EXCEEDED` (`limit` is `MAX_EXPORT_BYTES` for the byte budget) before any byte is sent. Each user may have at most `LATTICE_MAX_CONCURRENT_EXPORTS` (default 2) exports in progress, counted in Redis with slots that expire after 300 seconds if never released; a further request gets 429 `RATE_LIMITED`, and exports answer 503 when Redis is unavailable. Exports are also throttled per user (60 per 10 minutes). In Markdown, line breaks and tabs become spaces, and control characters (C0, DEL, C1) and bidirectional embedding, override and isolate characters are dropped before ASCII punctuation is backslash-escaped.
+
+### Duplicating a map
+
+`POST maps/{map_id}/duplicate/` copies the live nodes and links of one consistent snapshot into a new map, optionally in another workspace where the caller may also write maps. The copy has new ids, the same sibling keys, settings, text, and styles, every row at version 1, version 0, an empty operation log, no tombstones, and no view state. The source's history is not copied, so the baseline of the copy is its content at the time of the copy. It is subject to the node, link, depth, and maps-per-workspace limits and is throttled per user.
+
+### Limits
+
+Configured through `LATTICE_MAX_*` variables (see the README) and read on every request: live nodes per map, tree depth including the root, live links per map, maps per workspace (archived included), node text length, link label length, and the byte sizes of a node's style and of map settings. Text, label, style, and settings limits can only be lowered below their fixed contract ceilings. Exceeding one gives 409 `LIMIT_EXCEEDED` with `limit` and `maximum`. Exports have their own bounds: `LATTICE_MAX_EXPORT_BYTES` (output size, default 67108864, allowed 1 MiB to 1 GiB) and `LATTICE_MAX_CONCURRENT_EXPORTS` (exports in progress per user, default 2, allowed 1 to 20). Related fixed bounds: request body 256 KiB, operation POST throttle of 50 requests per 2 seconds per user, map duplication 30 per hour, export 60 per 10 minutes, 2000 operations of catch-up, 500 operations per page.
 
 ## API endpoints
 
@@ -103,6 +190,16 @@ All paths are under `/api/v1/`; the authoritative description is `contracts/open
 | `GET`, `POST workspaces/{slug}/invitations/` | List, send invitations |
 | `DELETE workspaces/{slug}/invitations/{invitation_id}/` | Revoke an invitation |
 | `POST invitations/accept/` | Accept an invitation |
+| `GET`, `POST workspaces/{slug}/maps/` | List maps (`search`, `archived`, `ordering` by `updated_at`, `created_at`, `title`), create a map |
+| `GET`, `PATCH maps/{map_id}/` | Read a map, rename it |
+| `POST maps/{map_id}/archive/`, `POST maps/{map_id}/unarchive/` | Archive, unarchive |
+| `POST maps/{map_id}/duplicate/` | Copy the live content into a new map |
+| `GET maps/{map_id}/snapshot/` | Version, settings, live nodes and links from one consistent state |
+| `GET`, `POST maps/{map_id}/operations/` | Catch up (`since`) or page history (`before`), submit an operation |
+| `POST maps/{map_id}/undo/`, `POST maps/{map_id}/redo/` | Undo, redo |
+| `GET maps/{map_id}/export/` | Download as Markdown or JSON (`kind`) |
+| `GET maps/{map_id}/view-state/` | The caller's collapsed nodes |
+| `PUT`, `DELETE maps/{map_id}/view-state/nodes/{node_id}/` | Set or clear the caller's collapsed flag for a node |
 
 ## Frontend
 
@@ -181,4 +278,4 @@ The WebSocket proxy route is infrastructure only; a real-time collaboration prot
 
 ## Planned components
 
-Mind-map APIs and persistence, the map editor, collaborative editing, WebSocket event handling, and the frontend experiences for maps are planned. No implementation or contract endpoints for maps or real-time features exist in the repository today; `/ws` is proxied but nothing serves it.
+The map editor and other frontend experiences for maps, collaborative editing, the WebSocket transport (message envelope, authentication tickets, delivery guarantees), and presence are planned. Maps and operations exist as a REST API only; no WebSocket endpoint exists, and `/ws` is proxied but nothing serves it.

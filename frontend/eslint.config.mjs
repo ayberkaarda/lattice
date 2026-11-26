@@ -13,6 +13,7 @@ export default defineConfig(
       'playwright-report/',
       'test-results/',
       'src/app/core/http/api.types.ts',
+      'src/app/core/ws/generated/',
     ],
   },
   {

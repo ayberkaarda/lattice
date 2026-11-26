@@ -140,6 +140,23 @@ class EnvSettings(BaseSettings):
     # Development over plain http:// only: use a separate refresh cookie without Secure.
     dev_insecure_cookie: bool = False
 
+    # Domain limits (specification 2.3), enforced identically on REST and realtime.
+    max_nodes_per_map: int = Field(default=10_000, ge=1, le=1_000_000)
+    # Levels of a tree, the root included.
+    max_tree_depth: int = Field(default=256, ge=2, le=4_096)
+    max_links_per_map: int = Field(default=20_000, ge=0, le=2_000_000)
+    max_maps_per_workspace: int = Field(default=1_000, ge=1, le=1_000_000)
+    # Content limits may only lower the fixed contract ceilings of the operation
+    # schemas (apps.operations.schemas; a test keeps the numbers in sync).
+    max_node_text_length: int = Field(default=2_000, ge=1, le=2_000)
+    max_link_label_length: int = Field(default=200, ge=1, le=200)
+    # Serialized JSON size in bytes (UTF-8) after a merge.
+    max_style_bytes: int = Field(default=4_096, ge=2, le=4_096)
+    max_settings_bytes: int = Field(default=8_192, ge=2, le=8_192)
+    # Exports: largest Markdown/JSON document in bytes, exports in progress per user.
+    max_export_bytes: int = Field(default=64 * 1024 * 1024, ge=1024 * 1024, le=1024**3)
+    max_concurrent_exports: int = Field(default=2, ge=1, le=20)
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def _split_comma_list(cls, value: object) -> object:

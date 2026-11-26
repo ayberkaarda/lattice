@@ -37,7 +37,14 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.accounts",
     "apps.workspaces",
+    "apps.maps",
+    "apps.operations",
+    "apps.exports",
 ]
+
+# True only in the production settings layer; development-only tooling (such
+# as the seed_demo command) refuses to run against production.
+LATTICE_IS_PRODUCTION = False
 
 MIDDLEWARE = [
     "common.middleware.RequestContextMiddleware",
@@ -98,6 +105,33 @@ CACHES = {
 
 # REST bodies are capped at 256 kB (specification 2.3).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+
+# Domain limits (specification 2.3); read through apps.maps.limits.
+LATTICE_LIMITS = {
+    "MAX_NODES_PER_MAP": ENV.max_nodes_per_map,
+    "MAX_TREE_DEPTH": ENV.max_tree_depth,
+    "MAX_LINKS_PER_MAP": ENV.max_links_per_map,
+    "MAX_MAPS_PER_WORKSPACE": ENV.max_maps_per_workspace,
+    "MAX_NODE_TEXT_LENGTH": ENV.max_node_text_length,
+    "MAX_LINK_LABEL_LENGTH": ENV.max_link_label_length,
+    "MAX_STYLE_BYTES": ENV.max_style_bytes,
+    "MAX_SETTINGS_BYTES": ENV.max_settings_bytes,
+}
+
+# Operation engine (apps.operations): transaction timeouts (specification 4.1)
+# and the receiver of committed operations (apps.operations.broadcast).
+LATTICE_OPERATION_LOCK_TIMEOUT_MS = 2_000
+LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 5_000
+# Exports (apps.exports): largest document in bytes, exports in progress per
+# user, and how long an unreleased export slot lives.
+LATTICE_EXPORT_MAX_BYTES = ENV.max_export_bytes
+LATTICE_EXPORT_MAX_CONCURRENT = ENV.max_concurrent_exports
+LATTICE_EXPORT_SLOT_TTL_SECONDS = 300
+LATTICE_OPERATION_SINK = "apps.operations.broadcast.DiscardingSink"
+# Client-chosen node and link ids (UUIDv7) must have been minted within this
+# window around server time: not older than 24 h, not more than 5 min ahead.
+LATTICE_OPERATION_ID_MAX_AGE_SECONDS = 86_400
+LATTICE_OPERATION_ID_MAX_AHEAD_SECONDS = 300
 
 LANGUAGE_CODE = "en"
 TIME_ZONE = "UTC"
@@ -189,6 +223,13 @@ REST_FRAMEWORK = {
         "password_change": "10/h",
         "invitation": "30/h",
         "invitation_accept": "30/h",
+        # REST operation submission, undo and redo per user (about 20/s with
+        # bursts of 50); the realtime token bucket arrives with apps.realtime.
+        "operations": "50/2s",
+        # Map duplication copies up to a whole map in one request.
+        "map_duplicate": "30/h",
+        # Exports render up to a whole map in memory per request.
+        "map_export": "60/10m",
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }

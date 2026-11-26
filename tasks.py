@@ -212,6 +212,20 @@ def run_browser_check(base: str, env: dict[str, str]) -> None:
     run(("node", "deploy/nginx/check-csp.mjs", base), env)
 
 
+def seed(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Create the demo accounts, workspace and maps in the development database.
+
+    Always runs with the development settings, ignoring any DJANGO_SETTINGS_MODULE
+    from the shell or .env, and never passes --allow-production, so the command's
+    own production refusal cannot be bypassed from here. Idempotent.
+    """
+    seed_env = {**env, "DJANGO_SETTINGS_MODULE": "config.settings.dev"}
+    command = [*UV_BACKEND, "python", "manage.py", "seed_demo"]
+    if args.password:
+        command.extend(["--password", args.password])
+    run(command, seed_env)
+
+
 def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
     run_all(
         [
@@ -275,6 +289,7 @@ def openapi(_: argparse.Namespace, env: dict[str, str]) -> None:
         ),
         env,
     )
+    run((*UV_BACKEND, "python", "manage.py", "export_shared_types"), env)
     npm("generate", env, CODEGEN)
 
 
@@ -327,6 +342,12 @@ def build_parser() -> argparse.ArgumentParser:
     full_parser.add_argument(
         "tests", nargs="*", help="optional Playwright test filters"
     )
+    seed_parser = add(
+        "seed",
+        seed,
+        "Create demo accounts, a workspace and maps in the development database.",
+    )
+    seed_parser.add_argument("--password", help="password for the demo accounts")
     add("lint", lint, "Lint and check formatting for backend and frontend.")
     add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
     add(

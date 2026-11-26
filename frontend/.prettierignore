@@ -8,3 +8,5 @@ test-results/
 package-lock.json
 # Generated from contracts/openapi.yaml by tools/codegen
 src/app/core/http/api.types.ts
+# Generated from contracts/shared-types by tools/codegen
+src/app/core/ws/generated/

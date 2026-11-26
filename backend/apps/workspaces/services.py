@@ -4,7 +4,8 @@ Every change to who belongs to a workspace, or with which role, locks the
 workspace row (``SELECT ... FOR UPDATE``) first and re-checks the actor's
 current role under that lock, so concurrent changes are serialised and an
 actor demoted a moment ago cannot act on a stale role. Locks are always taken
-in the order workspace, then invitation, then membership.
+in the order workspace, then invitation, then membership, then map (the global
+order is documented in `apps.maps.locking`).
 
 Every writer of memberships must follow that order and lock the workspace row
 first. The database owner check (a deferred trigger, migrations 0003/0004)
@@ -24,6 +25,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.accounts.models import User
+from apps.maps.locking import bounded_atomic
+from apps.maps.models import Map
 from apps.workspaces import tasks
 from apps.workspaces.models import (
     SLUG_MAX_LENGTH,
@@ -138,10 +141,30 @@ def rename_workspace(*, workspace_id: uuid.UUID, actor: User, name: str) -> Work
 
 
 def delete_workspace(*, workspace_id: uuid.UUID, actor: User) -> None:
-    """Delete the workspace with its memberships and invitations."""
-    with transaction.atomic():
+    """Delete the workspace with its memberships, invitations and maps.
+
+    Follows the global lock order (``apps.maps.locking``): the workspace,
+    then every membership, then every map (each in primary-key order), and
+    only then deletes rows. Map writers hold their membership share and map
+    lock until they commit, so deletion waits for them instead of deadlocking
+    with them, and no map content can be written once deletion has its
+    locks. Waits are bounded (``ResourceBusy``).
+    """
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.DELETE)
+        list(
+            Membership.objects.select_for_update()
+            .filter(workspace=workspace)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        list(
+            Map.objects.select_for_update()
+            .filter(workspace=workspace)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
         workspace.delete()
 
 
@@ -151,8 +174,11 @@ def delete_workspace(*, workspace_id: uuid.UUID, actor: User) -> None:
 def change_member_role(
     *, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID, role: Role
 ) -> Membership:
-    """Give a member another role; the last owner cannot be demoted."""
-    with transaction.atomic():
+    """Give a member another role; the last owner cannot be demoted.
+
+    Waits (bounded) for map requests that hold the member's membership share.
+    """
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.MANAGE_MEMBERS)
         target = (
@@ -175,9 +201,10 @@ def change_member_role(
 def remove_member(*, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID) -> None:
     """Remove a member (owners) or leave the workspace (anyone, for themselves).
 
-    The last owner can neither be removed nor leave.
+    The last owner can neither be removed nor leave. Waits (bounded) for map
+    requests that hold the member's membership share.
     """
-    with transaction.atomic():
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         is_self = actor.pk == user_id
         actor_membership = _locked_role(

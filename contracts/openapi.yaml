@@ -526,6 +526,941 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/maps/{map_id}/:
+    get:
+      operationId: maps_retrieve
+      description: Read a map.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    patch:
+      operationId: maps_update
+      description: Owners and editors. Writes title only; settings change through
+        the map.update_settings operation. MAP_ARCHIVED for an archived map.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMapWriteRequest'
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/archive/:
+    post:
+      operationId: maps_archive
+      description: Owners only. An archived map rejects operations with MAP_ARCHIVED
+        and loses every member's view state. Archiving an archived map changes nothing.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/duplicate/:
+    post:
+      operationId: maps_duplicate
+      description: 'Owners and editors of the source workspace, who must also be owners
+        or editors of the destination workspace (default: the source''s). Reads the
+        source from one consistent snapshot and copies only live nodes and links with
+        new ids and the same sibling keys; the copy starts at version 0 with an empty
+        operation log and no view state. Archived maps may be copied. LIMIT_EXCEEDED
+        (409) for the node, link, depth and maps-per-workspace limits. Throttled per
+        user.'
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapDuplicateRequest'
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/export/:
+    get:
+      operationId: maps_export
+      description: Any member, archived maps included. Built from one consistent snapshot
+        and always the complete live tree (per-user collapse is ignored); streamed
+        as an attachment with an exact Content-Length. LIMIT_EXCEEDED (409) when the
+        map holds more live nodes or links than the configured maximum or the document
+        would exceed MAX_EXPORT_BYTES, decided before any byte is sent. RATE_LIMITED
+        (429) when the per-user rate or the per-user number of exports in progress
+        is exhausted; SERVICE_UNAVAILABLE (503) when the read could not get its locks
+        in time.
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - json
+          - markdown
+        description: 'markdown: nested bullet list; json: the snapshot plus export
+          metadata.'
+        required: true
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - exports
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            text/markdown:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonExport'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/operations/:
+    get:
+      operationId: operations_list
+      description: Any member, archived maps included. ?since=<seq> is the catch-up
+        after a gap or a reconnect; ?before=<seq> pages through the history.
+      parameters:
+      - in: query
+        name: before
+        schema:
+          type: integer
+        description: 'History: operations with seq < before (1 to 2^53-1), newest
+          first.'
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Operations per page, 1 to 500 (default 500).
+      - in: query
+        name: since
+        schema:
+          type: integer
+        description: 'Catch-up: operations with seq > since, ascending; since is a
+          map version (0 to the current version, 422 otherwise). STALE_MAP (410) when
+          the map is more than 2000 operations ahead. Exactly one of since and before
+          is required.'
+      tags:
+      - operations
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '410':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    post:
+      operationId: operations_create
+      description: Owners and editors. Applies one operation and returns the canonical
+        operation (201). Resubmitting the same client_id and client_seq with the same
+        payload returns the stored operation (200); with a different payload IDEMPOTENCY_MISMATCH.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - operations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationSubmissionBodyRequest'
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/redo/:
+    post:
+      operationId: operations_redo
+      description: Owners and editors. expected_target_seq is the seq of the undo
+        operation to redo. A new operation by the caller clears the redo chain. Errors
+        as for undo.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - operations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoRedoRequestRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/snapshot/:
+    get:
+      operationId: maps_snapshot
+      description: 'Version, settings, live nodes and live links read from one consistent
+        database snapshot: version is the seq of the latest operation they reflect.'
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/unarchive/:
+    post:
+      operationId: maps_unarchive
+      description: Owners only. Unarchiving an active map changes nothing.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - maps
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/undo/:
+    post:
+      operationId: operations_undo
+      description: 'Owners and editors. expected_target_seq is the seq of the operation
+        to undo. NOTHING_TO_UNDO (404) without a target; UNDO_CONFLICT (409) with
+        the sub-reason in detail: TARGET_CHANGED, FIELD_CHANGED, SUBTREE_CHANGED,
+        PARENT_DELETED, CYCLE, INVALID_ANCHOR or LIMIT_EXCEEDED.'
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - operations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoRedoRequestRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalOperationBody'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/view-state/:
+    get:
+      operationId: view_state_retrieve
+      description: Read my collapsed nodes.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      tags:
+      - view-state
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewState'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/maps/{map_id}/view-state/nodes/{node_id}/:
+    put:
+      operationId: view_state_node_update
+      description: Any member, for themselves. The node must be a live node of the
+        map (NODE_DELETED otherwise); MAP_ARCHIVED for an archived map.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      - in: path
+        name: node_id
+        schema:
+          type: string
+          format: uuid
+        description: Node id.
+        required: true
+      tags:
+      - view-state
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeViewStateWriteRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeViewState'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    delete:
+      operationId: view_state_node_destroy
+      description: Any member, for themselves. MAP_ARCHIVED for an archived map.
+      parameters:
+      - in: path
+        name: map_id
+        schema:
+          type: string
+          format: uuid
+        description: Map id.
+        required: true
+      - in: path
+        name: node_id
+        schema:
+          type: string
+          format: uuid
+        description: Node id.
+        required: true
+      tags:
+      - view-state
+      security:
+      - accessToken: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/:
     get:
       operationId: workspaces_list
@@ -761,6 +1696,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/{slug}/invitations/:
     get:
       operationId: invitations_list
@@ -952,6 +1893,166 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/workspaces/{slug}/maps/:
+    get:
+      operationId: maps_list
+      description: List the maps of a workspace.
+      parameters:
+      - in: query
+        name: archived
+        schema:
+          type: boolean
+        description: 'true: only archived maps; false: only active maps; absent: both.'
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous response's next/previous link.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Sort field; prefix with '-' for descending order.
+        schema:
+          type: string
+          enum:
+          - updated_at
+          - -updated_at
+          - created_at
+          - -created_at
+          - title
+          - -title
+      - name: page_size
+        required: false
+        in: query
+        description: Results per page, at most 500.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Case-insensitive substring of the title.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - maps
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMapList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    post:
+      operationId: maps_create
+      description: Owners and editors. Creates the map and its root node atomically;
+        the map starts at version 0. LIMIT_EXCEEDED when the workspace has reached
+        its map limit.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - maps
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapWriteRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Map'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/{slug}/members/:
     get:
       operationId: members_list
@@ -1091,6 +2192,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
     delete:
       operationId: members_destroy
       description: Owners remove any member; every member may remove themselves (leave).
@@ -1140,6 +2247,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
 components:
   schemas:
     AccessToken:
@@ -1154,6 +2267,35 @@ components:
       required:
       - access
       - access_expires_at
+    CanonicalOperationBody:
+      description: An accepted operation with its server-generated result.
+      discriminator:
+        mapping:
+          link.create: '#/components/schemas/LinkCreateOperation'
+          link.delete: '#/components/schemas/LinkDeleteOperation'
+          link.restore: '#/components/schemas/LinkRestoreOperation'
+          link.update: '#/components/schemas/LinkUpdateOperation'
+          map.update_settings: '#/components/schemas/MapUpdateSettingsOperation'
+          node.create: '#/components/schemas/NodeCreateOperation'
+          node.delete: '#/components/schemas/NodeDeleteOperation'
+          node.move: '#/components/schemas/NodeMoveOperation'
+          node.restore: '#/components/schemas/NodeRestoreOperation'
+          node.update_style: '#/components/schemas/NodeUpdateStyleOperation'
+          node.update_text: '#/components/schemas/NodeUpdateTextOperation'
+        propertyName: kind
+      oneOf:
+      - $ref: '#/components/schemas/NodeCreateOperation'
+      - $ref: '#/components/schemas/NodeUpdateTextOperation'
+      - $ref: '#/components/schemas/NodeUpdateStyleOperation'
+      - $ref: '#/components/schemas/NodeMoveOperation'
+      - $ref: '#/components/schemas/NodeDeleteOperation'
+      - $ref: '#/components/schemas/NodeRestoreOperation'
+      - $ref: '#/components/schemas/LinkCreateOperation'
+      - $ref: '#/components/schemas/LinkUpdateOperation'
+      - $ref: '#/components/schemas/LinkDeleteOperation'
+      - $ref: '#/components/schemas/LinkRestoreOperation'
+      - $ref: '#/components/schemas/MapUpdateSettingsOperation'
+      title: CanonicalOperationBody
     Detail:
       type: object
       description: Plain acknowledgement with a human-readable message.
@@ -1173,6 +2315,21 @@ components:
           maxLength: 254
       required:
       - email
+    IconEnum:
+      enum:
+      - star
+      - flag
+      - check
+      - alert
+      - question
+      - idea
+      - heart
+      - bookmark
+      - clock
+      - user
+      - link
+      - lock
+      type: string
     Invitation:
       type: object
       description: A pending invitation (the token is never returned).
@@ -1240,6 +2397,563 @@ components:
       description: |-
         * `editor` - Editor
         * `viewer` - Viewer
+    JsonExport:
+      type: object
+      description: 'A map exported as JSON: the snapshot format plus export metadata.'
+      properties:
+        schema_version:
+          allOf:
+          - $ref: '#/components/schemas/SchemaVersionEnum'
+          description: |-
+            Format version of this document.
+
+            * `1` - 1
+        exported_at:
+          type: string
+          format: date-time
+          description: When the export was built (UTC).
+        map_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        version:
+          type: integer
+          description: Seq of the latest operation reflected.
+        settings:
+          type: object
+          additionalProperties: {}
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotNode'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotLink'
+      required:
+      - exported_at
+      - links
+      - map_id
+      - nodes
+      - schema_version
+      - settings
+      - title
+      - version
+    LayoutEnum:
+      enum:
+      - radial
+      - horizontal
+      type: string
+    LinkCreateOperation:
+      additionalProperties: false
+      description: Canonical ``link.create``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: link.create
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkCreatePayload'
+        result:
+          $ref: '#/components/schemas/LinkCreateResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: LinkCreateOperation
+      type: object
+    LinkCreatePayload:
+      additionalProperties: false
+      description: Create a cross-link between two live nodes of the map.
+      properties:
+        link_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          title: Link Id
+          type: string
+        source_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Source Id
+          type: string
+        target_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Target Id
+          type: string
+        label:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[^\x00]*$
+            type: string
+          - type: 'null'
+          title: Label
+      required:
+      - link_id
+      - source_id
+      - target_id
+      - label
+      title: LinkCreatePayload
+      type: object
+    LinkCreateResult:
+      additionalProperties: false
+      description: The created link.
+      properties:
+        link:
+          $ref: '#/components/schemas/LinkState'
+      required:
+      - link
+      title: LinkCreateResult
+      type: object
+    LinkCreateSubmission:
+      additionalProperties: false
+      description: Client submission of ``link.create``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: link.create
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkCreatePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: LinkCreateSubmission
+      type: object
+    LinkDeleteOperation:
+      additionalProperties: false
+      description: Canonical ``link.delete``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: link.delete
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkDeletePayload'
+        result:
+          $ref: '#/components/schemas/LinkDeleteResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: LinkDeleteOperation
+      type: object
+    LinkDeletePayload:
+      additionalProperties: false
+      description: Delete a link.
+      properties:
+        link_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Link Id
+          type: string
+      required:
+      - link_id
+      title: LinkDeletePayload
+      type: object
+    LinkDeleteResult:
+      additionalProperties: false
+      description: A link deletion has no further outcome.
+      properties: {}
+      title: LinkDeleteResult
+      type: object
+    LinkDeleteSubmission:
+      additionalProperties: false
+      description: Client submission of ``link.delete``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: link.delete
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkDeletePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: LinkDeleteSubmission
+      type: object
+    LinkRestoreOperation:
+      additionalProperties: false
+      description: Canonical ``link.restore`` (undo and redo only).
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: link.restore
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkRestorePayload'
+        result:
+          $ref: '#/components/schemas/LinkRestoreResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: LinkRestoreOperation
+      type: object
+    LinkRestorePayload:
+      additionalProperties: false
+      description: Revive a link deleted by operation ``deleted_by_seq`` (undo and
+        redo only).
+      properties:
+        link_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Link Id
+          type: string
+        deleted_by_seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Deleted By Seq
+          type: integer
+      required:
+      - link_id
+      - deleted_by_seq
+      title: LinkRestorePayload
+      type: object
+    LinkRestoreResult:
+      additionalProperties: false
+      description: The revived link.
+      properties:
+        link:
+          $ref: '#/components/schemas/LinkState'
+      required:
+      - link
+      title: LinkRestoreResult
+      type: object
+    LinkState:
+      additionalProperties: false
+      description: Server state of a live link, as in the snapshot and in conflict
+        rejections.
+      properties:
+        id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Id
+          type: string
+        source_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Source Id
+          type: string
+        target_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Target Id
+          type: string
+        label:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[^\x00]*$
+            type: string
+          - type: 'null'
+          title: Label
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - id
+      - source_id
+      - target_id
+      - label
+      - version
+      title: LinkState
+      type: object
+    LinkUpdateInversePayload:
+      additionalProperties: false
+      description: 'Inverse of a label update: restore the previous label (no version
+        precondition).'
+      properties:
+        link_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Link Id
+          type: string
+        label:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[^\x00]*$
+            type: string
+          - type: 'null'
+          title: Label
+      required:
+      - link_id
+      - label
+      title: LinkUpdateInversePayload
+      type: object
+    LinkUpdateOperation:
+      additionalProperties: false
+      description: Canonical ``link.update``; undo and redo carry the inverse payload.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: link.update
+          title: Kind
+          type: string
+        payload:
+          anyOf:
+          - $ref: '#/components/schemas/LinkUpdatePayload'
+          - $ref: '#/components/schemas/LinkUpdateInversePayload'
+          title: Payload
+        result:
+          $ref: '#/components/schemas/LinkUpdateResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: LinkUpdateOperation
+      type: object
+    LinkUpdatePayload:
+      additionalProperties: false
+      description: Replace the label of a link that is still at ``prev_version``.
+      properties:
+        link_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Link Id
+          type: string
+        label:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[^\x00]*$
+            type: string
+          - type: 'null'
+          title: Label
+        prev_version:
+          maximum: 2147483647
+          minimum: 1
+          title: Prev Version
+          type: integer
+      required:
+      - link_id
+      - label
+      - prev_version
+      title: LinkUpdatePayload
+      type: object
+    LinkUpdateResult:
+      additionalProperties: false
+      description: New version of the link.
+      properties:
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - version
+      title: LinkUpdateResult
+      type: object
+    LinkUpdateSubmission:
+      additionalProperties: false
+      description: Client submission of ``link.update``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: link.update
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/LinkUpdatePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: LinkUpdateSubmission
+      type: object
     LoginRequest:
       type: object
       description: Credentials.
@@ -1272,6 +2986,199 @@ components:
       - access
       - access_expires_at
       - user
+    Map:
+      type: object
+      description: A map as seen by a member of its workspace.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        workspace:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        settings:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+          description: Layout and theme settings.
+        node_count:
+          type: integer
+          readOnly: true
+          description: Live nodes.
+        link_count:
+          type: integer
+          readOnly: true
+          description: Live links.
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        archived_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - archived_at
+      - created_at
+      - created_by
+      - id
+      - link_count
+      - node_count
+      - settings
+      - title
+      - updated_at
+      - version
+      - workspace
+    MapDuplicateRequest:
+      type: object
+      description: 'Writable fields of a duplicate request: an optional title and
+        destination.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Title of the copy; defaults to the source title plus " (copy)".
+          maxLength: 200
+        workspace:
+          type: string
+          minLength: 1
+          description: Slug of the destination workspace; defaults to the source's
+            workspace.
+          maxLength: 60
+    MapUpdateSettingsOperation:
+      additionalProperties: false
+      description: Canonical ``map.update_settings``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: map.update_settings
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/MapUpdateSettingsPayload'
+        result:
+          $ref: '#/components/schemas/MapUpdateSettingsResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: MapUpdateSettingsOperation
+      type: object
+    MapUpdateSettingsPayload:
+      additionalProperties: false
+      description: Merge ``settings_patch`` into the map settings (last writer wins
+        per key).
+      properties:
+        settings_patch:
+          $ref: '#/components/schemas/SettingsPatch'
+      required:
+      - settings_patch
+      title: MapUpdateSettingsPayload
+      type: object
+    MapUpdateSettingsResult:
+      additionalProperties: false
+      description: The merged map settings.
+      properties:
+        settings:
+          $ref: '#/components/schemas/Settings'
+      required:
+      - settings
+      title: MapUpdateSettingsResult
+      type: object
+    MapUpdateSettingsSubmission:
+      additionalProperties: false
+      description: Client submission of ``map.update_settings``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: map.update_settings
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/MapUpdateSettingsPayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: MapUpdateSettingsSubmission
+      type: object
+    MapWriteRequest:
+      type: object
+      description: 'Writable map fields: ``title`` only.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - title
     Member:
       type: object
       description: A member of a workspace.
@@ -1314,6 +3221,951 @@ components:
       - joined_at
       - role
       - user_id
+    NodeCreateOperation:
+      additionalProperties: false
+      description: Canonical ``node.create``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.create
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeCreatePayload'
+        result:
+          $ref: '#/components/schemas/NodeCreateResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeCreateOperation
+      type: object
+    NodeCreatePayload:
+      additionalProperties: false
+      description: 'Create a node under ``parent_id``, after the sibling ``after_id``
+        (``null``: first).'
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        parent_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Parent Id
+          type: string
+        after_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: After Id
+        text:
+          maxLength: 2000
+          pattern: ^[^\x00]*$
+          title: Text
+          type: string
+        style:
+          $ref: '#/components/schemas/Style'
+      required:
+      - node_id
+      - parent_id
+      - after_id
+      - text
+      - style
+      title: NodeCreatePayload
+      type: object
+    NodeCreateResult:
+      additionalProperties: false
+      description: The created node and the siblings rebalanced to make room for it.
+      properties:
+        node:
+          $ref: '#/components/schemas/NodeState'
+        rebalanced:
+          items:
+            $ref: '#/components/schemas/NodePlacement'
+          title: Rebalanced
+          type: array
+      required:
+      - node
+      - rebalanced
+      title: NodeCreateResult
+      type: object
+    NodeCreateSubmission:
+      additionalProperties: false
+      description: Client submission of ``node.create``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: node.create
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeCreatePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: NodeCreateSubmission
+      type: object
+    NodeDeleteOperation:
+      additionalProperties: false
+      description: Canonical ``node.delete``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.delete
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeDeletePayload'
+        result:
+          $ref: '#/components/schemas/NodeDeleteResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeDeleteOperation
+      type: object
+    NodeDeletePayload:
+      additionalProperties: false
+      description: |-
+        Delete the subtree of a node unless it changed after map version ``base_seq``.
+
+        ``base_seq`` is the map version the client saw: ``0`` for a map without
+        operations, never above the current version.
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        base_seq:
+          maximum: 9007199254740991
+          minimum: 0
+          title: Base Seq
+          type: integer
+      required:
+      - node_id
+      - base_seq
+      title: NodeDeletePayload
+      type: object
+    NodeDeleteResult:
+      additionalProperties: false
+      description: Rows this operation marked deleted (rows deleted earlier keep their
+        marker).
+      properties:
+        node_ids:
+          items:
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          minItems: 1
+          title: Node Ids
+          type: array
+        link_ids:
+          items:
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          title: Link Ids
+          type: array
+      required:
+      - node_ids
+      - link_ids
+      title: NodeDeleteResult
+      type: object
+    NodeDeleteSubmission:
+      additionalProperties: false
+      description: Client submission of ``node.delete``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: node.delete
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeDeletePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: NodeDeleteSubmission
+      type: object
+    NodeMoveOperation:
+      additionalProperties: false
+      description: Canonical ``node.move``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.move
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeMovePayload'
+        result:
+          $ref: '#/components/schemas/NodeMoveResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeMoveOperation
+      type: object
+    NodeMovePayload:
+      additionalProperties: false
+      description: 'Move a node under ``parent_id``, after the sibling ``after_id``
+        (``null``: first).'
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        parent_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Parent Id
+          type: string
+        after_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: After Id
+      required:
+      - node_id
+      - parent_id
+      - after_id
+      title: NodeMovePayload
+      type: object
+    NodeMoveResult:
+      additionalProperties: false
+      description: New key and version of the moved node and the siblings rebalanced
+        for it.
+      properties:
+        position:
+          maxLength: 64
+          minLength: 1
+          pattern: ^[0-9A-Za-z]*[1-9A-Za-z]$
+          title: Position
+          type: string
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+        rebalanced:
+          items:
+            $ref: '#/components/schemas/NodePlacement'
+          title: Rebalanced
+          type: array
+      required:
+      - position
+      - version
+      - rebalanced
+      title: NodeMoveResult
+      type: object
+    NodeMoveSubmission:
+      additionalProperties: false
+      description: Client submission of ``node.move``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: node.move
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeMovePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: NodeMoveSubmission
+      type: object
+    NodePlacement:
+      additionalProperties: false
+      description: New sibling key and version of a node whose position the server
+        rewrote.
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        position:
+          maxLength: 64
+          minLength: 1
+          pattern: ^[0-9A-Za-z]*[1-9A-Za-z]$
+          title: Position
+          type: string
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - node_id
+      - position
+      - version
+      title: NodePlacement
+      type: object
+    NodeRestoreOperation:
+      additionalProperties: false
+      description: Canonical ``node.restore`` (undo and redo only).
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.restore
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeRestorePayload'
+        result:
+          $ref: '#/components/schemas/NodeRestoreResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeRestoreOperation
+      type: object
+    NodeRestorePayload:
+      additionalProperties: false
+      description: Revive the rows deleted by operation ``deleted_by_seq`` (undo and
+        redo only).
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        deleted_by_seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Deleted By Seq
+          type: integer
+      required:
+      - node_id
+      - deleted_by_seq
+      title: NodeRestorePayload
+      type: object
+    NodeRestoreResult:
+      additionalProperties: false
+      description: Revived rows, links that stayed deleted, and siblings rebalanced
+        for the subtree root.
+      properties:
+        nodes:
+          items:
+            $ref: '#/components/schemas/NodeState'
+          minItems: 1
+          title: Nodes
+          type: array
+        links:
+          items:
+            $ref: '#/components/schemas/LinkState'
+          title: Links
+          type: array
+        skipped_links:
+          items:
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          title: Skipped Links
+          type: array
+        rebalanced:
+          items:
+            $ref: '#/components/schemas/NodePlacement'
+          title: Rebalanced
+          type: array
+      required:
+      - nodes
+      - links
+      - skipped_links
+      - rebalanced
+      title: NodeRestoreResult
+      type: object
+    NodeState:
+      additionalProperties: false
+      description: Server state of a live node, as in the snapshot and in conflict
+        rejections.
+      properties:
+        id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Id
+          type: string
+        parent_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Parent Id
+        position:
+          maxLength: 64
+          minLength: 1
+          pattern: ^[0-9A-Za-z]*[1-9A-Za-z]$
+          title: Position
+          type: string
+        text:
+          maxLength: 2000
+          pattern: ^[^\x00]*$
+          title: Text
+          type: string
+        style:
+          $ref: '#/components/schemas/Style'
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - id
+      - parent_id
+      - position
+      - text
+      - style
+      - version
+      title: NodeState
+      type: object
+    NodeUpdateStyleOperation:
+      additionalProperties: false
+      description: Canonical ``node.update_style``.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.update_style
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeUpdateStylePayload'
+        result:
+          $ref: '#/components/schemas/NodeUpdateStyleResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeUpdateStyleOperation
+      type: object
+    NodeUpdateStylePayload:
+      additionalProperties: false
+      description: Merge ``style_patch`` into the style of a node (last writer wins
+        per key).
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        style_patch:
+          $ref: '#/components/schemas/StylePatch'
+      required:
+      - node_id
+      - style_patch
+      title: NodeUpdateStylePayload
+      type: object
+    NodeUpdateStyleResult:
+      additionalProperties: false
+      description: The merged style and the new version of the node.
+      properties:
+        style:
+          $ref: '#/components/schemas/Style'
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - style
+      - version
+      title: NodeUpdateStyleResult
+      type: object
+    NodeUpdateStyleSubmission:
+      additionalProperties: false
+      description: Client submission of ``node.update_style``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: node.update_style
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeUpdateStylePayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: NodeUpdateStyleSubmission
+      type: object
+    NodeUpdateTextInversePayload:
+      additionalProperties: false
+      description: 'Inverse of a text update: restore the previous text (no version
+        precondition).'
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        text:
+          maxLength: 2000
+          pattern: ^[^\x00]*$
+          title: Text
+          type: string
+      required:
+      - node_id
+      - text
+      title: NodeUpdateTextInversePayload
+      type: object
+    NodeUpdateTextOperation:
+      additionalProperties: false
+      description: Canonical ``node.update_text``; undo and redo carry the inverse
+        payload.
+      properties:
+        seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Seq
+          type: integer
+        actor_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Actor Id
+          type: string
+        client_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+          - type: 'null'
+          title: Client Id
+        client_seq:
+          anyOf:
+          - maximum: 2147483647
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Client Seq
+        undo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Undo Of Seq
+        redo_of_seq:
+          anyOf:
+          - maximum: 9007199254740991
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: Redo Of Seq
+        kind:
+          const: node.update_text
+          title: Kind
+          type: string
+        payload:
+          anyOf:
+          - $ref: '#/components/schemas/NodeUpdateTextPayload'
+          - $ref: '#/components/schemas/NodeUpdateTextInversePayload'
+          title: Payload
+        result:
+          $ref: '#/components/schemas/NodeUpdateTextResult'
+      required:
+      - seq
+      - actor_id
+      - client_id
+      - client_seq
+      - undo_of_seq
+      - redo_of_seq
+      - kind
+      - payload
+      - result
+      title: NodeUpdateTextOperation
+      type: object
+    NodeUpdateTextPayload:
+      additionalProperties: false
+      description: Replace the text of a node that is still at ``prev_version``.
+      properties:
+        node_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Node Id
+          type: string
+        text:
+          maxLength: 2000
+          pattern: ^[^\x00]*$
+          title: Text
+          type: string
+        prev_version:
+          maximum: 2147483647
+          minimum: 1
+          title: Prev Version
+          type: integer
+      required:
+      - node_id
+      - text
+      - prev_version
+      title: NodeUpdateTextPayload
+      type: object
+    NodeUpdateTextResult:
+      additionalProperties: false
+      description: New version of the node.
+      properties:
+        version:
+          maximum: 2147483647
+          minimum: 1
+          title: Version
+          type: integer
+      required:
+      - version
+      title: NodeUpdateTextResult
+      type: object
+    NodeUpdateTextSubmission:
+      additionalProperties: false
+      description: Client submission of ``node.update_text``.
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        kind:
+          const: node.update_text
+          title: Kind
+          type: string
+        payload:
+          $ref: '#/components/schemas/NodeUpdateTextPayload'
+      required:
+      - client_id
+      - client_seq
+      - kind
+      - payload
+      title: NodeUpdateTextSubmission
+      type: object
+    NodeViewState:
+      type: object
+      description: The caller's view state of one node.
+      properties:
+        node_id:
+          type: string
+          format: uuid
+        collapsed:
+          type: boolean
+      required:
+      - collapsed
+      - node_id
+    NodeViewStateWriteRequest:
+      type: object
+      description: Writable view-state field of one node.
+      properties:
+        collapsed:
+          type: boolean
+      required:
+      - collapsed
+    OperationPage:
+      additionalProperties: false
+      description: |-
+        One page of the operation log.
+
+        ``next`` continues in the same direction (``since`` ascending, ``before``
+        newest first) and is ``null`` on the last page.
+      properties:
+        next:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: URL of the next page, or null.
+          title: Next
+        results:
+          items:
+            discriminator:
+              mapping:
+                link.create: '#/components/schemas/LinkCreateOperation'
+                link.delete: '#/components/schemas/LinkDeleteOperation'
+                link.restore: '#/components/schemas/LinkRestoreOperation'
+                link.update: '#/components/schemas/LinkUpdateOperation'
+                map.update_settings: '#/components/schemas/MapUpdateSettingsOperation'
+                node.create: '#/components/schemas/NodeCreateOperation'
+                node.delete: '#/components/schemas/NodeDeleteOperation'
+                node.move: '#/components/schemas/NodeMoveOperation'
+                node.restore: '#/components/schemas/NodeRestoreOperation'
+                node.update_style: '#/components/schemas/NodeUpdateStyleOperation'
+                node.update_text: '#/components/schemas/NodeUpdateTextOperation'
+              propertyName: kind
+            oneOf:
+            - $ref: '#/components/schemas/NodeCreateOperation'
+            - $ref: '#/components/schemas/NodeUpdateTextOperation'
+            - $ref: '#/components/schemas/NodeUpdateStyleOperation'
+            - $ref: '#/components/schemas/NodeMoveOperation'
+            - $ref: '#/components/schemas/NodeDeleteOperation'
+            - $ref: '#/components/schemas/NodeRestoreOperation'
+            - $ref: '#/components/schemas/LinkCreateOperation'
+            - $ref: '#/components/schemas/LinkUpdateOperation'
+            - $ref: '#/components/schemas/LinkDeleteOperation'
+            - $ref: '#/components/schemas/LinkRestoreOperation'
+            - $ref: '#/components/schemas/MapUpdateSettingsOperation'
+          title: Results
+          type: array
+      required:
+      - next
+      - results
+      title: OperationPage
+      type: object
+    OperationSubmissionBodyRequest:
+      description: '``{client_id, client_seq, kind, payload}``: one operation submitted
+        over REST.'
+      discriminator:
+        mapping:
+          link.create: '#/components/schemas/LinkCreateSubmission'
+          link.delete: '#/components/schemas/LinkDeleteSubmission'
+          link.update: '#/components/schemas/LinkUpdateSubmission'
+          map.update_settings: '#/components/schemas/MapUpdateSettingsSubmission'
+          node.create: '#/components/schemas/NodeCreateSubmission'
+          node.delete: '#/components/schemas/NodeDeleteSubmission'
+          node.move: '#/components/schemas/NodeMoveSubmission'
+          node.update_style: '#/components/schemas/NodeUpdateStyleSubmission'
+          node.update_text: '#/components/schemas/NodeUpdateTextSubmission'
+        propertyName: kind
+      oneOf:
+      - $ref: '#/components/schemas/NodeCreateSubmission'
+      - $ref: '#/components/schemas/NodeUpdateTextSubmission'
+      - $ref: '#/components/schemas/NodeUpdateStyleSubmission'
+      - $ref: '#/components/schemas/NodeMoveSubmission'
+      - $ref: '#/components/schemas/NodeDeleteSubmission'
+      - $ref: '#/components/schemas/LinkCreateSubmission'
+      - $ref: '#/components/schemas/LinkUpdateSubmission'
+      - $ref: '#/components/schemas/LinkDeleteSubmission'
+      - $ref: '#/components/schemas/MapUpdateSettingsSubmission'
+      title: OperationSubmissionBody
     PaginatedInvitationList:
       type: object
       required:
@@ -1335,6 +4187,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invitation'
+    PaginatedMapList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Map'
     PaginatedMemberList:
       type: object
       required:
@@ -1410,6 +4283,14 @@ components:
       required:
       - new_password
       - token
+    PatchedMapWriteRequest:
+      type: object
+      description: 'Writable map fields: ``title`` only.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
     PatchedMemberRoleRequest:
       type: object
       description: 'Writable member field: ``role`` only.'
@@ -1580,6 +4461,192 @@ components:
         * `owner` - Owner
         * `editor` - Editor
         * `viewer` - Viewer
+    SchemaVersionEnum:
+      enum:
+      - 1
+      type: integer
+      description: '* `1` - 1'
+    Settings:
+      additionalProperties: false
+      description: Map settings. Keys are optional and never ``null``.
+      properties:
+        layout:
+          allOf:
+          - $ref: '#/components/schemas/LayoutEnum'
+          title: Layout
+        theme:
+          allOf:
+          - $ref: '#/components/schemas/ThemeEnum'
+          title: Theme
+      title: Settings
+      type: object
+    SettingsPatch:
+      additionalProperties: false
+      description: 'RFC 7396 merge patch of map settings: ``null`` removes the key.'
+      minProperties: 1
+      properties:
+        layout:
+          anyOf:
+          - enum:
+            - radial
+            - horizontal
+            type: string
+          - type: 'null'
+          title: Layout
+        theme:
+          anyOf:
+          - enum:
+            - clay
+            - ochre
+            - moss
+            - fern
+            - lagoon
+            - cobalt
+            - iris
+            - orchid
+            type: string
+          - type: 'null'
+          title: Theme
+      title: SettingsPatch
+      type: object
+    Snapshot:
+      type: object
+      description: Everything needed to load a map, read from one database snapshot.
+      properties:
+        map_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          description: Seq of the latest operation reflected.
+        settings:
+          type: object
+          additionalProperties: {}
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotNode'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotLink'
+      required:
+      - links
+      - map_id
+      - nodes
+      - settings
+      - version
+    SnapshotLink:
+      type: object
+      description: A live link in a snapshot.
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        label:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+      required:
+      - id
+      - label
+      - source_id
+      - target_id
+      - version
+    SnapshotNode:
+      type: object
+      description: A live node in a snapshot.
+      properties:
+        id:
+          type: string
+          format: uuid
+        parent_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: null for the root.
+        position:
+          type: string
+          description: Sibling order key; compare byte-wise (base-62, COLLATE "C").
+        text:
+          type: string
+        style:
+          type: object
+          additionalProperties: {}
+        version:
+          type: integer
+      required:
+      - id
+      - parent_id
+      - position
+      - style
+      - text
+      - version
+    Style:
+      additionalProperties: false
+      description: Visual style of a node. Keys are optional and never ``null``.
+      properties:
+        color:
+          pattern: ^#[0-9a-f]{6}$
+          title: Color
+          type: string
+        icon:
+          allOf:
+          - $ref: '#/components/schemas/IconEnum'
+          title: Icon
+      title: Style
+      type: object
+    StylePatch:
+      additionalProperties: false
+      description: 'RFC 7396 merge patch of a node style: ``null`` removes the key.'
+      minProperties: 1
+      properties:
+        color:
+          anyOf:
+          - pattern: ^#[0-9a-f]{6}$
+            type: string
+          - type: 'null'
+          title: Color
+        icon:
+          anyOf:
+          - enum:
+            - star
+            - flag
+            - check
+            - alert
+            - question
+            - idea
+            - heart
+            - bookmark
+            - clock
+            - user
+            - link
+            - lock
+            type: string
+          - type: 'null'
+          title: Icon
+      title: StylePatch
+      type: object
+    ThemeEnum:
+      enum:
+      - clay
+      - ochre
+      - moss
+      - fern
+      - lagoon
+      - cobalt
+      - iris
+      - orchid
+      type: string
     TokenRequest:
       type: object
       description: A one-time token from an email link.
@@ -1590,6 +4657,31 @@ components:
           maxLength: 128
       required:
       - token
+    UndoRedoRequestRequest:
+      additionalProperties: false
+      description: 'Body of ``undo/`` and ``redo/``: idempotent like a submission,
+        bound to the target.'
+      properties:
+        client_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Client Id
+          type: string
+        client_seq:
+          maximum: 2147483647
+          minimum: 1
+          title: Client Seq
+          type: integer
+        expected_target_seq:
+          maximum: 9007199254740991
+          minimum: 1
+          title: Expected Target Seq
+          type: integer
+      required:
+      - client_id
+      - client_seq
+      - expected_target_seq
+      title: UndoRedoRequest
+      type: object
     User:
       type: object
       description: The caller's own account; only profile fields are writable.
@@ -1629,6 +4721,18 @@ components:
       - email
       - id
       - is_email_verified
+    ViewState:
+      type: object
+      description: The caller's view state of a map.
+      properties:
+        collapsed:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Ids of the live nodes the caller collapsed.
+      required:
+      - collapsed
     Workspace:
       type: object
       description: A workspace as seen by one of its members.

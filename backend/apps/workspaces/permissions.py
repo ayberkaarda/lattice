@@ -22,10 +22,16 @@ class Action(StrEnum):
     DELETE = "delete"
     MANAGE_MEMBERS = "manage_members"
     LEAVE = "leave"
+    # Maps (apps.maps, apps.operations).
+    WRITE_MAPS = "write_maps"
+    ARCHIVE_MAPS = "archive_maps"
+    SUBMIT_OPS = "submit_ops"
+    OWN_VIEW_STATE = "own_view_state"
 
 
 _EVERYONE = frozenset(Role)
 _OWNERS = frozenset({Role.OWNER})
+_WRITERS = frozenset({Role.OWNER, Role.EDITOR})
 
 ALLOWED_ROLES: dict[Action, frozenset[Role]] = {
     Action.READ: _EVERYONE,
@@ -35,6 +41,13 @@ ALLOWED_ROLES: dict[Action, frozenset[Role]] = {
     Action.MANAGE_MEMBERS: _OWNERS,
     # The last owner may not leave; that rule is enforced under the lock.
     Action.LEAVE: _EVERYONE,
+    # Create, duplicate and rename a map.
+    Action.WRITE_MAPS: _WRITERS,
+    Action.ARCHIVE_MAPS: _OWNERS,
+    # Submit operations, undo and redo.
+    Action.SUBMIT_OPS: _WRITERS,
+    # The caller's own view state and realtime tickets.
+    Action.OWN_VIEW_STATE: _EVERYONE,
 }
 
 

@@ -1,0 +1,33 @@
+{
+  "$id": "urn:lattice:shared-types:style",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Visual style of a node. Keys are optional and never ``null``.",
+  "properties": {
+    "color": {
+      "pattern": "^#[0-9a-f]{6}$",
+      "title": "Color",
+      "type": "string"
+    },
+    "icon": {
+      "enum": [
+        "star",
+        "flag",
+        "check",
+        "alert",
+        "question",
+        "idea",
+        "heart",
+        "bookmark",
+        "clock",
+        "user",
+        "link",
+        "lock"
+      ],
+      "title": "Icon",
+      "type": "string"
+    }
+  },
+  "title": "Style",
+  "type": "object"
+}
