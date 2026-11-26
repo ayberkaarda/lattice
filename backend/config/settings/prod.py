@@ -21,3 +21,7 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = True
 CSRF_COOKIE_SAMESITE = "Strict"
+
+# Always the host-only secure refresh cookie in production.
+LATTICE_REFRESH_COOKIE_NAME = "__Host-lattice_rt"
+LATTICE_REFRESH_COOKIE_SECURE = True

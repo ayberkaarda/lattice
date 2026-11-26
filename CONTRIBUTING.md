@@ -1,6 +1,6 @@
 # Contributing
 
-Keep changes focused and describe the current repository behavior accurately. Lattice is foundation-only; application-level mind-map and collaboration features remain planned.
+Keep changes focused and describe the current repository behavior accurately. The backend currently covers accounts and workspaces; mind-map and collaboration features remain planned.
 
 ## Branches and commits
 
@@ -29,6 +29,10 @@ uv run tasks.py openapi
 
 This validates the schema with warnings treated as errors, writes `contracts/openapi.yaml`, and runs the code generator in `tools/codegen`, which writes `frontend/src/app/core/http/api.types.ts`. Include the regenerated contract and types with the change. CI regenerates these files and fails if generated output differs.
 
+## Backend conventions
+
+Each backend app keeps HTTP handling in `views.py` and `serializers.py`, reads in `selectors.py`, and writes in `services.py` (see `docs/architecture.md`). Services raise the domain exceptions from `backend/common/exceptions.py`, never DRF or Django HTTP exceptions. A change to a model needs a migration, and CI fails if a migration is missing. New list endpoints use the shared keyset pagination and declare their allowed `ordering_fields`. New throttle rates are added to `DEFAULT_THROTTLE_RATES` in `backend/config/settings/base.py`.
+
 ## Local services
 
-The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services. The complete available target list is `up`, `down`, `lint`, `typecheck`, `test`, `e2e`, and `openapi`.
+The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, and `openapi`.

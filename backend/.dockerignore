@@ -11,6 +11,8 @@
 coverage.xml
 htmlcov
 tests
+apps/*/tests
+conftest.py
 .env
 .env.*
 *.log

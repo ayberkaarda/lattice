@@ -3,6 +3,27 @@
 # Credentials and keys below are development-only defaults. Override them in .env.
 name: lattice
 
+# Shared by the backend image consumers: backend, migrate, worker and beat.
+x-backend-build: &backend-build
+  context: ./backend
+  dockerfile: Dockerfile
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: config.settings.dev
+  LATTICE_SECRET_KEY: ${LATTICE_SECRET_KEY:-insecure-development-only-secret-key-change-me}
+  LATTICE_DEBUG: ${LATTICE_DEBUG:-true}
+  LATTICE_ALLOWED_HOSTS: ${LATTICE_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  # Service names replace the host addresses used outside containers.
+  LATTICE_DATABASE_URL: postgresql://${LATTICE_DB_USER:-lattice}:${LATTICE_DB_PASSWORD:-lattice-dev-password}@db:5432/${LATTICE_DB_NAME:-lattice}
+  LATTICE_REDIS_URL: redis://redis:6379/0
+  LATTICE_ALLOWED_ORIGINS: ${LATTICE_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
+  LATTICE_LOG_LEVEL: ${LATTICE_LOG_LEVEL:-INFO}
+  LATTICE_EMAIL_URL: smtp://mailpit:1025
+  LATTICE_EMAIL_FROM: ${LATTICE_EMAIL_FROM:-Lattice <no-reply@localhost>}
+  LATTICE_FRONTEND_URL: ${LATTICE_FRONTEND_URL:-http://localhost:4200}
+  # Dev settings only; production settings refuse true.
+  LATTICE_DEV_INSECURE_COOKIE: ${LATTICE_DEV_INSECURE_COOKIE:-false}
+
 services:
   db:
     image: postgres:19.0
@@ -48,25 +69,27 @@ services:
       timeout: 5s
       retries: 20
 
+  migrate:
+    profiles: ["app"]
+    image: lattice-backend:dev
+    build: *backend-build
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    environment: *backend-env
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   backend:
     profiles: ["app"]
     image: lattice-backend:dev
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
-      LATTICE_SECRET_KEY: ${LATTICE_SECRET_KEY:-insecure-development-only-secret-key-change-me}
-      LATTICE_DEBUG: ${LATTICE_DEBUG:-true}
-      LATTICE_ALLOWED_HOSTS: ${LATTICE_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      # Service names replace the host addresses used outside containers.
-      LATTICE_DATABASE_URL: postgresql://${LATTICE_DB_USER:-lattice}:${LATTICE_DB_PASSWORD:-lattice-dev-password}@db:5432/${LATTICE_DB_NAME:-lattice}
-      LATTICE_REDIS_URL: redis://redis:6379/0
-      LATTICE_ALLOWED_ORIGINS: ${LATTICE_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
-      LATTICE_LOG_LEVEL: ${LATTICE_LOG_LEVEL:-INFO}
+    build: *backend-build
+    environment: *backend-env
     ports:
       - "127.0.0.1:${LATTICE_BACKEND_PORT:-8000}:8000"
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -77,6 +100,54 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+
+  worker:
+    profiles: ["app"]
+    image: lattice-backend:dev
+    build: *backend-build
+    command: ["celery", "-A", "config", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    environment: *backend-env
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      # Asks this very worker to answer over the broker, so a hung or
+      # disconnected worker is reported unhealthy.
+      test: ["CMD-SHELL", "celery -A config inspect ping --timeout 5 --destination \"celery@$$HOSTNAME\""]
+      interval: 15s
+      timeout: 20s
+      retries: 5
+      start_period: 20s
+
+  beat:
+    profiles: ["app"]
+    image: lattice-backend:dev
+    build: *backend-build
+    # The image runs as a non-root user with a read-only application
+    # directory, so the schedule file lives on a writable tmpfs.
+    command: ["celery", "-A", "config", "beat", "--loglevel", "INFO", "--schedule", "/run/beat/celerybeat-schedule"]
+    environment: *backend-env
+    restart: unless-stopped
+    tmpfs:
+      - /run/beat:uid=10001,gid=10001,mode=0700
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Beat has no remote control channel: require the main process to be
+      # the beat command and the schedule file it created to exist.
+      test: ["CMD-SHELL", "grep -q beat /proc/1/cmdline && ls /run/beat/celerybeat-schedule* >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 volumes:
   pgdata:

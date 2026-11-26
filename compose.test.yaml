@@ -2,6 +2,23 @@
 # name and host ports. Data lives in memory and credentials are throwaway.
 name: lattice-test
 
+x-backend-build: &backend-build
+  context: ./backend
+  dockerfile: Dockerfile
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: config.settings.dev
+  LATTICE_SECRET_KEY: insecure-test-only-secret-key-not-used-anywhere-else
+  LATTICE_DEBUG: "false"
+  LATTICE_ALLOWED_HOSTS: localhost,127.0.0.1
+  LATTICE_DATABASE_URL: postgresql://lattice:lattice-test-password@db:5432/lattice
+  LATTICE_REDIS_URL: redis://redis:6379/0
+  LATTICE_ALLOWED_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
+  LATTICE_LOG_LEVEL: INFO
+  LATTICE_EMAIL_URL: smtp://mailpit:1025
+  LATTICE_EMAIL_FROM: Lattice <no-reply@localhost>
+  LATTICE_FRONTEND_URL: http://localhost:4200
+
 services:
   db:
     image: postgres:19.0
@@ -44,23 +61,24 @@ services:
       timeout: 5s
       retries: 30
 
+  migrate:
+    image: lattice-backend:test
+    build: *backend-build
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+
   backend:
     image: lattice-backend:test
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
-      LATTICE_SECRET_KEY: insecure-test-only-secret-key-not-used-anywhere-else
-      LATTICE_DEBUG: "false"
-      LATTICE_ALLOWED_HOSTS: localhost,127.0.0.1
-      LATTICE_DATABASE_URL: postgresql://lattice:lattice-test-password@db:5432/lattice
-      LATTICE_REDIS_URL: redis://redis:6379/0
-      LATTICE_ALLOWED_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
-      LATTICE_LOG_LEVEL: INFO
+    build: *backend-build
+    environment: *backend-env
     ports:
       - "127.0.0.1:${LATTICE_TEST_BACKEND_PORT:-58000}:8000"
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -71,3 +89,47 @@ services:
       timeout: 5s
       retries: 30
       start_period: 5s
+
+  worker:
+    image: lattice-backend:test
+    build: *backend-build
+    command: ["celery", "-A", "config", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      # Asks this very worker to answer over the broker, so a hung or
+      # disconnected worker is reported unhealthy.
+      test: ["CMD-SHELL", "celery -A config inspect ping --timeout 5 --destination \"celery@$$HOSTNAME\""]
+      interval: 5s
+      timeout: 20s
+      retries: 5
+      start_period: 15s
+
+  beat:
+    image: lattice-backend:test
+    build: *backend-build
+    # The image runs as a non-root user with a read-only application
+    # directory, so the schedule file lives on a writable tmpfs.
+    command: ["celery", "-A", "config", "beat", "--loglevel", "INFO", "--schedule", "/run/beat/celerybeat-schedule"]
+    environment: *backend-env
+    tmpfs:
+      - /run/beat:uid=10001,gid=10001,mode=0700
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Beat has no remote control channel: require the main process to be
+      # the beat command and the schedule file it created to exist.
+      test: ["CMD-SHELL", "grep -q beat /proc/1/cmdline && ls /run/beat/celerybeat-schedule* >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 15s

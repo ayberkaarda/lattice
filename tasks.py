@@ -69,7 +69,10 @@ def isolated_backend_env(env: dict[str, str]) -> dict[str, str]:
 
     Every backend variable is set explicitly to the test stack, so a developer's
     .env or exported LATTICE_* values cannot point these runs at dev services.
-    Only the configurable test stack ports are honoured.
+    Only the configurable test stack ports are honoured. Variables with safe
+    built-in defaults (LATTICE_EMAIL_*, LATTICE_FRONTEND_URL) are removed rather
+    than set: the test settings use an in-memory mailer, and the backend tests
+    assert those defaults.
     """
     kept = {
         key: value
@@ -144,6 +147,10 @@ def down(args: argparse.Namespace, env: dict[str, str]) -> None:
     if args.volumes:
         command.append("--volumes")
     run(command, env)
+
+
+def migrate(_: argparse.Namespace, env: dict[str, str]) -> None:
+    run((*UV_BACKEND, "python", "manage.py", "migrate", "--noinput"), env)
 
 
 def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
@@ -241,6 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also delete the data volumes",
     )
+    add("migrate", migrate, "Apply database migrations to the development database.")
     add("lint", lint, "Lint and check formatting for backend and frontend.")
     add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
     add(

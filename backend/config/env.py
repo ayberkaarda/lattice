@@ -9,6 +9,7 @@ echoes their values.
 
 from __future__ import annotations
 
+from email.utils import parseaddr
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -96,6 +97,23 @@ def parse_url_options(
 
 INSECURE_SECRET_PREFIXES = ("django-insecure", "insecure")
 
+# LATTICE_EMAIL_URL schemes -> (use_tls, use_ssl, default port). "console:" prints
+# messages to stdout and is meant for local development only.
+EMAIL_SMTP_SCHEMES: Mapping[str, tuple[bool, bool, int]] = {
+    "smtp": (False, False, 25),
+    "smtp+starttls": (True, False, 587),
+    "smtps": (False, True, 465),
+}
+EMAIL_CONSOLE_URL = "console:"
+EMAIL_TIMEOUT_SECONDS = 10
+
+
+def _validate_origin(value: str) -> None:
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path:
+        msg = "each origin must look like scheme://host[:port] without a path"
+        raise ValueError(msg)
+
 
 class EnvSettings(BaseSettings):
     """Typed view of the ``LATTICE_*`` environment variables."""
@@ -114,6 +132,13 @@ class EnvSettings(BaseSettings):
     database_url: SecretStr
     redis_url: SecretStr
     log_level: LogLevel = "INFO"
+    # Outgoing mail: console: | smtp://[user:password@]host[:port] | smtp+starttls://... | smtps://...
+    email_url: SecretStr = SecretStr(EMAIL_CONSOLE_URL)
+    email_from: str = "Lattice <no-reply@localhost>"
+    # Base URL of the web app used in links sent by email; defaults to the first allowed origin.
+    frontend_url: str | None = None
+    # Development over plain http:// only: use a separate refresh cookie without Secure.
+    dev_insecure_cookie: bool = False
 
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
@@ -126,11 +151,71 @@ class EnvSettings(BaseSettings):
     @classmethod
     def _validate_origins(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         for origin in value:
-            parts = urlsplit(origin)
-            if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path:
-                msg = "each origin must look like scheme://host[:port] without a path"
-                raise ValueError(msg)
+            _validate_origin(origin)
         return value
+
+    @field_validator("frontend_url")
+    @classmethod
+    def _validate_frontend_url(cls, value: str | None) -> str | None:
+        if value is not None:
+            _validate_origin(value)
+        return value
+
+    @field_validator("email_from")
+    @classmethod
+    def _validate_email_from(cls, value: str) -> str:
+        _, address = parseaddr(value)
+        if "@" not in address or any(char in value for char in "\r\n"):
+            msg = "must be an address such as 'Lattice <no-reply@example.com>'"
+            raise ValueError(msg)
+        return value
+
+    @field_validator("email_url")
+    @classmethod
+    def _validate_email_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        if raw == EMAIL_CONSOLE_URL:
+            return value
+        parts = urlsplit(raw)
+        if parts.scheme not in EMAIL_SMTP_SCHEMES or not parts.hostname:
+            msg = "must be console: or smtp://, smtp+starttls://, smtps:// with a host"
+            raise ValueError(msg)
+        if parts.path.strip("/") or parts.query or parts.fragment:
+            msg = "must not contain a path, query or fragment"
+            raise ValueError(msg)
+        try:
+            _ = parts.port
+        except ValueError:
+            msg = "port must be a number"
+            raise ValueError(msg) from None
+        return value
+
+    @property
+    def public_frontend_url(self) -> str:
+        """Base URL of the web app for links in emails."""
+        if self.frontend_url is not None:
+            return self.frontend_url
+        return self.allowed_origins[0] if self.allowed_origins else "http://localhost:4200"
+
+    def mailer_settings(self) -> dict[str, object]:
+        """Return the Django ``MAILERS['default']`` entry for ``email_url``."""
+        raw = self.email_url.get_secret_value()
+        if raw == EMAIL_CONSOLE_URL:
+            return {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
+        parts = urlsplit(raw)
+        use_tls, use_ssl, default_port = EMAIL_SMTP_SCHEMES[parts.scheme]
+        return {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": parts.hostname or "",
+                "port": parts.port or default_port,
+                "username": unquote(parts.username or ""),
+                "password": unquote(parts.password or ""),
+                "use_tls": use_tls,
+                "use_ssl": use_ssl,
+                "timeout": EMAIL_TIMEOUT_SECONDS,
+            },
+        }
 
     @field_validator("database_url")
     @classmethod
@@ -213,5 +298,11 @@ def require_production_safe(env: EnvSettings) -> None:
         problems.append("LATTICE_ALLOWED_HOSTS must not contain '*'")
     if any(origin.startswith("http://") for origin in env.allowed_origins):
         problems.append("LATTICE_ALLOWED_ORIGINS must use https")
+    if env.dev_insecure_cookie:
+        problems.append("LATTICE_DEV_INSECURE_COOKIE must be false")
+    if env.email_url.get_secret_value() == EMAIL_CONSOLE_URL:
+        problems.append("LATTICE_EMAIL_URL must be an smtp://, smtp+starttls:// or smtps:// URL")
+    if not env.public_frontend_url.startswith("https://"):
+        problems.append("LATTICE_FRONTEND_URL (or the first allowed origin) must use https")
     if problems:
         raise ImproperlyConfigured("Unsafe production configuration:\n  " + "\n  ".join(problems))

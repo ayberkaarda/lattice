@@ -23,3 +23,10 @@ from config.settings.base import *
 # A pool keeps connections open, which blocks pytest-django from dropping the
 # test database at teardown. Tests use plain per-request connections instead.
 DATABASES = {"default": {**DATABASES["default"], "OPTIONS": DATABASE_CONNECTION_OPTIONS}}
+
+# Messages are collected in django.core.mail.outbox.
+MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+
+# Tasks run inline when published (no broker); failures propagate to the test.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
