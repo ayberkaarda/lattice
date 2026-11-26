@@ -1,6 +1,6 @@
 # Contributing
 
-Keep changes focused and describe the current repository behavior accurately. The backend currently covers accounts and workspaces; mind-map and collaboration features remain planned.
+Keep changes focused and describe the current repository behavior accurately. The backend and frontend currently cover accounts and workspaces; mind maps, the editor, and collaboration remain planned.
 
 ## Branches and commits
 
@@ -19,6 +19,23 @@ uv run tasks.py e2e
 
 The test target expects the PostgreSQL and Redis services in `compose.test.yaml` to be running (see the README for the commands). The end-to-end target runs the frontend Playwright smoke test headlessly against a stub backend; install the browser once with `npx playwright install chromium` in `frontend/`. A pull request should have green CI before merge.
 
+## Frontend conventions
+
+- Mark every user-visible string for translation with `$localize` and an explicit id (for example `` $localize`:@@title.login:Sign in` ``), in templates with the `i18n` attribute; the source locale is English.
+- Keep server state in signal stores (`@ngrx/signals`) and API access in `src/app/core/http`; components read signals. Do not store tokens or other secrets in `localStorage`, `sessionStorage`, or URLs; one-time tokens from email links live in the URL fragment and are handled as described in `docs/architecture.md`.
+- Build interface elements from `src/app/shared/ui` and the design tokens in `src/styles/tokens.css`; do not hard-code colors.
+- Unit tests must not depend on run order. The runner shares one jsdom and one clock between spec files, so a spec that uses fake timers must restore real timers (`vi.useRealTimers()`) before it ends, and specs that touch shared state start from a clean one (for example with `beforeEach`).
+- Check visual changes headless: use the Playwright runs below or a headless Chromium script, never a visible browser window.
+
+## Running each test layer
+
+- Backend and frontend unit tests: `uv run tasks.py test` (the backend part needs the PostgreSQL and Redis services of `compose.test.yaml`; see the README).
+- Browser tests against a stub backend: `uv run tasks.py e2e`.
+- Edge checks (headers, CSP, routing, body limit) on the HTTPS test stack: `uv run tasks.py edge`.
+- Full-stack browser tests through the edge: `uv run tasks.py e2e-fullstack`, optionally with Playwright test filters; add `--keep` to leave the stack running for debugging. Tests in `frontend/e2e/fullstack` run one at a time and read emails from Mailpit.
+
+The last two build and start the whole test stack and remove it afterwards. Browsers are installed once with `npx playwright install chromium` in `frontend/`.
+
 ## API contract changes
 
 The OpenAPI schema is generated from the Django backend, and TypeScript API types are generated from that schema. After changing API declarations, regenerate both with:
@@ -35,4 +52,4 @@ Each backend app keeps HTTP handling in `views.py` and `serializers.py`, reads i
 
 ## Local services
 
-The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, and `openapi`.
+The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, and `openapi`.

@@ -1,0 +1,50 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.label {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+.name {
+  max-inline-size: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  color: var(--color-text-muted);
+}
+
+.glyph {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.glyph path {
+  fill: currentColor;
+  stroke: none;
+}
+
+@media (max-width: 40rem) {
+  .theme-name {
+    display: none;
+  }
+
+  /* Hidden from view but still part of the button's accessible name. */
+  .label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

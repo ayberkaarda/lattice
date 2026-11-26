@@ -1,0 +1,55 @@
+<div class="page page--narrow">
+  <a class="back" [routerLink]="listLink">
+    <app-icon name="back" />
+    <span i18n="@@workspaces.create.back">All workspaces</span>
+  </a>
+
+  <header>
+    <h1 i18n="@@workspaces.create.title">New workspace</h1>
+    <p class="lede" i18n="@@workspaces.create.lede">
+      Give it a name the people you invite will recognise. You will be its owner, and you can rename
+      it at any time.
+    </p>
+  </header>
+
+  <form class="panel form" novalidate (submit)="submit($event)">
+    @if (formError(); as message) {
+      <div #banner class="banner" role="alert" tabindex="-1">
+        <app-icon name="alert" />
+        <span>{{ message }}</span>
+      </div>
+    }
+    <app-form-field
+      label="Name"
+      i18n-label="@@workspaces.create.name.label"
+      hint="For example a team, a project or a course. Up to 100 characters."
+      i18n-hint="@@workspaces.create.name.hint"
+      [error]="nameError()"
+    >
+      <input
+        #nameInput
+        appInput
+        type="text"
+        name="name"
+        autocomplete="off"
+        required
+        [value]="name()"
+        (input)="onInput($event)"
+      />
+    </app-form-field>
+    <div class="actions">
+      <a appButton [variant]="'ghost'" [routerLink]="listLink" i18n="@@workspaces.create.cancel"
+        >Cancel</a
+      >
+      <button
+        appButton
+        type="submit"
+        [variant]="'primary'"
+        [loading]="store.creating()"
+        i18n="@@workspaces.create.submit"
+      >
+        Create workspace
+      </button>
+    </div>
+  </form>
+</div>

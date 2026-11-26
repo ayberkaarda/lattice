@@ -14,7 +14,12 @@ SECURE_SSL_REDIRECT = True
 SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^readyz$"]
 SECURE_HSTS_SECONDS = 63_072_000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
+# No preload by default: submitting a domain to the browser preload lists is a
+# deliberate, hard-to-undo commitment for every subdomain, made by the operator.
+SECURE_HSTS_PRELOAD = False
+# Django's deploy check asks for preload (security.W021); this is the one check we
+# silence, for the reason above.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True

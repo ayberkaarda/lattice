@@ -1,0 +1,136 @@
+<div class="page">
+  <header class="page-head">
+    <h1 i18n="@@account.heading">Account settings</h1>
+    <p class="note-lead" i18n="@@account.lead">Your profile and how you sign in.</p>
+  </header>
+
+  @if (auth.user(); as user) {
+    <section class="panel" aria-labelledby="account-profile-heading">
+      <div class="panel-head">
+        <h2 id="account-profile-heading" i18n="@@account.profile.heading">Profile</h2>
+      </div>
+
+      <div class="identity">
+        <app-avatar [name]="user.display_name" [colorKey]="user.id" size="lg" decorative />
+        <div class="identity-text">
+          <p class="identity-name">{{ user.display_name }}</p>
+          <p class="identity-email">
+            <span class="email">{{ user.email }}</span>
+            @if (user.is_email_verified) {
+              <span class="badge" data-tone="success" i18n="@@account.email.confirmed"
+                >Confirmed</span
+              >
+            } @else {
+              <span class="badge" data-tone="warning" i18n="@@account.email.unconfirmed"
+                >Not confirmed</span
+              >
+            }
+          </p>
+          @if (!user.is_email_verified) {
+            <a
+              class="identity-link"
+              [routerLink]="screens.verifyEmail"
+              i18n="@@account.email.confirm"
+              >Confirm your email address</a
+            >
+          }
+        </div>
+      </div>
+
+      <form class="form" novalidate (submit)="saveProfile($event)">
+        @if (profileFailure(); as failure) {
+          <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+        }
+        <app-form-field
+          i18n-label="@@account.profile.name"
+          label="Display name"
+          i18n-hint="@@account.profile.nameHint"
+          hint="Shown to people in your workspaces."
+          [error]="visibleError(profileForm.displayName)"
+        >
+          <input appInput type="text" autocomplete="name" [formField]="profileForm.displayName" />
+        </app-form-field>
+        <div class="form-actions">
+          <button
+            appButton
+            type="submit"
+            variant="primary"
+            [disabled]="!profileChanged()"
+            [loading]="profileForm().submitting()"
+            i18n="@@account.profile.save"
+          >
+            Save profile
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="account-password-heading">
+      <div class="panel-head">
+        <h2 id="account-password-heading" i18n="@@account.password.heading">Password</h2>
+        <p class="note" i18n="@@account.password.lead">
+          Changing it signs you out on your other devices.
+        </p>
+      </div>
+
+      <form class="form" novalidate (submit)="changePassword($event)">
+        @if (passwordFailure(); as failure) {
+          <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+        }
+        <input
+          class="visually-hidden"
+          type="email"
+          autocomplete="username"
+          tabindex="-1"
+          aria-hidden="true"
+          readonly
+          [value]="user.email"
+        />
+        <app-form-field
+          i18n-label="@@account.password.current"
+          label="Current password"
+          [error]="visibleError(passwordForm.currentPassword)"
+        >
+          <div class="password">
+            <input
+              appInput
+              autocomplete="current-password"
+              [id]="currentId"
+              [type]="showCurrent() ? 'text' : 'password'"
+              [formField]="passwordForm.currentPassword"
+            />
+            <app-password-toggle [(visible)]="showCurrent" [controls]="currentId" />
+          </div>
+        </app-form-field>
+        <app-form-field
+          i18n-label="@@account.password.new"
+          label="New password"
+          [hint]="newPasswordHint"
+          [error]="visibleError(passwordForm.newPassword)"
+        >
+          <div class="password">
+            <input
+              appInput
+              autocomplete="new-password"
+              [id]="newId"
+              [type]="showNew() ? 'text' : 'password'"
+              [formField]="passwordForm.newPassword"
+            />
+            <app-password-toggle [(visible)]="showNew" [controls]="newId" />
+          </div>
+        </app-form-field>
+        <div class="form-actions">
+          <button
+            appButton
+            type="submit"
+            variant="primary"
+            [loading]="passwordForm().submitting()"
+            i18n="@@account.password.submit"
+          >
+            Change password
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+</div>

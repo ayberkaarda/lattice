@@ -1,0 +1,39 @@
+<form novalidate (submit)="confirm($event)">
+  <app-dialog [title]="title">
+    <div class="copy">
+      <p class="message" i18n="@@workspaces.delete.dialog.message">
+        This permanently deletes the workspace and everything in it. Every member loses access right
+        away, and it cannot be undone.
+      </p>
+      <p class="message" i18n="@@workspaces.delete.dialog.instruction">
+        To confirm, type <span class="name">{{ data.name }}</span> below.
+      </p>
+    </div>
+    <app-form-field label="Workspace name" i18n-label="@@workspaces.delete.dialog.label">
+      <input
+        appInput
+        cdkFocusInitial
+        type="text"
+        name="confirm-name"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="typed()"
+        (input)="onInput($event)"
+      />
+    </app-form-field>
+    <div appDialogActions>
+      <button appButton (click)="ref.close(false)" i18n="@@workspaces.delete.dialog.cancel">
+        Cancel
+      </button>
+      <button
+        appButton
+        type="submit"
+        [variant]="'danger'"
+        [disabled]="!matches()"
+        i18n="@@workspaces.delete.dialog.confirm"
+      >
+        Delete workspace
+      </button>
+    </div>
+  </app-dialog>
+</form>

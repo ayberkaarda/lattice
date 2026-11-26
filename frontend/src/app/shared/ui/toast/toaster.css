@@ -1,0 +1,68 @@
+:host {
+  position: fixed;
+  inset-block-end: var(--space-4);
+  inset-inline-end: var(--space-4);
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  inline-size: min(26rem, calc(100vw - 2 * var(--space-4)));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--color-text);
+  pointer-events: auto;
+  animation: lt-toast-in var(--duration-base) var(--ease-enter);
+}
+
+.mark {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.toast[data-tone='success'] .mark {
+  background: var(--color-success-text);
+}
+
+.toast[data-tone='error'] .mark {
+  background: var(--color-danger-text);
+}
+
+.message {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: var(--space-1);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+}
+
+.action {
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+
+.dismiss {
+  color: var(--color-text-muted);
+}
+
+@keyframes lt-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(2 * var(--motion-distance)));
+  }
+}

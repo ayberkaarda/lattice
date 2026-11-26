@@ -16,6 +16,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from common.exceptions import PROBLEM_CONTENT_TYPE, Reason, problem_body
+from common.security import baseline_headers
 
 # Longest Content-Length accepted as written (int64 fits in 19 digits).
 MAX_CONTENT_LENGTH_DIGITS = 19
@@ -44,6 +45,7 @@ async def _send_problem(send: Send, scope: Scope, status: HTTPStatus, detail: st
                 (b"content-type", PROBLEM_CONTENT_TYPE.encode()),
                 (b"content-length", str(len(body)).encode()),
                 (b"connection", b"close"),
+                *((name.encode(), value.encode()) for name, value in baseline_headers()),
             ],
         }
     )

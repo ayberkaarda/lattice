@@ -1,0 +1,127 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1 i18n="@@workspaces.list.title">Workspaces</h1>
+      <p class="lede" i18n="@@workspaces.list.lede">
+        Each workspace keeps its maps together with the people you think with.
+      </p>
+    </div>
+    @if (!store.isEmpty()) {
+      <a appButton [variant]="'primary'" [routerLink]="newLink">
+        <app-icon name="plus" />
+        <span i18n="@@workspaces.list.new">New workspace</span>
+      </a>
+    }
+  </header>
+
+  @if (store.items().length > 0) {
+    <div class="toolbar">
+      <label class="sort-label" for="workspace-sort" i18n="@@workspaces.list.sort.label"
+        >Sort by</label
+      >
+      <select appInput id="workspace-sort" class="sort" name="ordering" (change)="sort($event)">
+        @for (option of orderings; track option.value) {
+          <option [value]="option.value" [selected]="option.value === store.ordering()">
+            {{ option.label }}
+          </option>
+        }
+      </select>
+    </div>
+  }
+
+  <section class="results" [attr.aria-labelledby]="'workspace-list-heading'">
+    <h2
+      #listHeading
+      id="workspace-list-heading"
+      class="visually-hidden"
+      tabindex="-1"
+      i18n="@@workspaces.list.heading"
+    >
+      Your workspaces
+    </h2>
+    @switch (store.status()) {
+      @case ('error') {
+        <app-state-panel
+          [tone]="'error'"
+          heading="We could not load your workspaces"
+          i18n-heading="@@workspaces.list.error.heading"
+          [message]="error()"
+        >
+          <button appButton (click)="reload()" i18n="@@workspaces.list.error.retry">
+            Try again
+          </button>
+        </app-state-panel>
+      }
+      @case ('ready') {
+        @if (store.isEmpty()) {
+          <app-state-panel
+            heading="No workspaces yet"
+            i18n-heading="@@workspaces.list.empty.heading"
+            message="A workspace holds your maps and the people you share them with. Create one to begin, or open an invitation link someone sent you."
+            i18n-message="@@workspaces.list.empty.message"
+            [level]="3"
+          >
+            <a
+              appButton
+              [variant]="'primary'"
+              [routerLink]="newLink"
+              i18n="@@workspaces.list.empty.create"
+              >Create a workspace</a
+            >
+          </app-state-panel>
+        } @else {
+          <ul class="grid" role="list">
+            @for (workspace of store.items(); track workspace.id) {
+              <li>
+                <a #card class="card" [routerLink]="link(workspace.slug)">
+                  <app-workspace-mark [name]="workspace.name" [colorKey]="workspace.id" />
+                  <span class="card-body">
+                    <span class="card-name">{{ workspace.name }}</span>
+                    <span class="card-meta">
+                      <app-role-badge [role]="workspace.role" />
+                      <span i18n="@@workspaces.list.created"
+                        >Created {{ workspace.created_at | date: 'mediumDate' }}</span
+                      >
+                    </span>
+                  </span>
+                  <app-icon class="card-chevron" name="chevron-right" />
+                </a>
+              </li>
+            }
+          </ul>
+          @if (store.hasMore() || store.moreError()) {
+            <div class="more">
+              @if (store.moreError()) {
+                <p class="inline-error" role="alert">{{ moreError() }}</p>
+              }
+              <button
+                appButton
+                [loading]="store.loadingMore()"
+                (click)="loadMore()"
+                i18n="@@workspaces.list.loadMore"
+              >
+                Load more workspaces
+              </button>
+            </div>
+          }
+        }
+      }
+      @default {
+        <p class="visually-hidden" i18n="@@workspaces.list.loading">Loading workspaces…</p>
+        <ul class="grid" role="list" aria-busy="true">
+          @for (item of skeletons; track item) {
+            <li class="card card--skeleton" aria-hidden="true">
+              <span class="skeleton mark-skeleton"></span>
+              <span class="card-body">
+                <span class="skeleton line-skeleton"></span>
+                <span class="skeleton line-skeleton line-skeleton--short"></span>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+
+  <p class="visually-hidden" [attr.aria-live]="'polite'">{{ announcement() }}</p>
+</div>

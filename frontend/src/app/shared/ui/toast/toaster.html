@@ -1,0 +1,33 @@
+@for (toast of service.toasts(); track toast.id) {
+  <div
+    class="toast"
+    [attr.data-tone]="toast.tone"
+    [attr.role]="toast.tone === 'error' ? 'alert' : null"
+  >
+    <span class="mark" aria-hidden="true"></span>
+    <p class="message">{{ toast.message }}</p>
+    @if (toast.actionLabel) {
+      <button
+        appButton
+        class="action"
+        [variant]="'ghost'"
+        [size]="'sm'"
+        (click)="service.runAction(toast.id)"
+      >
+        {{ toast.actionLabel }}
+      </button>
+    }
+    <button
+      appButton
+      iconOnly
+      class="dismiss"
+      [variant]="'ghost'"
+      [size]="'sm'"
+      aria-label="Dismiss notification"
+      i18n-aria-label="@@ui.toast.dismiss"
+      (click)="service.dismiss(toast.id)"
+    >
+      <app-icon name="close" />
+    </button>
+  </div>
+}

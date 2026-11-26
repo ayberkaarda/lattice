@@ -1,0 +1,171 @@
+/*
+ * Lattice design tokens.
+ *
+ * Every colour is declared once with light-dark(light, dark). The active scheme follows the
+ * operating system (prefers-color-scheme, through `color-scheme: light dark`) and can be pinned
+ * by setting data-theme="light" or data-theme="dark" on the root element.
+ *
+ * Colour values stay plain #RRGGBB so that the contrast test can verify every pair.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces: warm paper in light, warm graphite in dark. */
+  --color-canvas: light-dark(#f5f3ee, #151412);
+  --color-surface: light-dark(#fcfbf8, #1c1b18);
+  --color-surface-raised: light-dark(#ffffff, #24221f);
+  --color-surface-sunken: light-dark(#edeae3, #110f0e);
+  --color-surface-hover: light-dark(#ebe8e0, #2c2a26);
+
+  /* Ink. */
+  --color-text: light-dark(#1e1c19, #ece8e1);
+  --color-text-muted: light-dark(#5c5850, #a8a297);
+  --color-inverse-surface: light-dark(#2a2723, #ece8e1);
+  --color-inverse-text: light-dark(#f5f2ec, #1e1c19);
+
+  /* Lines. --color-border is decorative; --color-border-strong outlines controls (3:1). */
+  --color-border: light-dark(#e1ddd4, #33302b);
+  --color-border-strong: light-dark(#858076, #77716a);
+
+  /* Accent: viridian ink. */
+  --color-accent: light-dark(#1d6a58, #6fcbb1);
+  --color-accent-hover: light-dark(#165748, #8ad6c0);
+  --color-on-accent: light-dark(#ffffff, #0b2620);
+  --color-accent-soft: light-dark(#e0eee8, #1e3a33);
+  --color-accent-text: light-dark(#1b6553, #7ed3bb);
+  --color-focus: light-dark(#1d6a58, #7ed3bb);
+
+  /* Status. */
+  --color-danger: light-dark(#b42a1f, #f0857a);
+  --color-danger-hover: light-dark(#96221a, #f49c93);
+  --color-on-danger: light-dark(#ffffff, #2a0b07);
+  --color-danger-soft: light-dark(#f8e5e1, #3d201c);
+  --color-danger-text: light-dark(#a3261c, #f59a90);
+  --color-success-soft: light-dark(#e3f0e2, #1f3320);
+  --color-success-text: light-dark(#2e6b33, #8ccb8f);
+  --color-warning-soft: light-dark(#f8edd3, #3a2d14);
+  --color-warning-text: light-dark(#835600, #e2b458);
+
+  /*
+   * Categorical palette for collaborator cursors, avatars and node colours.
+   * --color-cat-N is the solid (cursor, stroke, avatar fill, coloured text),
+   * --color-cat-N-on is text on the solid, --color-cat-N-soft is a quiet node fill.
+   * 1 clay, 2 ochre, 3 moss, 4 fern, 5 lagoon, 6 cobalt, 7 iris, 8 orchid.
+   */
+  --color-cat-1: light-dark(#aa3f2b, #f08c74);
+  --color-cat-1-on: light-dark(#ffffff, #161412);
+  --color-cat-1-soft: light-dark(#f7e4de, #3b241e);
+  --color-cat-2: light-dark(#8c5c00, #e0b04e);
+  --color-cat-2-on: light-dark(#ffffff, #161412);
+  --color-cat-2-soft: light-dark(#f6ebd2, #392e16);
+  --color-cat-3: light-dark(#5a6a14, #bac35c);
+  --color-cat-3-on: light-dark(#ffffff, #161412);
+  --color-cat-3-soft: light-dark(#ebefd8, #2f331a);
+  --color-cat-4: light-dark(#2a6e3f, #7fcb8e);
+  --color-cat-4-on: light-dark(#ffffff, #161412);
+  --color-cat-4-soft: light-dark(#e0efe3, #1d3324);
+  --color-cat-5: light-dark(#0b6f7c, #5ec4d1);
+  --color-cat-5-on: light-dark(#ffffff, #161412);
+  --color-cat-5-soft: light-dark(#dceef0, #163236);
+  --color-cat-6: light-dark(#2f5db8, #8dacf4);
+  --color-cat-6-on: light-dark(#ffffff, #161412);
+  --color-cat-6-soft: light-dark(#e2e9f7, #1f2a42);
+  --color-cat-7: light-dark(#6a4bbe, #b59ef2);
+  --color-cat-7-on: light-dark(#ffffff, #161412);
+  --color-cat-7-soft: light-dark(#ece6f8, #2c2541);
+  --color-cat-8: light-dark(#a1377a, #ec90c5);
+  --color-cat-8-on: light-dark(#ffffff, #161412);
+  --color-cat-8-soft: light-dark(#f6e2ee, #3a2132);
+
+  --color-backdrop: light-dark(rgb(30 28 25 / 32%), rgb(0 0 0 / 56%));
+
+  /* Typography. */
+  --font-sans:
+    'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader', ui-serif, 'Iowan Old Style', Georgia, serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.3125rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.375rem;
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+
+  --weight-regular: 400;
+  --weight-medium: 520;
+  --weight-semibold: 640;
+
+  --tracking-tight: -0.012em;
+  --tracking-caps: 0.06em;
+
+  /* Spacing on a 4px grid. */
+  --space-0: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Control sizing. */
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 3rem;
+
+  /* Radius. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Elevation: soft, warm-tinted shadows; dark mode leans on borders instead. */
+  --shadow-1: 0 1px 2px light-dark(rgb(43 36 24 / 8%), rgb(0 0 0 / 40%));
+  --shadow-2:
+    0 1px 2px light-dark(rgb(43 36 24 / 6%), rgb(0 0 0 / 40%)),
+    0 6px 16px -4px light-dark(rgb(43 36 24 / 14%), rgb(0 0 0 / 50%));
+  --shadow-3:
+    0 2px 6px light-dark(rgb(43 36 24 / 6%), rgb(0 0 0 / 40%)),
+    0 24px 48px -12px light-dark(rgb(43 36 24 / 24%), rgb(0 0 0 / 64%));
+
+  /* Focus ring. */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Motion. */
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-distance: 4px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --motion-distance: 0px;
+  }
+}

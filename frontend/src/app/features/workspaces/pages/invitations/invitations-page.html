@@ -1,0 +1,173 @@
+@if (canManage()) {
+  <div class="layout">
+    <section class="panel invite" [attr.aria-labelledby]="'invite-heading'">
+      <h2 id="invite-heading" class="section-title" i18n="@@workspaces.invitations.form.heading">
+        Invite someone
+      </h2>
+      <p class="section-lede" i18n="@@workspaces.invitations.form.lede">
+        We email them a link that works for 7 days. If they do not have an account yet, they can
+        create one with that address.
+      </p>
+      <form class="form" novalidate (submit)="send($event)">
+        @if (formError(); as message) {
+          <div #banner class="banner" role="alert" tabindex="-1">
+            <app-icon name="alert" />
+            <span>{{ message }}</span>
+          </div>
+        }
+        <div class="fields">
+          <app-form-field
+            class="email-field"
+            label="Email address"
+            i18n-label="@@workspaces.invitations.email.label"
+            [error]="emailError()"
+          >
+            <input
+              #emailInput
+              appInput
+              type="email"
+              name="email"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="off"
+              [value]="email()"
+              (input)="onEmail($event)"
+            />
+          </app-form-field>
+          <app-form-field
+            class="role-field"
+            label="Role"
+            i18n-label="@@workspaces.invitations.role.label"
+          >
+            <select appInput name="role" (change)="onRole($event)">
+              @for (option of roles; track option.role) {
+                <option [value]="option.role" [selected]="option.role === role()">
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+          </app-form-field>
+          <button
+            appButton
+            type="submit"
+            class="submit"
+            [variant]="'primary'"
+            [loading]="store.sending()"
+            i18n="@@workspaces.invitations.submit"
+          >
+            Send invitation
+          </button>
+          <p class="role-hint">{{ roleHint() }}</p>
+        </div>
+      </form>
+      <p class="sent" role="status">
+        @if (sentTo(); as address) {
+          <app-icon name="check" />
+          <span i18n="@@workspaces.invitations.sent"
+            >Invitation sent to {{ address }}. It appears below until it is accepted, revoked or
+            expires.</span
+          >
+        }
+      </p>
+    </section>
+
+    <section class="pending" [attr.aria-labelledby]="'pending-heading'">
+      <h2
+        #listHeading
+        id="pending-heading"
+        class="section-title"
+        tabindex="-1"
+        i18n="@@workspaces.invitations.list.heading"
+      >
+        Pending invitations
+      </h2>
+      @switch (store.status()) {
+        @case ('error') {
+          <app-state-panel
+            [tone]="'error'"
+            [level]="3"
+            heading="Invitations could not be loaded"
+            i18n-heading="@@workspaces.invitations.list.error.heading"
+            [message]="listError()"
+          >
+            <button appButton (click)="retry()" i18n="@@workspaces.invitations.list.error.retry">
+              Try again
+            </button>
+          </app-state-panel>
+        }
+        @case ('ready') {
+          @if (store.isEmpty()) {
+            <app-state-panel
+              [level]="3"
+              [compact]="true"
+              heading="No pending invitations"
+              i18n-heading="@@workspaces.invitations.empty.heading"
+              message="Invitations you send stay here until they are accepted, revoked or expire."
+              i18n-message="@@workspaces.invitations.empty.message"
+            />
+          } @else {
+            <ul class="list" role="list">
+              @for (invitation of store.items(); track invitation.id) {
+                <li #row class="row" tabindex="-1">
+                  <div class="what">
+                    <span class="address">{{ invitation.email }}</span>
+                    <span class="when">
+                      <span i18n="@@workspaces.invitations.sentAt"
+                        >Sent {{ invitation.created_at | relativeTime: now() }}</span
+                      >
+                      <span aria-hidden="true">·</span>
+                      <span
+                        [class.soon]="expiresSoon(invitation)"
+                        i18n="@@workspaces.invitations.expiresAt"
+                        >Expires {{ invitation.expires_at | relativeTime: now() }}</span
+                      >
+                    </span>
+                  </div>
+                  <app-role-badge [role]="invitation.role" />
+                  <button
+                    appButton
+                    [variant]="'ghost'"
+                    [size]="'sm'"
+                    [attr.aria-label]="revokeLabel(invitation)"
+                    (click)="revoke(invitation)"
+                    i18n="@@workspaces.invitations.revoke"
+                  >
+                    Revoke
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (store.hasMore() || store.moreError()) {
+              <div class="more">
+                @if (store.moreError()) {
+                  <p class="inline-error" role="alert">{{ moreError() }}</p>
+                }
+                <button
+                  appButton
+                  [loading]="store.loadingMore()"
+                  (click)="loadMore()"
+                  i18n="@@workspaces.invitations.loadMore"
+                >
+                  Load more invitations
+                </button>
+              </div>
+            }
+          }
+        }
+        @default {
+          <p class="loading" role="status" i18n="@@workspaces.invitations.loading">
+            Loading invitations…
+          </p>
+        }
+      }
+    </section>
+  </div>
+} @else {
+  <app-state-panel
+    [level]="2"
+    heading="Only owners manage invitations"
+    i18n-heading="@@workspaces.invitations.forbidden.heading"
+    message="Ask an owner of this workspace to invite the people you want to work with."
+    i18n-message="@@workspaces.invitations.forbidden.message"
+  />
+}

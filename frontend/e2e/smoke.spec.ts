@@ -3,10 +3,25 @@ import { expect, test } from '@playwright/test';
 test('loads the runtime config and renders the application shell', async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') {
+    // The browser logs the expected 401 of the signed-out session probe as a failed resource.
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
       consoleErrors.push(message.text());
     }
   });
+  // The shell restores the session on start; answer that probe as a signed-out visitor.
+  await page.route('**/api/v1/auth/refresh/', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        type: 'about:blank',
+        title: 'Not authenticated',
+        status: 401,
+        detail: 'No session.',
+        reason: 'AUTHENTICATION_FAILED',
+      }),
+    }),
+  );
   const configResponse = page.waitForResponse((response) =>
     new URL(response.url()).pathname.endsWith('/config.json'),
   );

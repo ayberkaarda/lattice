@@ -2,14 +2,15 @@
 
 ## Current state
 
-Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions) and workspaces (members, roles, invitations) behind a REST API under `/api/v1/`, plus health endpoints and background email delivery. The Angular app is still the foundation scaffold and has no screens for these features. Mind-map data, editing, collaboration sessions, and real-time updates are planned and are not current components.
+Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions) and workspaces (members, roles, invitations) behind a REST API under `/api/v1/`, plus health endpoints and background email delivery. The Angular app provides the screens for them (sign-in, registration, email verification, password reset, account settings, workspaces, members, invitations), served in the test stack by an nginx edge. Mind-map data, the map editor, editing, collaboration sessions, and real-time updates are planned and are not current components.
 
 ## Components
 
 - **Backend (`backend/`)** — Django configured for ASGI and served by Uvicorn. Settings are layered (`dev`, `prod`, `test`) on a shared base that loads and validates runtime configuration from `LATTICE_*` environment variables (or the root `.env`); query options on the database and Redis URLs are checked against an allowlist. PostgreSQL is the database; Redis is the Celery broker and the store for rate-limit counters. Root URL routes expose `/healthz` (liveness, touches no dependency), `/readyz` (checks PostgreSQL and Redis, returning 503 if either fails), `/api/v1/auth/` (accounts) and `/api/v1/` (workspaces). The container image's `HEALTHCHECK` runs `python -m common.healthcheck`, a standard-library probe.
 - **Background workers** — Celery (`backend/config/celery.py`) with Redis as broker. Tasks acknowledge after running and are re-delivered if a worker is lost. They send email (verification, account-exists notice, password reset, invitations) and, from the `beat` scheduler, run hourly cleanup of expired account tokens and sessions and of stale invitations. Tasks are enqueued only after the surrounding transaction commits.
-- **Frontend (`frontend/`)** — Angular served locally with its development proxy. The app and its development server are present; application-level behavior is planned.
-- **Service stacks** — `compose.yaml` starts PostgreSQL, Redis, and Mailpit by default. The `app` profile (used by the task runner) adds `migrate` (one-shot migrations), `backend`, `worker`, and `beat`. `compose.test.yaml` defines a separate ephemeral test stack (in-memory data) with distinct host ports; the task runner's tests use its PostgreSQL and Redis services.
+- **Frontend (`frontend/`)** — an Angular single-page app (see Frontend below), served locally by the development server and its proxy, and in the test stack by the edge. Map-related behavior is planned.
+- **Edge (`deploy/nginx/`, `frontend/Dockerfile`)** — nginx serves the production build and proxies the backend on one origin (see Edge below).
+- **Service stacks** — `compose.yaml` starts PostgreSQL, Redis, and Mailpit by default. The `app` profile (used by the task runner) adds `migrate` (one-shot migrations), `backend`, `worker`, and `beat`. `compose.test.yaml` defines a separate ephemeral test stack (in-memory data) with distinct host ports. It also runs the whole application (`migrate`, `backend`, `worker`, `beat`, `edge`) with production settings behind a self-signed HTTPS edge; the task runner's backend tests use its PostgreSQL and Redis services.
 - **Contracts and code generation** — `contracts/openapi.yaml` is the OpenAPI 3.1 contract, generated from the backend with drf-spectacular. `tools/codegen/` generates TypeScript API types from it into `frontend/src/app/core/http/api.types.ts`. CI fails if the committed output differs from a fresh generation.
 
 ## Backend structure
@@ -103,6 +104,69 @@ All paths are under `/api/v1/`; the authoritative description is `contracts/open
 | `DELETE workspaces/{slug}/invitations/{invitation_id}/` | Revoke an invitation |
 | `POST invitations/accept/` | Accept an invitation |
 
+## Frontend
+
+Source lives in `frontend/src/app`:
+
+- `core/config` loads `config.json` (`API_URL`, `WS_URL`) at start, so one build runs behind any proxy.
+- `core/http` is the API layer: typed clients per resource, the generated `api.types.ts`, an interceptor that attaches the bearer token to requests for the API origin only, an interceptor that maps every failure to a typed `ApiError` (Problem Details with `reason`) and retries safe requests on retryable errors, and runtime response guards.
+- `core/auth` is the session layer (below).
+- `shared/ui` is the UI kit, `shared/theme` the theme service, `shell` the header and menus.
+- `features/auth` and `features/workspaces` hold the screens. Server state, loading, error, and paging state live in signal stores (`@ngrx/signals`); components read signals. `features/workspaces/roles.ts` mirrors the server's role/action matrix to hide or disable actions; the server stays the authority.
+- Every page is lazy-loaded. User-visible strings use `$localize` with explicit ids; the source locale is `en`.
+
+### Session in the browser
+
+- The access token lives only in memory (a signal store) and is never written to storage. The refresh cookie is `HttpOnly` and invisible to the app. On start the app restores the session with a silent refresh, and the navigation guards wait for it to finish.
+- A 401 triggers one shared refresh (single flight) and one retry. Across tabs, the refresh runs under a Web Lock (`lattice-auth-refresh`), and tabs exchange new tokens, sign-in, sign-out, and profile changes over a `BroadcastChannel` (`lattice-auth`), in memory only. Where Web Locks are missing, the server-side row lock on session rotation still serialises refreshes.
+- Session boundaries: each request is bound to the session generation it was sent in. If the session ends or switches account before the request settles, its result (success or error) is replaced by a `SESSION_CHANGED` error and is neither retried nor applied, so work started for one account cannot show up under another.
+- Response validation: every JSON body is checked by a runtime guard that lists each property of its generated type, so a malformed response becomes an `ApiError` instead of a crash.
+- Secrets in URL fragments: email links carry one-time tokens in the fragment (`#token=...`), which browsers send neither to servers nor in `Referer`. A page reads the token, keeps it in memory, and removes the fragment from the address bar and history. If a signed-out visitor is redirected to sign-in, the guard keeps the fragment in an in-memory holder (lost on reload) and puts only a token-free `returnUrl` in the query; after signing in in the same tab, the page claims it once. `returnUrl` must be an in-app path.
+
+### Routes
+
+Guards are applied per group as `canMatch`, so a page the user may not open never loads its code.
+
+| Path | Guard | Page |
+| --- | --- | --- |
+| `/` | none | redirects to `/workspaces` when signed in, else `/auth/login` |
+| `/login`, `/verify-email` | none | redirect to the `/auth/...` page, keeping query and fragment |
+| `/auth/login`, `/auth/register`, `/auth/check-email`, `/auth/forgot-password` | guests only | sign-in, registration, inbox notice, password reset request |
+| `/auth/verify-email`, `/auth/reset-password` | none | email links (token in the fragment) |
+| `/account` | signed in | account settings |
+| `/invitations/accept` | signed in | accept an invitation (token in the fragment) |
+| `/workspaces`, `/workspaces/new` | signed in, verified email | list, create |
+| `/workspaces/:slug`, `.../members`, `.../invitations`, `.../settings` | signed in, verified email | overview, members, invitations, settings |
+| anything else | none | not-found page |
+
+Unverified users are sent to `/verify-email`; signed-out visitors to `/login` with a `returnUrl`.
+
+### UI kit and theming
+
+`shared/ui` is an in-house kit. Behavior (menus, dialogs, overlays, focus) comes from `@angular/aria` and `@angular/cdk` primitives; the components are Lattice's own: button, form field and input, dialog and confirm dialog, menu, toast, tooltip, avatar, and icon. Styling comes from design tokens in `frontend/src/styles/tokens.css` (surfaces, text, borders, accent, status colors, a categorical palette, typography), defined with `light-dark()` so one set serves both schemes. `ThemeService` stores the choice (`system`, `light`, or `dark`) in `localStorage` under `lattice.theme` and sets `data-theme` on the root element; `system` follows the operating system.
+
+## Edge
+
+In the test stack, and in the `edge` target of `frontend/Dockerfile`, nginx runs unprivileged on ports 8080 and 8443. Configuration is in `deploy/nginx`.
+
+- **Routing.** On 8443 (TLS 1.2 and 1.3, HTTP/2): `/api` and `/api/`, `/healthz`, and `/readyz` proxy to the backend; `/ws/` proxies with upgrade support and a one-hour idle timeout; everything else is the Angular build, with a fallback to `index.html` for client routes. Port 8080 answers `/edge-healthz` and redirects everything else to HTTPS. The edge overwrites `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Request-ID`; the test stack lets Uvicorn trust them from any address (`FORWARDED_ALLOW_IPS`) because the edge address is not fixed.
+- **Content-Security-Policy** on the HTML document: `default-src 'self'`, `script-src 'self'` (no inline scripts, no `eval`; the image build removes the one inline script Angular emits), `style-src 'self'` plus a nonce, `img-src 'self' data: blob:`, `font-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and `upgrade-insecure-requests`. Angular adds styles at runtime, so the edge stamps a per-request nonce (nginx's request id) into `<app-root ngCspNonce>` and the `<style>` tags of `index.html`, which is therefore never cached.
+- **Headers on edge responses.** `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, and a restrictive `Permissions-Policy`.
+- **Caching.** Content-hashed assets: one year, `immutable`. `config.json`: `no-cache`. `index.html`: `no-store`. Other files and client routes: `no-cache`.
+- **Body limit.** `client_max_body_size 256k`, the same cap as the backend; an oversized body gets the same 413 problem document with reason `LIMIT_EXCEEDED`.
+- **Logs.** Access logs record the path without the query string and omit authorization headers and cookies.
+- **Who owns which headers.** The edge adds no headers to proxied `/api`, `/healthz`, and `/readyz` responses. Django sets its own on everything it serves (`backend/common/security.py` and settings): a CSP that denies everything (`default-src 'none'`), `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store, private` on `/api/` responses that set no caching of their own, and, with production settings, HSTS (same value, no preload) and an HTTPS redirect that exempts the health routes. The ASGI body-limit response carries the same baseline headers.
+
+## Test layers
+
+| Layer | Command | What it covers |
+| --- | --- | --- |
+| Backend | `uv run tasks.py test` (needs the test services) | services, views, constraints, throttling, headers; 90% coverage gate |
+| Frontend unit | `uv run tasks.py test` | Vitest with jsdom: stores, guards, session, UI kit, pages |
+| Browser, stub backend | `uv run tasks.py e2e` | headless Chromium against the development server and a stub backend |
+| Edge | `uv run tasks.py edge` | headers, CSP, routing, body limit, an account flow, no CSP violations in the app |
+| Full stack | `uv run tasks.py e2e-fullstack` | account and workspace flows through the edge with real email from Mailpit, plus axe accessibility checks in light and dark |
+
 ## Development request routing
 
 The Angular development server uses `frontend/proxy.conf.json`:
@@ -117,4 +181,4 @@ The WebSocket proxy route is infrastructure only; a real-time collaboration prot
 
 ## Planned components
 
-Mind-map APIs and persistence, collaborative editing, WebSocket event handling, and the frontend experiences for accounts, workspaces, and maps are planned. No implementation or contract endpoints for maps or real-time features exist in the repository today.
+Mind-map APIs and persistence, the map editor, collaborative editing, WebSocket event handling, and the frontend experiences for maps are planned. No implementation or contract endpoints for maps or real-time features exist in the repository today; `/ws` is proxied but nothing serves it.

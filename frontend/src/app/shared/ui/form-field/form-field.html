@@ -1,0 +1,16 @@
+<label class="lt-field__label" [attr.for]="controlId()">
+  {{ label() }}
+  @if (optional()) {
+    <span class="lt-field__optional" i18n="@@ui.formField.optional">optional</span>
+  }
+</label>
+<ng-content />
+@if (hint()) {
+  <p class="lt-field__hint" [id]="hintId">{{ hint() }}</p>
+}
+<p class="lt-field__error" [id]="errorId" [attr.aria-live]="'polite'">
+  @if (invalid()) {
+    <app-icon class="lt-field__error-icon" name="alert" />
+    <span>{{ error() }}</span>
+  }
+</p>

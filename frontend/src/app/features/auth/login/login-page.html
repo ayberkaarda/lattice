@@ -1,0 +1,65 @@
+<app-auth-card
+  i18n-heading="@@auth.login.heading"
+  heading="Sign in to Lattice"
+  i18n-lead="@@auth.login.lead"
+  lead="Pick up where your team left off."
+>
+  <form class="form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as failure) {
+      <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+    }
+
+    <app-form-field
+      i18n-label="@@auth.field.email"
+      label="Email address"
+      [error]="visibleError(loginForm.email)"
+    >
+      <input
+        appInput
+        type="email"
+        autocomplete="username"
+        spellcheck="false"
+        autocapitalize="none"
+        [formField]="loginForm.email"
+      />
+    </app-form-field>
+
+    <app-form-field
+      i18n-label="@@auth.field.password"
+      label="Password"
+      [error]="visibleError(loginForm.password)"
+    >
+      <div class="password">
+        <input
+          appInput
+          autocomplete="current-password"
+          [id]="passwordId"
+          [type]="showPassword() ? 'text' : 'password'"
+          [formField]="loginForm.password"
+        />
+        <app-password-toggle [(visible)]="showPassword" [controls]="passwordId" />
+      </div>
+    </app-form-field>
+
+    <a class="field-link" [routerLink]="screens.forgotPassword" i18n="@@auth.login.forgot"
+      >Forgot your password?</a
+    >
+
+    <button
+      appButton
+      type="submit"
+      variant="primary"
+      size="lg"
+      class="submit"
+      [loading]="loginForm().submitting()"
+      i18n="@@auth.login.submit"
+    >
+      Sign in
+    </button>
+  </form>
+
+  <p authCardFooter class="alt" i18n="@@auth.login.noAccount">
+    New to Lattice?
+    <a [routerLink]="screens.register" [queryParams]="returnQuery()">Create an account</a>
+  </p>
+</app-auth-card>

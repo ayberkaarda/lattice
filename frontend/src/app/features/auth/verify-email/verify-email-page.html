@@ -1,0 +1,170 @@
+@let current = view();
+<app-auth-card [heading]="headings[current]">
+  <div class="stack">
+    @switch (current) {
+      @case ('loading') {
+        <p class="note" i18n="@@auth.verify.loading">Checking your session…</p>
+      }
+      @case ('verifying') {
+        <p class="progress">
+          <span class="spinner" aria-hidden="true"></span>
+          <span i18n="@@auth.verify.verifying">Confirming your email address…</span>
+        </p>
+      }
+      @case ('verified') {
+        <app-form-alert tone="success" i18n="@@auth.verify.verified"
+          >Thanks, your email address is confirmed. You can now create and join
+          workspaces.</app-form-alert
+        >
+        @if (auth.isAuthenticated()) {
+          <a
+            appButton
+            variant="primary"
+            size="lg"
+            class="submit"
+            [routerLink]="home"
+            i18n="@@auth.verify.continue"
+            >Continue to your workspaces</a
+          >
+        } @else {
+          <a
+            appButton
+            variant="primary"
+            size="lg"
+            class="submit"
+            [routerLink]="screens.login"
+            i18n="@@auth.verify.signIn"
+            >Sign in</a
+          >
+        }
+      }
+      @case ('failed') {
+        @if (failure(); as failure) {
+          <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+          @if (failure.retryable) {
+            <button
+              appButton
+              variant="primary"
+              size="lg"
+              class="submit"
+              (click)="verify()"
+              i18n="@@auth.verify.retry"
+            >
+              Try again
+            </button>
+          } @else if (auth.isVerified()) {
+            <a
+              appButton
+              variant="primary"
+              size="lg"
+              class="submit"
+              [routerLink]="home"
+              i18n="@@auth.verify.continueVerified"
+              >Continue to your workspaces</a
+            >
+          } @else if (auth.isAuthenticated()) {
+            <ng-container *ngTemplateOutlet="resendBlock" />
+          } @else {
+            <p class="note" i18n="@@auth.verify.signInForLink">
+              To get a new link, sign in and choose “Send a new link”.
+            </p>
+            <a
+              appButton
+              variant="primary"
+              size="lg"
+              class="submit"
+              [routerLink]="screens.login"
+              [queryParams]="{ returnUrl: screens.verifyEmail }"
+              i18n="@@auth.verify.signInToResend"
+              >Sign in</a
+            >
+          }
+        }
+      }
+      @case ('pending') {
+        <p i18n="@@auth.verify.pending">
+          We sent a link to <span class="email">{{ auth.user()?.email }}</span>. Open it to finish
+          setting up your account. Until then you cannot create or join workspaces.
+        </p>
+        <div class="live" aria-live="polite">
+          @if (recheck() === 'not-yet') {
+            <app-form-alert tone="info" i18n="@@auth.verify.notYet"
+              >Your address is not confirmed yet. Open the link in the email, then check
+              again.</app-form-alert
+            >
+          }
+        </div>
+        @if (recheckFailure(); as failure) {
+          <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+        }
+        <ng-container *ngTemplateOutlet="resendBlock" />
+        <button
+          appButton
+          size="lg"
+          class="submit"
+          [loading]="recheck() === 'checking'"
+          (click)="checkAgain()"
+          i18n="@@auth.verify.checkAgain"
+        >
+          I have confirmed it
+        </button>
+        <p class="alt" i18n="@@auth.verify.wrongAddress">
+          Signed up with the wrong address?
+          <button type="button" class="link-button" (click)="signOut()">Sign out</button>
+        </p>
+      }
+      @case ('confirmed') {
+        <p i18n="@@auth.verify.confirmed">Your email address is already confirmed.</p>
+        <a
+          appButton
+          variant="primary"
+          size="lg"
+          class="submit"
+          [routerLink]="home"
+          i18n="@@auth.verify.continueConfirmed"
+          >Continue to your workspaces</a
+        >
+      }
+      @case ('signed-out') {
+        <p i18n="@@auth.verify.signedOut">
+          Open the link we emailed you to confirm your address. To get a new link, sign in first.
+        </p>
+        <a
+          appButton
+          variant="primary"
+          size="lg"
+          class="submit"
+          [routerLink]="screens.login"
+          [queryParams]="{ returnUrl: screens.verifyEmail }"
+          i18n="@@auth.verify.signInPending"
+          >Sign in</a
+        >
+      }
+    }
+  </div>
+</app-auth-card>
+
+<ng-template #resendBlock>
+  <div class="live" aria-live="polite">
+    @if (resend() === 'sent') {
+      <app-form-alert tone="success" i18n="@@auth.verify.sent"
+        >We sent a new link to {{ auth.user()?.email }}. Links from earlier emails no longer
+        work.</app-form-alert
+      >
+    }
+  </div>
+  @if (resendFailure(); as failure) {
+    <app-form-alert [tone]="failure.tone">{{ failure.message }}</app-form-alert>
+  }
+  <button
+    appButton
+    variant="primary"
+    size="lg"
+    class="submit"
+    [loading]="resend() === 'sending'"
+    (click)="sendNewLink()"
+    i18n="@@auth.verify.resend"
+  >
+    Send a new link
+  </button>
+</ng-template>

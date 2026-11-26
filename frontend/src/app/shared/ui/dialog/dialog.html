@@ -1,0 +1,26 @@
+<header class="header">
+  <h2 class="title" [id]="titleId">{{ title() }}</h2>
+  @if (dismissible) {
+    <button
+      appButton
+      iconOnly
+      class="close"
+      [variant]="'ghost'"
+      [size]="'sm'"
+      aria-label="Close dialog"
+      i18n-aria-label="@@ui.dialog.close"
+      (click)="close()"
+    >
+      <app-icon name="close" />
+    </button>
+  }
+</header>
+@if (description()) {
+  <p class="description">{{ description() }}</p>
+}
+<div class="body">
+  <ng-content />
+</div>
+<footer class="actions">
+  <ng-content select="[appDialogActions]" />
+</footer>

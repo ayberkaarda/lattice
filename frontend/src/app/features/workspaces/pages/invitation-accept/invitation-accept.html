@@ -1,0 +1,156 @@
+<div class="wrap">
+  <section class="card" [attr.aria-busy]="store.view() === 'checking' ? 'true' : null">
+    @switch (store.view()) {
+      @case ('checking') {
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.checking.title">
+          Opening your invitation…
+        </h1>
+        <p class="text" role="status" i18n="@@invitation.checking.text">
+          Checking whether you are signed in.
+        </p>
+      }
+      @case ('missing') {
+        <span class="badge badge--danger" aria-hidden="true"><app-icon name="alert" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.missing.title">
+          This invitation link is incomplete
+        </h1>
+        <p class="text" i18n="@@invitation.missing.text">
+          Open the link from your invitation email again. If you copied it, make sure the whole
+          address came along.
+        </p>
+        <div class="actions">
+          <a appButton [routerLink]="homeLink" i18n="@@invitation.missing.home"
+            >Go to your workspaces</a
+          >
+        </div>
+      }
+      @case ('unverified') {
+        <span class="badge badge--note" aria-hidden="true"><app-icon name="alert" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.unverified.title">
+          Confirm your email address first
+        </h1>
+        <p class="text" i18n="@@invitation.unverified.text">
+          You are signed in as <strong>{{ store.email() }}</strong>, but that address is not
+          confirmed yet. Use the link in the confirmation email, then try again here.
+        </p>
+        <div class="actions">
+          <button
+            appButton
+            [variant]="'primary'"
+            (click)="confirmAndRetry()"
+            i18n="@@invitation.unverified.retry"
+          >
+            I have confirmed it
+          </button>
+          <a
+            appButton
+            [variant]="'ghost'"
+            [routerLink]="verifyLink"
+            i18n="@@invitation.unverified.help"
+            >Email confirmation</a
+          >
+        </div>
+      }
+      @case ('accepted') {
+        <span class="badge badge--success" aria-hidden="true"><app-icon name="check" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.accepted.title">
+          You joined {{ store.workspace()?.name }}
+        </h1>
+        <p class="text" i18n="@@invitation.accepted.text">
+          Your role is {{ joinedRole() }}. The workspace is now in your list.
+        </p>
+        <div class="actions">
+          <a
+            appButton
+            [variant]="'primary'"
+            [routerLink]="joinedLink()"
+            i18n="@@invitation.accepted.open"
+            >Open workspace</a
+          >
+        </div>
+      }
+      @case ('invalid') {
+        <span class="badge badge--danger" aria-hidden="true"><app-icon name="alert" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.invalid.title">
+          This invitation cannot be used
+        </h1>
+        <p class="text" i18n="@@invitation.invalid.text">
+          The link may have expired, been revoked or been used already. It also works only for the
+          address it was sent to, and you are signed in as <strong>{{ store.email() }}</strong>.
+        </p>
+        <div class="actions">
+          <button
+            appButton
+            [variant]="'primary'"
+            (click)="switchAccount()"
+            i18n="@@invitation.invalid.switch"
+          >
+            Use a different account
+          </button>
+          <a appButton [variant]="'ghost'" [routerLink]="homeLink" i18n="@@invitation.invalid.home"
+            >Go to your workspaces</a
+          >
+        </div>
+      }
+      @case ('already-member') {
+        <span class="badge badge--success" aria-hidden="true"><app-icon name="check" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.member.title">
+          You are already a member
+        </h1>
+        <p class="text" i18n="@@invitation.member.text">
+          Your account already belongs to this workspace, so your role stays as it is.
+        </p>
+        <div class="actions">
+          <a appButton [variant]="'primary'" [routerLink]="homeLink" i18n="@@invitation.member.home"
+            >Go to your workspaces</a
+          >
+        </div>
+      }
+      @case ('failed') {
+        <span class="badge badge--danger" aria-hidden="true"><app-icon name="alert" /></span>
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.failed.title">
+          The invitation could not be accepted
+        </h1>
+        <p class="text" role="alert">{{ failure() }}</p>
+        <div class="actions">
+          <button
+            appButton
+            [variant]="'primary'"
+            (click)="accept()"
+            i18n="@@invitation.failed.retry"
+          >
+            Try again
+          </button>
+        </div>
+      }
+      @default {
+        <h1 #heading tabindex="-1" class="title" i18n="@@invitation.ready.title">
+          Join the workspace
+        </h1>
+        <p class="text" i18n="@@invitation.ready.text">
+          You are signed in as <strong>{{ store.email() }}</strong>. Accepting adds you to the
+          workspace with the role the invitation gives you.
+        </p>
+        <div class="actions">
+          <button
+            appButton
+            [variant]="'primary'"
+            [loading]="store.view() === 'accepting'"
+            (click)="accept()"
+            i18n="@@invitation.ready.accept"
+          >
+            Accept invitation
+          </button>
+          <button
+            appButton
+            [variant]="'ghost'"
+            (click)="switchAccount()"
+            i18n="@@invitation.ready.switch"
+          >
+            Use a different account
+          </button>
+        </div>
+      }
+    }
+  </section>
+</div>

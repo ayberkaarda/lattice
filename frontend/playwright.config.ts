@@ -29,6 +29,8 @@ function writeE2eProxyConfig(): string {
 
 export default defineConfig({
   testDir: './e2e',
+  // The full-stack suite has its own config and needs the compose test stack.
+  testIgnore: '**/fullstack/**',
   fullyParallel: true,
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,

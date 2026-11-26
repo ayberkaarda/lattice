@@ -61,7 +61,28 @@ export default defineConfig(
     rules: {
       '@angular-eslint/template/i18n': [
         'error',
-        { checkId: true, checkText: true, checkAttributes: true, requireDescription: false },
+        {
+          checkId: true,
+          checkText: true,
+          checkAttributes: true,
+          requireDescription: false,
+          // Added to the rule's default list: UI kit inputs, ARIA references, input hints and
+          // SVG geometry. They hold keywords, ids or path data, never user-visible text.
+          ignoreAttributes: [
+            'variant',
+            'size',
+            'tone',
+            'appTooltipPosition',
+            'aria-live',
+            'aria-labelledby',
+            'ariaCurrentWhenActive',
+            'autocapitalize',
+            'data-tone',
+            'd',
+            'inputmode',
+            'spellcheck',
+          ],
+        },
       ],
       '@angular-eslint/template/prefer-control-flow': 'error',
       '@angular-eslint/template/prefer-self-closing-tags': 'error',
