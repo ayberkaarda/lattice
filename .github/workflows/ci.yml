@@ -215,6 +215,80 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  edge:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Playwright and its Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Build the test stack (edge, backend, worker, beat, services)
+        run: docker compose -f compose.test.yaml up --detach --wait --build
+      - name: Check headers, CSP, routing, body limit and the account flow through the edge
+        run: python3 deploy/nginx/check_edge.py --base https://localhost:58443 --mailpit http://127.0.0.1:58025
+      - name: Check that the app renders without CSP violations
+        run: node deploy/nginx/check-csp.mjs https://localhost:58443
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color --tail 200
+      - name: Remove the stack
+        if: always()
+        run: docker compose -f compose.test.yaml down --volumes --remove-orphans
+
+  e2e-fullstack:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Playwright and its Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Build the test stack
+        run: docker compose -f compose.test.yaml up --detach --wait --build
+      - name: Run the full-stack browser tests through the edge
+        working-directory: frontend
+        env:
+          CI: "true"
+          E2E_BASE_URL: https://localhost:58443
+          E2E_MAILPIT_URL: http://127.0.0.1:58025
+        run: npx --no-install playwright test -c playwright.fullstack.config.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fullstack-traces
+          path: |
+            frontend/playwright-report/fullstack/
+            frontend/test-results/fullstack/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color --tail 200
+      - name: Remove the stack
+        if: always()
+        run: docker compose -f compose.test.yaml down --volumes --remove-orphans
+
   audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -266,3 +340,5 @@ jobs:
           docker compose -f compose.test.yaml config -q
       - name: Build the backend image
         run: docker build --file backend/Dockerfile --tag lattice-backend:ci backend
+      - name: Build the production edge image
+        run: docker build --build-context edge-config=deploy/nginx --target edge --tag lattice-edge:ci frontend

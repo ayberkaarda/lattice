@@ -153,6 +153,65 @@ def migrate(_: argparse.Namespace, env: dict[str, str]) -> None:
     run((*UV_BACKEND, "python", "manage.py", "migrate", "--noinput"), env)
 
 
+def edge(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Build the test stack and check the nginx edge from the outside."""
+    compose = ("docker", "compose", "-f", "compose.test.yaml")
+    base = f"https://localhost:{env.get('LATTICE_TEST_EDGE_PORT', '58443')}"
+    mailpit = f"http://127.0.0.1:{env.get('LATTICE_TEST_MAILPIT_UI_PORT', '58025')}"
+    try:
+        run((*compose, "up", "--detach", "--wait", "--build"), env)
+        run_all(
+            [
+                lambda: run(
+                    (sys.executable, "deploy/nginx/check_edge.py", "--base", base)
+                    + ("--mailpit", mailpit),
+                    env,
+                ),
+                lambda: run_browser_check(base, env),
+            ]
+        )
+    finally:
+        if not args.keep:
+            run((*compose, "down", "--volumes", "--remove-orphans"), env)
+
+
+def e2e_fullstack(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Run the headless full-stack tests against the test stack through the nginx edge."""
+    compose = ("docker", "compose", "-f", "compose.test.yaml")
+    port = env.get("LATTICE_TEST_EDGE_PORT", "58443")
+    mailpit_port = env.get("LATTICE_TEST_MAILPIT_UI_PORT", "58025")
+    test_env = {
+        **env,
+        "E2E_BASE_URL": f"https://localhost:{port}",
+        "E2E_MAILPIT_URL": f"http://127.0.0.1:{mailpit_port}",
+    }
+    try:
+        run((*compose, "up", "--detach", "--wait", "--build"), env)
+        if not (FRONTEND / "node_modules").is_dir():
+            run(("npm", "ci"), env, FRONTEND)
+        run(
+            (
+                "npx",
+                "playwright",
+                "test",
+                "-c",
+                "playwright.fullstack.config.ts",
+                *args.tests,
+            ),
+            test_env,
+            FRONTEND,
+        )
+    finally:
+        if not args.keep:
+            run((*compose, "down", "--volumes", "--remove-orphans"), env)
+
+
+def run_browser_check(base: str, env: dict[str, str]) -> None:
+    if not (FRONTEND / "node_modules").is_dir():
+        run(("npm", "ci"), env, FRONTEND)
+    run(("node", "deploy/nginx/check-csp.mjs", base), env)
+
+
 def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
     run_all(
         [
@@ -249,6 +308,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="also delete the data volumes",
     )
     add("migrate", migrate, "Apply database migrations to the development database.")
+    edge_parser = add(
+        "edge",
+        edge,
+        "Build the test stack and check headers, CSP and routing of the nginx edge.",
+    )
+    edge_parser.add_argument(
+        "--keep", action="store_true", help="leave the stack running"
+    )
+    full_parser = add(
+        "e2e-fullstack",
+        e2e_fullstack,
+        "Run the full-stack browser tests against the test stack through the nginx edge.",
+    )
+    full_parser.add_argument(
+        "--keep", action="store_true", help="leave the stack running"
+    )
+    full_parser.add_argument(
+        "tests", nargs="*", help="optional Playwright test filters"
+    )
     add("lint", lint, "Lint and check formatting for backend and frontend.")
     add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
     add(
