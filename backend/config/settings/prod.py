@@ -6,6 +6,7 @@ from config.settings.base import *
 require_production_safe(ENV)
 
 DEBUG = False
+LATTICE_IS_PRODUCTION = True
 
 # TLS terminates at the edge proxy, which sets X-Forwarded-Proto.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
