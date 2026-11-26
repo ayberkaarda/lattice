@@ -1,0 +1,49 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: -3rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 2px solid var(--color-focus);
+  border-radius: 0.25rem;
+}
+
+.skip-link:focus {
+  inset-block-start: 0.5rem;
+}
+
+.shell-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.tagline {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.shell-main {
+  flex: 1;
+  padding: 1.25rem;
+}
+
+.shell-main:focus {
+  outline: none;
+}

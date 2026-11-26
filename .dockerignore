@@ -1,0 +1,18 @@
+# Applies to builds that use the repository root as context.
+# The backend image is built from backend/ and uses backend/.dockerignore.
+.git
+.github
+.env
+.env.*
+**/node_modules
+**/__pycache__
+**/.venv
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.angular
+**/coverage
+**/dist
+**/htmlcov
+**/playwright-report
+**/test-results

@@ -1,0 +1,7 @@
+openapi: 3.1.0
+info:
+  title: Lattice API
+  version: 1.0.0
+  description: REST API of the Lattice collaborative mind-map editor.
+paths: {}
+components: {}

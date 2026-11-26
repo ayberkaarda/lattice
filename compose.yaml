@@ -1,0 +1,83 @@
+# Development stack. Dependencies start by default; the backend container
+# starts only with the "app" profile.
+# Credentials and keys below are development-only defaults. Override them in .env.
+name: lattice
+
+services:
+  db:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: ${LATTICE_DB_NAME:-lattice}
+      POSTGRES_USER: ${LATTICE_DB_USER:-lattice}
+      POSTGRES_PASSWORD: ${LATTICE_DB_PASSWORD:-lattice-dev-password}
+    ports:
+      - "127.0.0.1:${LATTICE_DB_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+ images keep PGDATA in a version-specific subdirectory
+      # (/var/lib/postgresql/19/docker), so the mount point is the parent.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Probe over TCP: the temporary server used during initialization
+      # listens on the Unix socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:8.12.0
+    ports:
+      - "127.0.0.1:${LATTICE_REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:${LATTICE_MAILPIT_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${LATTICE_MAILPIT_SMTP_PORT:-1025}:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    profiles: ["app"]
+    image: lattice-backend:dev
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      LATTICE_SECRET_KEY: ${LATTICE_SECRET_KEY:-insecure-development-only-secret-key-change-me}
+      LATTICE_DEBUG: ${LATTICE_DEBUG:-true}
+      LATTICE_ALLOWED_HOSTS: ${LATTICE_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # Service names replace the host addresses used outside containers.
+      LATTICE_DATABASE_URL: postgresql://${LATTICE_DB_USER:-lattice}:${LATTICE_DB_PASSWORD:-lattice-dev-password}@db:5432/${LATTICE_DB_NAME:-lattice}
+      LATTICE_REDIS_URL: redis://redis:6379/0
+      LATTICE_ALLOWED_ORIGINS: ${LATTICE_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
+      LATTICE_LOG_LEVEL: ${LATTICE_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${LATTICE_BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "common.healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  pgdata:
+  redisdata:

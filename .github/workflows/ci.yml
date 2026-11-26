@@ -1,0 +1,265 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly dependency audit; every other job skips scheduled runs.
+    - cron: "23 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  backend-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --directory backend --locked
+      - run: uv run --directory backend --locked ruff check .
+      - run: uv run --directory backend --locked ruff format --check .
+      - run: uvx ruff@0.17.6 check tasks.py
+      - run: uvx ruff@0.17.6 format --check tasks.py
+      - run: uv run --directory backend --locked mypy .
+
+  backend-test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:19.0
+        env:
+          POSTGRES_DB: lattice
+          POSTGRES_USER: lattice
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U lattice -d lattice"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:8.12.0
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      LATTICE_SECRET_KEY: ci-only-dummy-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz
+      LATTICE_DEBUG: "false"
+      LATTICE_ALLOWED_HOSTS: localhost,127.0.0.1
+      LATTICE_DATABASE_URL: postgresql://lattice:ci-only-password@127.0.0.1:5432/lattice
+      LATTICE_REDIS_URL: redis://127.0.0.1:6379/0
+      LATTICE_ALLOWED_ORIGINS: http://localhost:4200
+      LATTICE_LOG_LEVEL: INFO
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --directory backend --locked
+      - name: Test with coverage gate
+        run: uv run --directory backend --locked pytest
+      - name: Check for missing migrations
+        run: uv run --directory backend --locked python manage.py makemigrations --check --dry-run
+      - name: Django deployment checks
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          LATTICE_ALLOWED_HOSTS: lattice.example.com
+          LATTICE_ALLOWED_ORIGINS: https://lattice.example.com
+        run: uv run --directory backend --locked python manage.py check --deploy --fail-level WARNING
+
+  frontend-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  frontend-test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  contracts-diff:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      LATTICE_SECRET_KEY: ci-only-dummy-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz
+      LATTICE_ALLOWED_HOSTS: localhost,127.0.0.1
+      LATTICE_DATABASE_URL: postgresql://lattice:ci-only-password@127.0.0.1:5432/lattice
+      LATTICE_REDIS_URL: redis://127.0.0.1:6379/0
+      LATTICE_ALLOWED_ORIGINS: http://localhost:4200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: tools/codegen/package-lock.json
+      - run: uv sync --directory backend --locked
+      - name: Typecheck and test the generator
+        working-directory: tools/codegen
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Regenerate the OpenAPI schema
+        run: >-
+          uv run --directory backend --locked python manage.py spectacular
+          --validate --fail-on-warn --file ../contracts/openapi.yaml
+      - name: Regenerate the API types
+        working-directory: tools/codegen
+        run: npm run generate
+      - name: Fail on uncommitted or untracked generated output
+        run: |
+          git add --intent-to-add --all
+          git diff --exit-code
+
+  e2e:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-results
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tools/codegen/package-lock.json
+      - name: Export the locked Python requirements
+        run: >-
+          uv export --directory backend --locked --all-groups --all-extras
+          --no-emit-project --format requirements-txt
+          --output-file "$RUNNER_TEMP/requirements-audit.txt"
+      - name: Audit Python dependencies
+        run: >-
+          uvx pip-audit@2.10.1 --require-hashes --disable-pip
+          --requirement "$RUNNER_TEMP/requirements-audit.txt"
+      - name: Audit frontend dependencies
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Audit codegen dependencies
+        if: ${{ !cancelled() }}
+        working-directory: tools/codegen
+        run: npm audit --audit-level=high
+
+  images:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the compose files
+        run: |
+          docker compose -f compose.yaml --profile app config -q
+          docker compose -f compose.test.yaml config -q
+      - name: Build the backend image
+        run: docker build --file backend/Dockerfile --tag lattice-backend:ci backend

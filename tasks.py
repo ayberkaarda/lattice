@@ -1,0 +1,271 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Project task runner.
+
+Usage: uv run tasks.py <target> [options]
+
+Variables from a root ".env" file are exported to every command. Variables
+already present in the environment take precedence. Set LATTICE_NODE_DIR to a
+directory containing node and npm to use it ahead of the one on PATH.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+BACKEND = ROOT / "backend"
+FRONTEND = ROOT / "frontend"
+CODEGEN = ROOT / "tools" / "codegen"
+ENV_FILE = ROOT / ".env"
+
+COMPOSE = ("docker", "compose", "-f", "compose.yaml", "--profile", "app")
+DEPENDENCIES = ("db", "redis", "mailpit")
+UV_BACKEND = ("uv", "run", "--directory", "backend")
+
+
+class TaskError(Exception):
+    """A command could not be run or exited with a non-zero status."""
+
+
+def load_env_file(path: Path, env: dict[str, str]) -> None:
+    """Add KEY=VALUE lines from path to env without overriding existing keys."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        # An empty value means "not set", so that tool defaults still apply.
+        if value:
+            env.setdefault(key.strip(), value)
+
+
+def build_env() -> dict[str, str]:
+    env = dict(os.environ)
+    # uv sets this for "uv run tasks.py"; child uv runs must use their own project venv.
+    env.pop("VIRTUAL_ENV", None)
+    load_env_file(ENV_FILE, env)
+    node_dir = env.get("LATTICE_NODE_DIR")
+    if node_dir:
+        env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def isolated_backend_env(env: dict[str, str]) -> dict[str, str]:
+    """Environment for tests and static analysis, independent of .env and shell.
+
+    Every backend variable is set explicitly to the test stack, so a developer's
+    .env or exported LATTICE_* values cannot point these runs at dev services.
+    Only the configurable test stack ports are honoured.
+    """
+    kept = {
+        key: value
+        for key, value in env.items()
+        if not key.startswith("LATTICE_") or key.startswith("LATTICE_TEST_")
+    }
+    kept.pop("DJANGO_SETTINGS_MODULE", None)
+    db_port = env.get("LATTICE_TEST_DB_PORT", "55432")
+    redis_port = env.get("LATTICE_TEST_REDIS_PORT", "56379")
+    kept.update(
+        {
+            "DJANGO_SETTINGS_MODULE": "config.settings.test",
+            "LATTICE_SECRET_KEY": "insecure-test-only-secret-key-not-used-anywhere-else",
+            "LATTICE_DEBUG": "false",
+            "LATTICE_ALLOWED_HOSTS": "testserver,localhost,127.0.0.1",
+            "LATTICE_ALLOWED_ORIGINS": "http://localhost:4200",
+            "LATTICE_DATABASE_URL": (
+                f"postgresql://lattice:lattice-test-password@127.0.0.1:{db_port}/lattice"
+            ),
+            "LATTICE_REDIS_URL": f"redis://127.0.0.1:{redis_port}/0",
+            "LATTICE_LOG_LEVEL": "WARNING",
+        }
+    )
+    return kept
+
+
+def run(command: Sequence[str], env: dict[str, str], cwd: Path = ROOT) -> None:
+    # Resolve through PATH explicitly so that npm.cmd is found on Windows.
+    executable = shutil.which(command[0], path=env.get("PATH"))
+    if executable is None:
+        raise TaskError(f"command not found: {command[0]}")
+    printable = " ".join(command)
+    location = "" if cwd == ROOT else f" (in {cwd.relative_to(ROOT).as_posix()})"
+    print(f"$ {printable}{location}", flush=True)
+    code = subprocess.run(
+        [executable, *command[1:]], cwd=cwd, env=env, check=False
+    ).returncode
+    if code != 0:
+        raise TaskError(f"exit code {code}: {printable}{location}")
+
+
+def npm(script: str, env: dict[str, str], cwd: Path = FRONTEND) -> None:
+    if not (cwd / "node_modules").is_dir():
+        run(("npm", "ci"), env, cwd)
+    run(("npm", "run", script), env, cwd)
+
+
+def run_all(steps: Sequence[Callable[[], None]]) -> None:
+    """Run every step, then fail if any of them failed."""
+    failures: list[str] = []
+    for step in steps:
+        try:
+            step()
+        except TaskError as error:
+            print(f"error: {error}", file=sys.stderr, flush=True)
+            failures.append(str(error))
+    if failures:
+        raise TaskError(f"{len(failures)} of {len(steps)} steps failed")
+
+
+def up(args: argparse.Namespace, env: dict[str, str]) -> None:
+    command = [*COMPOSE, "up", "--detach", "--wait"]
+    if args.deps_only:
+        command.extend(DEPENDENCIES)
+    else:
+        command.append("--build")
+    run(command, env)
+
+
+def down(args: argparse.Namespace, env: dict[str, str]) -> None:
+    command = [*COMPOSE, "down", "--remove-orphans"]
+    if args.volumes:
+        command.append("--volumes")
+    run(command, env)
+
+
+def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
+    run_all(
+        [
+            lambda: run((*UV_BACKEND, "ruff", "check", "."), env),
+            lambda: run((*UV_BACKEND, "ruff", "format", "--check", "."), env),
+            lambda: npm("lint", env),
+            lambda: npm("format:check", env),
+        ]
+    )
+
+
+def typecheck(_: argparse.Namespace, env: dict[str, str]) -> None:
+    backend_env = isolated_backend_env(env)
+    run_all(
+        [
+            lambda: run((*UV_BACKEND, "mypy", "."), backend_env),
+            lambda: npm("typecheck", env),
+            lambda: npm("typecheck", env, CODEGEN),
+        ]
+    )
+
+
+def test(_: argparse.Namespace, env: dict[str, str]) -> None:
+    backend_env = isolated_backend_env(env)
+    run_all(
+        [
+            lambda: run((*UV_BACKEND, "pytest"), backend_env),
+            lambda: npm("test", env),
+            lambda: npm("test", env, CODEGEN),
+        ]
+    )
+
+
+def e2e(_: argparse.Namespace, env: dict[str, str]) -> None:
+    npm("e2e", env)
+
+
+# Schema generation only imports the code, so it needs syntactically valid
+# settings but no running services and no real secrets.
+SCHEMA_ENV = {
+    "LATTICE_SECRET_KEY": "schema-generation-only-secret-key-not-used-at-runtime",
+    "LATTICE_ALLOWED_HOSTS": "localhost",
+    "LATTICE_DATABASE_URL": "postgresql://schema:schema@localhost:5432/schema",
+    "LATTICE_REDIS_URL": "redis://localhost:6379/0",
+}
+
+
+def openapi(_: argparse.Namespace, env: dict[str, str]) -> None:
+    env = {**SCHEMA_ENV, **env}
+    # Sequential on purpose: code generation reads the schema written first.
+    run(
+        (
+            *UV_BACKEND,
+            "python",
+            "manage.py",
+            "spectacular",
+            "--validate",
+            "--fail-on-warn",
+            "--file",
+            "../contracts/openapi.yaml",
+        ),
+        env,
+    )
+    npm("generate", env, CODEGEN)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tasks.py", description="Project task runner."
+    )
+    targets = parser.add_subparsers(dest="target", required=True, metavar="target")
+
+    def add(
+        name: str,
+        handler: Callable[[argparse.Namespace, dict[str, str]], None],
+        summary: str,
+    ) -> argparse.ArgumentParser:
+        sub = targets.add_parser(name, help=summary, description=summary)
+        sub.set_defaults(handler=handler)
+        return sub
+
+    up_parser = add(
+        "up", up, "Start the development stack and wait until it is healthy."
+    )
+    up_parser.add_argument(
+        "--deps-only",
+        action="store_true",
+        help="start only db, redis and mailpit",
+    )
+    down_parser = add("down", down, "Stop the development stack.")
+    down_parser.add_argument(
+        "--volumes",
+        action="store_true",
+        help="also delete the data volumes",
+    )
+    add("lint", lint, "Lint and check formatting for backend and frontend.")
+    add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
+    add(
+        "test",
+        test,
+        "Run backend, frontend and codegen tests (needs the test stack: compose.test.yaml).",
+    )
+    add("e2e", e2e, "Run the headless end-to-end smoke test.")
+    add(
+        "openapi", openapi, "Regenerate the OpenAPI schema and the generated API types."
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        args.handler(args, build_env())
+    except TaskError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

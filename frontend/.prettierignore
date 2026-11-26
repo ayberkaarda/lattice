@@ -1,0 +1,10 @@
+dist/
+coverage/
+out-tsc/
+.angular/
+node_modules/
+playwright-report/
+test-results/
+package-lock.json
+# Generated from contracts/openapi.yaml by tools/codegen
+src/app/core/http/api.types.ts
