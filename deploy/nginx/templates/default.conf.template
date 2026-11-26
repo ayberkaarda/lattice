@@ -1,0 +1,131 @@
+# Rendered by the image entrypoint. Variables (all have defaults in the image):
+#   BACKEND_UPSTREAM  host:port of the backend, e.g. backend:8000
+#   TLS_CERT_FILE, TLS_KEY_FILE paths of the certificate chain and private key
+# The request path for the 413 body, restricted to characters that are safe
+# inside a JSON string; anything else is reported as "/".
+map $uri $problem_instance {
+    default "/";
+    "~^(?<safe_path>/[A-Za-z0-9._~/-]*)$" $safe_path;
+}
+
+upstream lattice_backend {
+    server ${BACKEND_UPSTREAM};
+    keepalive 16;
+}
+
+# Plain HTTP: edge health probe and a redirect to HTTPS, nothing else.
+server {
+    listen 8080 default_server;
+    server_name _;
+
+    location = /edge-healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 308 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 8443 ssl default_server;
+    http2 on;
+    server_name _;
+
+    ssl_certificate ${TLS_CERT_FILE};
+    ssl_certificate_key ${TLS_KEY_FILE};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tls:5m;
+    ssl_session_timeout 1h;
+    ssl_session_tickets off;
+
+    root /usr/share/nginx/html;
+
+    # Proxy timeouts for REST; the WebSocket location overrides them.
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
+
+    # A body over the limit is answered with the same problem document as the
+    # backend's body size limit (common/asgi.py); 262144 bytes = client_max_body_size.
+    error_page 413 @payload_too_large;
+    location @payload_too_large {
+        default_type application/problem+json;
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        return 413 '{"type":"urn:lattice:problem:limit-exceeded","title":"Content Too Large","status":413,"detail":"The request body exceeds 262144 bytes.","reason":"LIMIT_EXCEEDED","instance":"$problem_instance"}';
+    }
+
+    # ---- backend: REST, health, WebSocket -------------------------------
+    location = /api {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_set_header Connection "";
+        proxy_pass http://lattice_backend;
+    }
+
+    location /api/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_set_header Connection "";
+        proxy_pass http://lattice_backend;
+    }
+
+    location = /healthz {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_set_header Connection "";
+        proxy_pass http://lattice_backend;
+    }
+
+    location = /readyz {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_set_header Connection "";
+        proxy_pass http://lattice_backend;
+    }
+
+    location /ws/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # Idle sockets are closed after an hour without traffic; heartbeats keep them alive.
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_pass http://lattice_backend;
+    }
+
+    # ---- single-page app ------------------------------------------------
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Content-hashed build output never changes under the same name.
+    location ~ "^/[^/]+-[A-Za-z0-9_]{8}\.(?:js|css|woff2?|svg|png|jpg|webp|avif)$" {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    # Runtime configuration: always revalidated, so a deployment can change it.
+    location = /config.json {
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    # The HTML document: never cached, because it carries the per-request nonce.
+    location = /index.html {
+        sub_filter_once off;
+        sub_filter '<app-root' '<app-root ngCspNonce="$request_id"';
+        sub_filter '<style>' '<style nonce="$request_id">';
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/csp.conf;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # Anything else is a static file or a client-side route.
+    location / {
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri $uri/ /index.html;
+    }
+}

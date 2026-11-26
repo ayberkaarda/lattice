@@ -6,18 +6,23 @@ x-backend-build: &backend-build
   context: ./backend
   dockerfile: Dockerfile
 
+# The backend runs with production settings behind the edge, which terminates
+# TLS: the __Host- refresh cookie and the production safety checks need HTTPS.
 x-backend-env: &backend-env
-  DJANGO_SETTINGS_MODULE: config.settings.dev
-  LATTICE_SECRET_KEY: insecure-test-only-secret-key-not-used-anywhere-else
+  DJANGO_SETTINGS_MODULE: config.settings.prod
+  LATTICE_SECRET_KEY: test-only-secret-key-for-the-isolated-compose-stack-0123456789abcdef
   LATTICE_DEBUG: "false"
   LATTICE_ALLOWED_HOSTS: localhost,127.0.0.1
   LATTICE_DATABASE_URL: postgresql://lattice:lattice-test-password@db:5432/lattice
   LATTICE_REDIS_URL: redis://redis:6379/0
-  LATTICE_ALLOWED_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
+  LATTICE_ALLOWED_ORIGINS: https://localhost:${LATTICE_TEST_EDGE_PORT:-58443},https://127.0.0.1:${LATTICE_TEST_EDGE_PORT:-58443}
   LATTICE_LOG_LEVEL: INFO
   LATTICE_EMAIL_URL: smtp://mailpit:1025
   LATTICE_EMAIL_FROM: Lattice <no-reply@localhost>
-  LATTICE_FRONTEND_URL: http://localhost:4200
+  LATTICE_FRONTEND_URL: https://localhost:${LATTICE_TEST_EDGE_PORT:-58443}
+  # uvicorn trusts X-Forwarded-* only from these addresses. The edge address is
+  # not fixed inside the compose network, so this isolated stack trusts all.
+  FORWARDED_ALLOW_IPS: "*"
 
 services:
   db:
@@ -133,3 +138,32 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  edge:
+    image: lattice-edge:test
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: edge-selfsigned
+      additional_contexts:
+        edge-config: ./deploy/nginx
+    environment:
+      BACKEND_UPSTREAM: backend:8000
+    ports:
+      - "127.0.0.1:${LATTICE_TEST_EDGE_PORT:-58443}:8443"
+    # Self-signed certificate generated at start, in memory only.
+    tmpfs:
+      - /run/edge-tls:uid=101,gid=101,mode=0700
+      - /tmp:uid=101,gid=101,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/edge-healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
