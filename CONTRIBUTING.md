@@ -44,7 +44,7 @@ The OpenAPI schema is generated from the Django backend, and TypeScript API type
 uv run tasks.py openapi
 ```
 
-This validates the schema with warnings treated as errors, writes `contracts/openapi.yaml`, and runs the code generator in `tools/codegen`, which writes `frontend/src/app/core/http/api.types.ts`. Include the regenerated contract and types with the change. CI regenerates these files and fails if generated output differs.
+This validates the schema with warnings treated as errors, writes `contracts/openapi.yaml`, exports the JSON Schemas of the operation models to `contracts/shared-types/` (`manage.py export_shared_types`), and runs the code generator in `tools/codegen`, which writes `frontend/src/app/core/http/api.types.ts` and the message types and validators in `frontend/src/app/core/ws/generated/`. Include the regenerated files with the change. The operation contract models in `backend/apps/operations/schemas.py` are the single source for the shared types; when behavior described in `contracts/ws-protocol.md` changes, update that document in the same pull request. CI regenerates these files and fails if generated output differs.
 
 ## Backend conventions
 
