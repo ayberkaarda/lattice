@@ -3,5 +3,1690 @@ info:
   title: Lattice API
   version: 1.0.0
   description: REST API of the Lattice collaborative mind-map editor.
-paths: {}
-components: {}
+paths:
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login
+      description: Sets the refresh cookie. Unverified accounts may log in.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout
+      description: Cookie-authenticated; always clears the cookie once the CSRF check
+        passes.
+      parameters:
+      - in: header
+        name: X-Lattice-CSRF
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: Must be 1. The Origin header must also be an allowed origin.
+        required: true
+      - in: cookie
+        name: __Host-lattice_rt
+        schema:
+          type: string
+        description: Refresh token (host-only, Path=/) set by login, refresh and password
+          change.
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      description: Read the account.
+      tags:
+      - auth
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    patch:
+      operationId: auth_me_update
+      description: Writes display_name, avatar_url and preferences only.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserRequest'
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/password-reset/confirm/:
+    post:
+      operationId: auth_password_reset_confirm
+      description: Ends every session of the account; the user logs in again.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/password-reset/request/:
+    post:
+      operationId: auth_password_reset_request
+      description: Always answers 202 with the same body, whether or not an account
+        exists.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/password/change/:
+    post:
+      operationId: auth_password_change
+      description: 'Ends every session of the account, then starts a new one for the
+        caller: returns a new access token and sets a new refresh cookie.'
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: auth_refresh
+      description: Cookie-authenticated; requires an allowed Origin and the X-Lattice-CSRF
+        header. Replaying an older refresh token revokes the whole session. Any 401
+        clears the cookie.
+      parameters:
+      - in: header
+        name: X-Lattice-CSRF
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: Must be 1. The Origin header must also be an allowed origin.
+        required: true
+      - in: cookie
+        name: __Host-lattice_rt
+        schema:
+          type: string
+        description: Refresh token (host-only, Path=/) set by login, refresh and password
+          change.
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/register/:
+    post:
+      operationId: auth_register
+      description: Always answers 202 with the same body, whether or not the address
+        already has an account. A new account starts unverified and receives a verification
+        email; the owner of an existing account is notified instead.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/verify-email/:
+    post:
+      operationId: auth_verify_email
+      description: Verify.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/auth/verify-email/resend/:
+    post:
+      operationId: auth_verify_email_resend
+      description: Resend.
+      tags:
+      - auth
+      security:
+      - accessToken: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/invitations/accept/:
+    post:
+      operationId: invitations_accept
+      description: Verified users whose email address the invitation was sent to.
+        201 when the membership is created, 200 when the same user retries after success.
+        Every unusable token gets the same INVALID_TOKEN response; an existing member
+        gets ALREADY_MEMBER and keeps their role.
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationAcceptRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/:
+    get:
+      operationId: workspaces_list
+      description: List my workspaces.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous response's next/previous link.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Sort field; prefix with '-' for descending order.
+        schema:
+          type: string
+          enum:
+          - created_at
+          - -created_at
+          - name
+          - -name
+      - name: page_size
+        required: false
+        in: query
+        description: Results per page, at most 500.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      tags:
+      - workspaces
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWorkspaceList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    post:
+      operationId: workspaces_create
+      description: Verified users only. The slug is generated from the name and never
+        changes.
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceWriteRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/{slug}/:
+    get:
+      operationId: workspaces_retrieve
+      description: Read a workspace.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - workspaces
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    patch:
+      operationId: workspaces_update
+      description: Owners only. Writes name only; the slug is immutable.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkspaceWriteRequest'
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    delete:
+      operationId: workspaces_destroy
+      description: Owners only. Deletes the workspace with its members and invitations.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - workspaces
+      security:
+      - accessToken: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/{slug}/invitations/:
+    get:
+      operationId: invitations_list
+      description: List pending invitations.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous response's next/previous link.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Sort field; prefix with '-' for descending order.
+        schema:
+          type: string
+          enum:
+          - created_at
+          - -created_at
+          - expires_at
+          - -expires_at
+      - name: page_size
+        required: false
+        in: query
+        description: Results per page, at most 500.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - invitations
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedInvitationList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    post:
+      operationId: invitations_create
+      description: Owners only. Emails a link valid for 7 days. The response is the
+        same whether or not the address has an account. Inviting an address again
+        replaces its open invitation; current members are rejected with ALREADY_MEMBER.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCreateRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/{slug}/invitations/{invitation_id}/:
+    delete:
+      operationId: invitations_destroy
+      description: Owners only. Revokes a pending invitation; its link stops working.
+      parameters:
+      - in: path
+        name: invitation_id
+        schema:
+          type: string
+          format: uuid
+        description: Invitation id.
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - invitations
+      security:
+      - accessToken: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/{slug}/members/:
+    get:
+      operationId: members_list
+      description: List members.
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous response's next/previous link.
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Sort field; prefix with '-' for descending order.
+        schema:
+          type: string
+          enum:
+          - joined_at
+          - -joined_at
+      - name: page_size
+        required: false
+        in: query
+        description: Results per page, at most 500.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - members
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMemberList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/workspaces/{slug}/members/{user_id}/:
+    patch:
+      operationId: members_update
+      description: Owners only. Writes role only; the last owner cannot be demoted.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        description: Member's user id.
+        required: true
+      tags:
+      - members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleRequest'
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    delete:
+      operationId: members_destroy
+      description: Owners remove any member; every member may remove themselves (leave).
+        The last owner can neither be removed nor leave.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        description: Member's user id.
+        required: true
+      tags:
+      - members
+      security:
+      - accessToken: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+components:
+  schemas:
+    AccessToken:
+      type: object
+      description: A short-lived bearer token; the refresh token travels in the cookie.
+      properties:
+        access:
+          type: string
+        access_expires_at:
+          type: string
+          format: date-time
+      required:
+      - access
+      - access_expires_at
+    Detail:
+      type: object
+      description: Plain acknowledgement with a human-readable message.
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    EmailRequest:
+      type: object
+      description: An email address.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required:
+      - email
+    Invitation:
+      type: object
+      description: A pending invitation (the token is never returned).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/InvitationRole'
+          readOnly: true
+        invited_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - expires_at
+      - id
+      - invited_by
+      - role
+    InvitationAcceptRequest:
+      type: object
+      description: The token from the invitation link.
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required:
+      - token
+    InvitationCreateRequest:
+      type: object
+      description: Who to invite and with which role.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        role:
+          $ref: '#/components/schemas/InvitationRole'
+      required:
+      - email
+      - role
+    InvitationRole:
+      enum:
+      - editor
+      - viewer
+      type: string
+      description: |-
+        * `editor` - Editor
+        * `viewer` - Viewer
+    LoginRequest:
+      type: object
+      description: Credentials.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+      required:
+      - email
+      - password
+    LoginResponse:
+      type: object
+      description: 'Login result: access token and the account.'
+      properties:
+        access:
+          type: string
+        access_expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - access
+      - access_expires_at
+      - user
+    Member:
+      type: object
+      description: A member of a workspace.
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        avatar_url:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/Role'
+          readOnly: true
+        invited_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          readOnly: true
+        joined_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - avatar_url
+      - display_name
+      - email
+      - invited_by
+      - joined_at
+      - role
+      - user_id
+    PaginatedInvitationList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+    PaginatedMemberList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+    PaginatedWorkspaceList:
+      type: object
+      required:
+      - next
+      - previous
+      - results
+      properties:
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+    PasswordChangeRequest:
+      type: object
+      description: Current and new password.
+      properties:
+        current_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+      required:
+      - current_password
+      - new_password
+    PasswordResetConfirmRequest:
+      type: object
+      description: Reset token and the new password.
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+      required:
+      - new_password
+      - token
+    PatchedMemberRoleRequest:
+      type: object
+      description: 'Writable member field: ``role`` only.'
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+    PatchedUserRequest:
+      type: object
+      description: The caller's own account; only profile fields are writable.
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        avatar_url:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          description: https URL of the avatar image, or null.
+          format: uri
+          maxLength: 2048
+        preferences:
+          type: object
+          additionalProperties: {}
+          description: Client preferences, at most 8 kB of JSON.
+    PatchedWorkspaceWriteRequest:
+      type: object
+      description: 'Writable workspace fields: ``name`` only (the slug is generated
+        and immutable).'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    PlanEnum:
+      enum:
+      - free
+      - team
+      type: string
+      description: |-
+        * `free` - Free
+        * `team` - Team
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details document returned by every error response.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        reason:
+          $ref: '#/components/schemas/Reason'
+        instance:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Per-field messages; nested fields use dotted paths.
+      required:
+      - detail
+      - reason
+      - status
+      - title
+      - type
+    Reason:
+      enum:
+      - VERSION_CONFLICT
+      - SUBTREE_CHANGED
+      - UNDO_CONFLICT
+      - IDEMPOTENCY_MISMATCH
+      - LAST_OWNER
+      - ALREADY_MEMBER
+      - NOT_FOUND
+      - NOTHING_TO_UNDO
+      - NODE_DELETED
+      - PARENT_DELETED
+      - CYCLE
+      - INVALID_ANCHOR
+      - ROOT_IMMUTABLE
+      - INVALID_PAYLOAD
+      - LIMIT_EXCEEDED
+      - FORBIDDEN
+      - MAP_ARCHIVED
+      - RATE_LIMITED
+      - STALE_MAP
+      - MALFORMED_REQUEST
+      - NOT_AUTHENTICATED
+      - AUTHENTICATION_FAILED
+      - INVALID_CREDENTIALS
+      - INVALID_TOKEN
+      - CSRF_FAILED
+      - EMAIL_NOT_VERIFIED
+      - METHOD_NOT_ALLOWED
+      - NOT_ACCEPTABLE
+      - UNSUPPORTED_MEDIA_TYPE
+      - INTERNAL_ERROR
+      - SERVICE_UNAVAILABLE
+      type: string
+      description: |-
+        * `VERSION_CONFLICT` - VERSION_CONFLICT
+        * `SUBTREE_CHANGED` - SUBTREE_CHANGED
+        * `UNDO_CONFLICT` - UNDO_CONFLICT
+        * `IDEMPOTENCY_MISMATCH` - IDEMPOTENCY_MISMATCH
+        * `LAST_OWNER` - LAST_OWNER
+        * `ALREADY_MEMBER` - ALREADY_MEMBER
+        * `NOT_FOUND` - NOT_FOUND
+        * `NOTHING_TO_UNDO` - NOTHING_TO_UNDO
+        * `NODE_DELETED` - NODE_DELETED
+        * `PARENT_DELETED` - PARENT_DELETED
+        * `CYCLE` - CYCLE
+        * `INVALID_ANCHOR` - INVALID_ANCHOR
+        * `ROOT_IMMUTABLE` - ROOT_IMMUTABLE
+        * `INVALID_PAYLOAD` - INVALID_PAYLOAD
+        * `LIMIT_EXCEEDED` - LIMIT_EXCEEDED
+        * `FORBIDDEN` - FORBIDDEN
+        * `MAP_ARCHIVED` - MAP_ARCHIVED
+        * `RATE_LIMITED` - RATE_LIMITED
+        * `STALE_MAP` - STALE_MAP
+        * `MALFORMED_REQUEST` - MALFORMED_REQUEST
+        * `NOT_AUTHENTICATED` - NOT_AUTHENTICATED
+        * `AUTHENTICATION_FAILED` - AUTHENTICATION_FAILED
+        * `INVALID_CREDENTIALS` - INVALID_CREDENTIALS
+        * `INVALID_TOKEN` - INVALID_TOKEN
+        * `CSRF_FAILED` - CSRF_FAILED
+        * `EMAIL_NOT_VERIFIED` - EMAIL_NOT_VERIFIED
+        * `METHOD_NOT_ALLOWED` - METHOD_NOT_ALLOWED
+        * `NOT_ACCEPTABLE` - NOT_ACCEPTABLE
+        * `UNSUPPORTED_MEDIA_TYPE` - UNSUPPORTED_MEDIA_TYPE
+        * `INTERNAL_ERROR` - INTERNAL_ERROR
+        * `SERVICE_UNAVAILABLE` - SERVICE_UNAVAILABLE
+    RegisterRequest:
+      type: object
+      description: 'New account: address, display name and password.'
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+      required:
+      - display_name
+      - email
+      - password
+    Role:
+      enum:
+      - owner
+      - editor
+      - viewer
+      type: string
+      description: |-
+        * `owner` - Owner
+        * `editor` - Editor
+        * `viewer` - Viewer
+    TokenRequest:
+      type: object
+      description: A one-time token from an email link.
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required:
+      - token
+    User:
+      type: object
+      description: The caller's own account; only profile fields are writable.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        display_name:
+          type: string
+          maxLength: 100
+        avatar_url:
+          type:
+          - string
+          - 'null'
+          description: https URL of the avatar image, or null.
+          format: uri
+          maxLength: 2048
+        preferences:
+          type: object
+          additionalProperties: {}
+          description: Client preferences, at most 8 kB of JSON.
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - display_name
+      - email
+      - id
+      - is_email_verified
+    Workspace:
+      type: object
+      description: A workspace as seen by one of its members.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        plan:
+          allOf:
+          - $ref: '#/components/schemas/PlanEnum'
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/Role'
+          readOnly: true
+          description: |-
+            The caller's role in this workspace.
+
+            * `owner` - Owner
+            * `editor` - Editor
+            * `viewer` - Viewer
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - id
+      - name
+      - plan
+      - role
+      - slug
+    WorkspaceWriteRequest:
+      type: object
+      description: 'Writable workspace fields: ``name`` only (the slug is generated
+        and immutable).'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - name
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from the JSON body of login, refresh or password change.
