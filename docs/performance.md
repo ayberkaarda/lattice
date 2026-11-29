@@ -74,7 +74,18 @@ the cause is understood, rather than be retried until green.
 | Run | Runner | Snapshot p95 | Submit -> ack p95 | Broadcast p95 | Result |
 |---|---|---|---|---|---|
 | Local, 2026-11-29 | AMD Ryzen 5 7600 (12 logical CPUs), Windows 11, Python 3.14, PostgreSQL and Redis in Docker Desktop (WSL2); host busy with a running test stack and parallel test runs | 69.46 ms | 63.22 ms (server-side) | 67.28 ms | pass |
-| CI, `bench` job | GitHub-hosted `ubuntu-24.04` through the nginx edge | _pending: first CI run_ | _pending_ | _pending_ | _pending_ |
+| CI, PR #7 run 46320666784, `bench` job | GitHub-hosted `ubuntu-latest` (ubuntu24 image 20261122.23), `compose.test.yaml` through the nginx edge | 54.09 ms | 28.08 ms (client round trip, an upper bound of the server-side time) | 28.82 ms | pass |
+
+CI table (client round trips; snapshot: 20 warm-up + 200 requests; 1 000 operations at 15/s
+requested, 14.85 achieved):
+
+```
+metric                        n  p50 ms  p95 ms  p99 ms  max ms        budget  result
+-------------------------  ----  ------  ------  ------  ------  ------------  ------
+snapshot                    200   25.13   54.09  112.75  179.52  p95 < 150 ms    pass
+ws submit -> ack           1000   12.38   28.08   36.82   75.88   p95 < 80 ms    pass
+broadcast to second client 1000   13.03   28.82   36.71   79.84  p95 < 200 ms    pass
+```
 
 Full local table (n = 200 snapshot requests, 1 000 operations; 15 ops/s requested, 12.94
 achieved; no setting overrides):
@@ -122,7 +133,8 @@ horizontal deep          653     1.53    1.41    2.65    4.95  p95 < 50 ms    pa
 radial deep              614     1.63    1.62    2.04    3.29  p95 < 50 ms    pass
 ```
 
-CI runs the same bench in the `frontend-test` job; its table is in the job log.
+CI runs the same bench in the `frontend-test` job; its table is in the job log. The numbers above
+are the local ones.
 
 ## Initial bundle
 
@@ -219,6 +231,41 @@ suite, against `compose.test.yaml` and through the edge with the production CSP.
 rAF intervals are reported too. They are quantised to the refresh period, and they only show when
 the main thread itself is late.
 
+### Canvas optimisation
+
+The first CI run of this gate (46313064238) failed it: tree work p95 16.01 ms, 18 % dropped
+frames. The trace showed five causes, all fixed in `frontend/src/app/features/map-editor/canvas/`:
+
+1. Template pointer and wheel listeners marked the whole page for change detection on every
+   event, which refreshed every check-always view, including the 2 000-item outline. Pointer move,
+   up, cancel, leave and wheel are now native listeners.
+2. Every visible node was re-checked on every frame because the transform was a template
+   binding. A view effect now writes the transform to the `world` group and the grid pattern.
+3. The SVG `<pattern>` grid was repainted and rasterised every frame (about 75 % of raster time).
+   The on-screen dot grid is now an HTML layer that pans by its transform only; the SVG grid is
+   used only for export.
+4. The node set was culled again on every frame. Culling now keeps a pass while the view stays
+   inside it (80 px slack), and a pan/zoom adds at most 32 newly culled nodes per frame. Tree edges
+   are one `<path>` per parent and have `pointer-events: none`.
+5. Garbage collection: 30-50 ms major-GC slices sat in the worst frames; fewer per-frame
+   allocations (precomputed node state, a stable empty cursor list) address it.
+
+Before and after, local headless Chromium with the CPU throttled 4x through CDP, the same gesture
+as the spec (work per frame p50 / p95, ms):
+
+| Version | Layout | Work at 1x | Work at 4x | Raster in pan phase at 4x | Overall CPU at 4x |
+|---|---|---|---|---|---|
+| before | tree | 2.0 / 2.9 | 7.5-10.0 / 10.9-14.9 | 2113 ms | 7.8 s |
+| before | radial | 2.2 / 3.2 | 7.5-10.7 / 13.4-20.5 (up to 56 frames over 16 ms, 9 % dropped) | 2446 ms | 8.8 s |
+| after | tree | 1.5 / 2.5 | 6.0-6.5 / 11.3-11.9 | 209 ms | 4.7 s |
+| after | radial | 1.4 / 1.9 | 5.5 / 8.2-8.6 | 745 ms | 5.5 s |
+
+Pan-phase p95 at 4x fell from 14.0 to 8.6 ms (tree) and from 12.7 to 7.1 ms (radial). The local
+lab cannot reproduce the runner's raster contention, so the CI run above is the confirmation:
+tree work p95 16.01 -> 13.17 ms, radial 13.57 -> 7.41 ms, dropped frames 18 % -> 10 % (tree) and
+14 % -> 4 % (radial). The tree layout's remaining cost is in the zoom phase, where each frame
+renders about 250 level-of-detail nodes.
+
 ### Results
 
 | Run | Runner | Layout | Frames (rAF / with update) | Work p50 / p95 / max ms | Delivered p95 ms | Dropped | Result |
@@ -229,7 +276,17 @@ the main thread itself is late.
 | local, full suite run A | same | radial | 484 / 362 | 3.49 / 6.71 / 17.92 | 16.67 | 1 % (3) | pass |
 | local, full suite run B | same | tree | 485 / 359 | 3.90 / 5.58 / 10.12 | 16.67 | 0 % | pass |
 | local, full suite run B | same | radial | 484 / 350 | 3.55 / 5.67 / 17.37 | 16.67 | 0 % | pass |
-| _CI, GitHub-hosted ubuntu-24.04: pending, from the `e2e-fullstack` job summary_ | | | | | | | |
+| CI run 46313064238, before the canvas optimisation | GitHub-hosted `ubuntu-latest` | tree | n/a | n/a / 16.01 / n/a | 33.33 | 18 % | fail |
+| CI run 46313064238, before the canvas optimisation | same | radial | n/a | n/a / 13.57 / n/a | n/a | 14 % | pass |
+| CI, PR #7 run 46320666784 | GitHub-hosted `ubuntu-latest` (ubuntu24 image 20261122.23) | tree | 468 / 328 | 4.72 / 13.17 / 21.66 | 16.67 | 10 % (38 of 366) | pass |
+| CI, PR #7 run 46320666784 | same | radial | 480 / 575 | 3.25 / 7.41 / 19.36 | 16.67 | 4 % (23 of 598) | pass |
+
+In run 46320666784 the tree layout had 8 frames over 16 ms of work and the radial layout 2. The
+rAF interval was p50 / p95 / max 16.67 / 24.80 / 56.36 ms (tree) and 16.68 / 20.66 / 43.20 ms
+(radial); the delivered interval was p50 / p95 / max 16.67 / 16.67 / 33.33 ms in both. Hosted
+runners are software-rendered and noisy, so frame timing there varies from run to run: the
+earlier run 46313064238 missed the frame-time gate, and the numbers above are one passing run, not
+a guarantee.
 
 The CI job writes the same table to its job summary (`GITHUB_STEP_SUMMARY`). The JSON is attached
 to the HTML report, and the gzipped traces are kept in `frontend/test-results/fullstack/` (uploaded

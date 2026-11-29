@@ -336,7 +336,7 @@ Lattice is not ready for deployment until Phase 7 adds the production stack, bac
 
 - **Phase 7 is not done:** there is no production Compose file, no tested backup and restore, and no documented rollback yet.
 - **Browsers and assistive technology:** every browser test runs in Chromium (Playwright's Desktop Chrome profile). Firefox and Safari are untested, and accessibility is checked with axe and keyboard tests, not with real screen readers.
-- **Budgets on CI runners:** the local runs in [docs/performance.md](docs/performance.md) pass, but the rows for the GitHub-hosted runner (server benchmark and frame time during pan and zoom) are still pending their first CI run.
+- **Budgets on CI runners:** the budgets are met on the GitHub-hosted runner in CI run 46320666784 (numbers in [docs/performance.md](docs/performance.md)). The previous run, 46313064238, missed the frame-time gate before the canvas optimisation, and frame timing on hosted runners is noisy, so that gate can still vary between runs.
 - **Raw SQL:** item 17 of the security checklist is a documented deviation pending acceptance (P6-SEC-01); a few constant, parametrised statements (row locks, transaction timeouts, an isolation-level read, the health probe) fall outside what the item allows.
 - **Badges:** while the repository is private, the CI badges show no status to readers who are not signed in to GitHub with access to it.
 - **Demo data:** the demo accounts and their password are published; `demo` and `seed` are for local databases only.

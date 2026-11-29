@@ -336,7 +336,7 @@ Faz 7 üretim ortamını, yedekleme ve geri yüklemeyi ve geri dönüş prosedü
 
 - **Faz 7 tamamlanmadı:** henüz üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme ya da belgelenmiş bir geri dönüş yok.
 - **Tarayıcılar ve yardımcı teknolojiler:** bütün tarayıcı testleri Chromium'da çalışır (Playwright'ın Desktop Chrome profili). Firefox ve Safari test edilmedi; erişilebilirlik gerçek ekran okuyucularla değil, axe ve klavye testleriyle denetlenir.
-- **CI çalıştırıcılarında bütçeler:** [docs/performance.md](docs/performance.md) dosyasındaki yerel çalıştırmalar geçer, ama GitHub'ın barındırdığı çalıştırıcı için satırlar (sunucu kıyaslaması ve kaydırma ile yakınlaştırma sırasında kare süresi) ilk CI çalıştırmasını bekliyor.
+- **CI çalıştırıcılarında bütçeler:** [docs/performance.md](docs/performance.md) dosyasındaki sayılarla bütçeler, GitHub'ın barındırdığı çalıştırıcıda 46320666784 numaralı CI çalıştırmasında karşılandı. Önceki çalıştırma (46313064238), tuval iyileştirmesinden önce kare süresi eşiğini kaçırmıştı; barındırılan çalıştırıcılarda kare süresi ölçümü gürültülüdür, bu yüzden bu eşik çalıştırmalar arasında yine de değişebilir.
 - **Ham SQL:** güvenlik kontrol listesinin 17. maddesi onay bekleyen, belgelenmiş bir sapmadır (P6-SEC-01); birkaç sabit, parametreli ifade (satır kilitleri, işlem zaman aşımları, bir yalıtım düzeyi okuması, sağlık yoklaması) maddenin izin verdiğinin dışında kalır.
 - **Rozetler:** depo gizli kaldığı sürece CI rozetleri, GitHub'da depoya erişimi olan bir hesapla oturum açmamış okuyuculara durum göstermez.
 - **Demo verisi:** demo hesapları ve parolaları herkese açıktır; `demo` ve `seed` yalnızca yerel veritabanları içindir.
