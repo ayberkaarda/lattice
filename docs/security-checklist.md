@@ -1,11 +1,9 @@
 # Security checklist (specification section 9)
 
-Status of every section 9 item, verified again in Phase 6 against the code.
+Status of every section 9 item, verified again in Phase 6 against the code and updated for the release in Phase 7. Section 9 belongs to the unpublished engineering specification; this document reproduces its items, and [ADR 0018](adr/0018-release-decisions-and-accepted-deviations.md) records where the code departs from their wording.
 
 - **verified**: an automated test or CI step proves the item. Where no test is practical, an explicit reviewed reference is given and marked *(reviewed)*.
 - **gap**: something is missing or differs from the item. Each gap has an id (`P6-SEC-nn`) and is described under [Gaps](#gaps).
-- **documented deviation, pending acceptance**: the code differs from the item's wording on purpose; the deviation is inventoried and pinned by tests, but the item stays open until the project owner accepts a spec amendment.
-- **deferred**: belongs to a later phase.
 
 Test paths are relative to `backend/` unless they start with `frontend/` or `deploy/`. `tests/security/` holds the Phase 6 cross-cutting checks; it runs in the ordinary `backend-test` CI job (`uv run pytest`). Several of its checks read repository files outside `backend/` (workflow, nginx configuration, `.env.example`, frontend sources), so they need a full checkout, which CI has.
 
@@ -29,19 +27,19 @@ Test paths are relative to `backend/` unless they start with `frontend/` or `dep
 | 14 | Limits from 2.3 on REST and WS alike | verified |
 | 15 | Rate limits on every listed surface | verified |
 | 16 | Style allowlist, https avatars, same-origin bearer, no `innerHTML`, escaped Markdown, validated SVG | verified |
-| 17 | No raw SQL except the reviewed CTE and constraint DDL; ordering allowlisted | documented deviation, pending acceptance (P6-SEC-01) |
+| 17 | No raw SQL except the reviewed CTE and constraint DDL; ordering allowlisted | verified (ADR 0018) |
 | 18 | Exports from one snapshot, bounded by the map size limit | verified |
 | 19 | Exact pins, frozen lockfiles, audits on every PR and nightly | verified |
 | 20 | Actions pinned by SHA, read-only token, no `pull_request_target`, no secrets for forks | verified |
 | 21 | Secrets only via env; `.env` ignored; `.env.example` complete | verified |
 | 22 | Migrations from a clean database, `makemigrations --check`, expand/contract | verified |
-| 23 | Backup and restore tested in CI; documented rollback | deferred (Phase 7) |
+| 23 | Backup and restore tested in CI; documented rollback | verified |
 
 ## Transport and browser
 
 ### 1. `SECURE_*` settings, HSTS, CSRF trusted origins for prod; `check --deploy` clean — verified
 
-- `config/settings/prod.py:12-29`: `SECURE_PROXY_SSL_HEADER`, `SECURE_SSL_REDIRECT` (probes exempt), HSTS 63 072 000 s with subdomains, secure session and CSRF cookies. Only `security.W021` (HSTS preload) is silenced, on purpose (ADR 0009).
+- `config/settings/prod.py`: `SECURE_SSL_REDIRECT` (probes exempt), HSTS 63 072 000 s with subdomains, secure session and CSRF cookies. `SECURE_PROXY_SSL_HEADER` is deliberately unset: the request scheme comes only from Uvicorn's proxy-header handling, which trusts the edge's fixed address alone (ADR 0018), so a client reaching the backend directly cannot claim HTTPS (`tests/test_settings.py::test_production_takes_the_scheme_from_the_trusted_proxy_only`, `tests/security/test_transport.py::test_the_backend_trusts_forwarded_headers_from_the_edge_address_only`, `tests/security/test_prod_compose.py::test_only_the_edge_address_is_trusted_for_forwarded_headers`; live: `deploy/nginx/check_edge.py --backend`, a forged `X-Forwarded-Proto: https` sent straight to the backend gets the HTTPS redirect). Only `security.W021` (HSTS preload) is silenced, on purpose (ADR 0009).
 - `config/settings/base.py:23`: `CSRF_TRUSTED_ORIGINS` is `LATTICE_ALLOWED_ORIGINS`; `config/env.py` `require_production_safe` refuses `http://` origins, `DEBUG`, `*` hosts, weak secrets and a console mailer in production.
 - Tests: `tests/test_settings.py::test_production_settings_are_hardened`, `tests/test_env.py::test_production_rejects_unsafe_configuration`, `tests/security/test_transport.py::test_check_deploy_is_clean_under_the_production_settings` (runs `manage.py check --deploy --fail-level WARNING` under `config.settings.prod`), `::test_production_settings_refuse_plain_http_origins`, `::test_csrf_trusted_origins_are_the_allowed_origins`.
 - CI: `backend-test` step "Django deployment checks" (`.github/workflows/ci.yml`), asserted by `tests/security/test_supply_chain.py::test_backend_test_job_checks_migrations_and_deploy_settings`.
@@ -69,7 +67,7 @@ Test paths are relative to `backend/` unless they start with `frontend/` or `dep
 
 ### 5. Refresh token in the host-only `__Host-lattice_rt` HttpOnly cookie; access token never persisted — verified
 
-- `apps/accounts/cookies.py`; `config/settings/base.py:30-31`, `prod.py:32-33` (dev may switch to a separate non-Secure name only outside production).
+- `apps/accounts/cookies.py`; `config/settings/base.py:30-31`, `prod.py` (`LATTICE_REFRESH_COOKIE_*`) (dev may switch to a separate non-Secure name only outside production).
 - Tests: `apps/accounts/tests/test_cookie_contract.py::test_login_sets_a_host_only_cookie`, `::test_refresh_and_logout_set_and_clear_with_identical_attributes`, `::test_domain_cookie_names_a_sibling_could_inject_are_ignored`; `apps/accounts/tests/test_sessions.py::test_login_sets_hardened_refresh_cookie`; `tests/test_settings.py::test_production_pins_the_host_cookie`; `tests/security/test_auth_settings.py::test_the_refresh_cookie_is_the_host_only_secure_one`; live: `deploy/nginx/check_edge.py` ("refresh cookie is __Host- HttpOnly Secure SameSite=Strict Path=/", no `Domain`).
 - Access token in memory only: `frontend/src/app/core/auth/auth.store.ts`; `frontend/src/app/core/auth/auth.store.spec.ts` "never writes the access token to any storage"; `tests/security/test_frontend_sinks.py::test_browser_storage_holds_only_the_theme_preference` (only `app/shared/theme/theme.ts` touches browser storage).
 
@@ -162,7 +160,7 @@ All throttles fail closed with 503 when Redis is unavailable (`apps/accounts/tes
 - Markdown export escaped: `apps/exports/renderers.py:78` `escape_markdown`; `apps/exports/tests/test_renderers.py::test_hostile_text_cannot_open_markdown_or_html_structure`, `apps/exports/tests/test_api.py::test_hostile_text_is_escaped_end_to_end`.
 - SVG attributes only from validated values: `frontend/src/app/features/map-editor/canvas/scene.spec.ts` "accepts only #rrggbb colours", "accepts only known icons, themes and layouts"; PNG export snapshot drops scripts, style elements and external references (`frontend/src/app/features/export/png/svg-snapshot.spec.ts`).
 
-### 17. No raw SQL except the reviewed CTE and constraint DDL; ordering fields allowlisted — documented deviation, pending acceptance (P6-SEC-01)
+### 17. No raw SQL except the reviewed CTE and constraint DDL; ordering fields allowlisted — verified (ADR 0018)
 
 Raw SQL inventory (application code), pinned by `tests/security/test_raw_sql.py::test_sql_runs_only_at_the_reviewed_call_sites` and `::test_the_sql_constants_are_the_reviewed_ones`; every statement is a constant with separate parameters (`::test_sql_text_is_never_built_from_values`), no `QuerySet.raw`/`extra`/`RawSQL` (`::test_no_queryset_raw_extra_or_rawsql`):
 
@@ -179,7 +177,7 @@ Migrations: SQL only in `maps/0002_constraint_ddl`, `operations/0002_constraint_
 
 Ordering: `common/pagination.py` accepts only a view's `ordering_fields`; `tests/test_pagination.py::test_ordering_outside_the_allowlist_is_rejected`, `tests/security/test_raw_sql.py::test_ordering_allowlists_name_concrete_non_null_fields`, `::test_ordering_outside_the_allowlist_is_a_422`. Sorting inside services uses fixed field names only *(reviewed)*.
 
-Status: section 9 allows only the recursive CTE and the constraint DDL. The row-lock, timeout, isolation-level and health statements above are outside that, so the item is not met as written. They are constant, parametrised and pinned by the tests below, and `CONTRIBUTING.md` section “Raw SQL” documents the inventory, but documenting it is not compliance: the item stays open until the project owner accepts a spec amendment naming these statements (P6-SEC-01). The ordering part of the item is verified. Tests: `tests/security/test_raw_sql.py::test_sql_runs_only_at_the_reviewed_call_sites`, `::test_the_sql_constants_are_the_reviewed_ones`, `::test_sql_text_is_never_built_from_values`, `::test_no_queryset_raw_extra_or_rawsql`, `::test_sql_and_python_run_only_in_the_reviewed_migrations`, and `::test_reviewed_sql_migrations_can_be_reversed`.
+Status: section 9 allows only the recursive CTE and the constraint DDL. The row-lock, timeout, isolation-level and health statements above go beyond that wording; [ADR 0018](adr/0018-release-decisions-and-accepted-deviations.md) (decision 2) accepts exactly these statements, explains why the ORM cannot express them without stronger locks, and requires an ADR change for any new one. They are constant, parametrised and pinned by the tests below, and `CONTRIBUTING.md` section “Raw SQL” documents the inventory. The item is verified on the strength of that ADR (P6-SEC-01, closed); the ordering part is verified by tests. Tests: `tests/security/test_raw_sql.py::test_sql_runs_only_at_the_reviewed_call_sites`, `::test_the_sql_constants_are_the_reviewed_ones`, `::test_sql_text_is_never_built_from_values`, `::test_no_queryset_raw_extra_or_rawsql`, `::test_sql_and_python_run_only_in_the_reviewed_migrations`, and `::test_reviewed_sql_migrations_can_be_reversed`.
 
 ### 18. Exports from one consistent snapshot, bounded by the map size limit — verified
 
@@ -209,18 +207,21 @@ Status: section 9 allows only the recursive CTE and the constraint DDL. The row-
 - `CONTRIBUTING.md` section “Schema changes (expand/contract)” documents the staged release rule and the reviewed guard exception requirement.
 - The guard catches drops and renames. The other destructive shapes the rule names (adding `NOT NULL` without a default, narrowing a type) are `AlterField`/`AddField` changes that the test cannot tell apart from safe ones; they are enforced by review under that section *(reviewed)*. No migration so far contains either.
 
-### 23. Backup (`pg_dump`) and restore tested in CI; documented release rollback — deferred (Phase 7)
+### 23. Backup (`pg_dump`) and restore tested in CI; documented release rollback — verified
 
-Phase 7 introduces `compose.prod.yaml`, immutable image tags and the release process; backup, restore and rollback are tested and documented with them. Nothing in Phase 6 depends on it.
+- `tasks.py` targets `backup` (`pg_dump --format=custom` inside the `db` container, header check and `pg_restore --list` before success, never overwrites) and `restore` (refuses without `--yes`, restores into a staging database in one transaction, swaps it in and keeps the previous database as `<name>_pre_restore`). Tests: `tests/test_tasks_release.py` (`::test_database_commands_run_inside_the_db_container_without_credentials`, `::test_restore_goes_through_a_staging_database_and_keeps_the_previous_one`, `::test_an_existing_backup_is_never_overwritten`, `::test_restore_refuses_without_confirmation`, `::test_restore_rejects_a_file_that_is_not_a_dump`, `::test_fingerprints_are_parsed_and_compared_per_table`).
+- CI job `prod-smoke` (`uv run tasks.py prod-smoke`, asserted by `tests/security/test_supply_chain.py::test_ci_smoke_tests_the_production_stack_with_a_backup_round_trip`) builds and starts `compose.prod.yaml` with throwaway values and runs the edge checks, a non-root check of every service, the Uvicorn worker count and trusted address, and `check --deploy`. It then seeds data, fingerprints the database (row count and checksum of every table, every sequence position), takes a backup, destroys the database container and its volume, starts an empty database, restores, and requires identical fingerprints and identical map snapshots served through the edge. It ends with `down --volumes` and fails if anything of the project is left behind. A local run restored 18 tables, 164 rows and 8 sequences identically.
+- `compose.prod.yaml` is checked statically by `tests/security/test_prod_compose.py` (immutable required image tags, only the edge publishes ports, internal data network, secrets required, locked-down non-root containers, migrations before the application) and validated by the `images` job.
+- Rollback: `docs/operations.md`, "Release and rollback": images carry an immutable release tag, schema changes follow expand/contract (`CONTRIBUTING.md`), so the previous tag runs on the expanded schema; restoring the backup taken before an upgrade is the last resort. *(reviewed)*
 
 ## Gaps
 
 | Id | Item | Gap | Proposed resolution |
 | -- | ---- | --- | ------------------- |
-| P6-SEC-01 | 17 | Raw SQL exists outside the two allowed categories: row-level lock reads (`apps/maps/locking.py`, `apps/accounts/locks.py`), transaction-local timeouts (`common/db.py`), an isolation-level read and the health probe. All are constant, parametrised and pinned by `tests/security/test_raw_sql.py`. | Open: documented deviation, pending acceptance. Needs a spec amendment (or an ADR the owner accepts) naming the lock reads, `set_config` timeouts, isolation-level read and health probe. The inventory in `CONTRIBUTING.md` and `tests/security/test_raw_sql.py` is the evidence; no code change needed. |
+| P6-SEC-01 | 17 | Raw SQL exists outside the two allowed categories: row-level lock reads (`apps/maps/locking.py`, `apps/accounts/locks.py`), transaction-local timeouts (`common/db.py`), an isolation-level read and the health probe. All are constant, parametrised and pinned by `tests/security/test_raw_sql.py`. | Closed: accepted in [ADR 0018](adr/0018-release-decisions-and-accepted-deviations.md), which names the lock reads, `set_config` timeouts, isolation-level read and health probe. The inventory in `CONTRIBUTING.md` and `tests/security/test_raw_sql.py` is the evidence; no code change needed. |
 | P6-SEC-02 | 22 | The expand/contract rule for destructive schema changes was not documented; only the guard test enforced "nothing destructive yet". | Closed: `CONTRIBUTING.md` “Schema changes (expand/contract)” plus `tests/security/test_raw_sql.py::test_no_migration_drops_or_renames_schema`; `NOT NULL`/type narrowing are review-enforced. |
 
-Item 17 is the one place where the code differs from section 9 as written (P6-SEC-01, a documented and tested deviation waiting for the owner's decision). No item needed a strict `xfail`: apart from it, no behaviour was found that contradicts section 9. Counts: 21 verified, 1 documented deviation pending acceptance (17), 1 deferred (23).
+Item 17 is the one place where the code differs from section 9 as written (P6-SEC-01); ADR 0018 accepts that difference, and the tests pin it. No item needed a strict `xfail`: apart from it, no behaviour was found that contradicts section 9. Counts: 23 verified, 0 gaps open, 0 deferred.
 
 ## Follow-ups (not gaps)
 
