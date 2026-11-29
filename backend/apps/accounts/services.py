@@ -12,17 +12,26 @@ from typing import TYPE_CHECKING, Any
 from django.contrib.auth.hashers import check_password, get_hasher, identify_hasher, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 from django.utils import timezone
 
 from apps.accounts import selectors, sessions, tasks
 from apps.accounts.locks import lock_active_sessions, lock_user
 from apps.accounts.models import RevokeReason, TokenPurpose, User
 from apps.accounts.tokens import consume_account_token, lock_token_owner, revoke_account_tokens
-from common.exceptions import DomainAuthenticationFailed, DomainValidationError, Reason
+from apps.realtime.revocation import RevocationReason, notify_user
+from common.db import bounded_atomic
+from common.exceptions import (
+    DomainAuthenticationFailed,
+    DomainNotFound,
+    DomainValidationError,
+    Reason,
+)
 from common.tasks import enqueue_on_commit
 
 if TYPE_CHECKING:
+    import uuid
+
     from apps.accounts.sessions import IssuedTokens
 
 
@@ -68,7 +77,7 @@ def register_user(*, email: str, display_name: str, password: str) -> None:
     existing = selectors.find_user_by_email(normalized)
     if existing is None:
         try:
-            with transaction.atomic():
+            with bounded_atomic():
                 user = User.objects.create(
                     email=normalized, display_name=display_name, password=password_hash
                 )
@@ -84,7 +93,7 @@ def register_user(*, email: str, display_name: str, password: str) -> None:
 
 def verify_email(token: str) -> User:
     """Consume a verification token and mark the address as verified."""
-    with transaction.atomic():
+    with bounded_atomic():
         user = consume_account_token(token, TokenPurpose.VERIFY_EMAIL)
         if not user.is_email_verified:
             user.is_email_verified = True
@@ -133,7 +142,7 @@ def log_in(*, email: str, password: str) -> tuple[User, IssuedTokens]:
     user = _verify_credentials(User.objects.normalize_email(email), password)
     if user is None:
         raise InvalidCredentials
-    with transaction.atomic():
+    with bounded_atomic():
         locked = lock_user(user.pk)
         if locked is None or not locked.is_active or locked.password != user.password:
             raise InvalidCredentials
@@ -163,7 +172,7 @@ def _set_password(user: User, password: str, *, field: str, reason: RevokeReason
 
 def confirm_password_reset(*, token: str, new_password: str) -> None:
     """Consume a reset token, set the password and end every session of the user."""
-    with transaction.atomic():
+    with bounded_atomic():
         # Lock order: user, sessions, then the token being consumed.
         owner = lock_token_owner(token, TokenPurpose.RESET_PASSWORD)
         lock_active_sessions(owner)
@@ -173,7 +182,7 @@ def confirm_password_reset(*, token: str, new_password: str) -> None:
 
 def change_password(*, user: User, current_password: str, new_password: str) -> IssuedTokens:
     """Change the password, end every session and start a fresh one for the caller."""
-    with transaction.atomic():
+    with bounded_atomic():
         locked = lock_user(user.pk)
         if locked is None or not locked.check_password(current_password):
             raise WrongCurrentPassword(
@@ -194,5 +203,31 @@ def update_profile(user: User, changes: dict[str, Any]) -> User:
     for name in fields:
         setattr(user, name, changes[name])
     if fields:
-        user.save(update_fields=fields)
+        with bounded_atomic():
+            user.save(update_fields=fields)
     return user
+
+
+def deactivate_user(user_id: uuid.UUID) -> bool:
+    """Deactivate an account; return ``False`` if it was already inactive.
+
+    The single supported way to deactivate a user (users are never deleted).
+    A deactivated user cannot log in, refresh or use an access token, every
+    authorization query treats them as a non-member, and their open sockets
+    are closed once the change commits (``apps.realtime.revocation``).
+
+    The user row is locked first (``apps.accounts.locks``). Map writers and
+    authorized readers key-share-lock the actor's user row
+    (``apps.maps.locking``), so deactivation waits for requests in flight and
+    requests that start later see the inactive account.
+    """
+    with bounded_atomic():
+        locked = lock_user(user_id)
+        if locked is None:
+            raise DomainNotFound
+        if not locked.is_active:
+            return False
+        locked.is_active = False
+        locked.save(update_fields=["is_active"])
+        notify_user(locked.pk, RevocationReason.ACCOUNT_DEACTIVATED)
+    return True
