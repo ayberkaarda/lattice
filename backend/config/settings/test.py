@@ -27,6 +27,11 @@ DATABASES = {"default": {**DATABASES["default"], "OPTIONS": DATABASE_CONNECTION_
 # Messages are collected in django.core.mail.outbox.
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 
+# Committed operations are discarded unless a test installs a sink: only the
+# realtime tests need the channel layer (they select
+# apps.realtime.broadcast.ChannelLayerSink themselves).
+LATTICE_OPERATION_SINK = "apps.operations.broadcast.DiscardingSink"
+
 # Tasks run inline when published (no broker); failures propagate to the test.
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True

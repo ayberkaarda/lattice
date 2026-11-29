@@ -56,6 +56,10 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-m", "common.healthcheck"]
 
+# WebSocket frames are capped at 64 kB (specification 2.3). Query strings
+# (realtime tickets) are redacted from uvicorn's logs by the Django logging
+# configuration (config/log_redaction.py).
 CMD ["uvicorn", "config.asgi:application", \
      "--host", "0.0.0.0", "--port", "8000", \
-     "--lifespan", "off", "--no-server-header", "--proxy-headers"]
+     "--lifespan", "off", "--no-server-header", "--proxy-headers", \
+     "--ws-max-size", "65536"]

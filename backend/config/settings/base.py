@@ -11,6 +11,7 @@ from django.utils.csp import CSP
 
 from common.logging import build_logging_config, configure_structlog
 from config.env import load_env
+from config.log_redaction import redact_query_strings
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
     "apps.maps",
     "apps.operations",
     "apps.exports",
+    "apps.realtime",
 ]
 
 # True only in the production settings layer; development-only tooling (such
@@ -127,11 +129,73 @@ LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 5_000
 LATTICE_EXPORT_MAX_BYTES = ENV.max_export_bytes
 LATTICE_EXPORT_MAX_CONCURRENT = ENV.max_concurrent_exports
 LATTICE_EXPORT_SLOT_TTL_SECONDS = 300
-LATTICE_OPERATION_SINK = "apps.operations.broadcast.DiscardingSink"
+# Committed operations go to the map's channel group (apps.realtime.broadcast).
+LATTICE_OPERATION_SINK = "apps.realtime.broadcast.ChannelLayerSink"
 # Client-chosen node and link ids (UUIDv7) must have been minted within this
 # window around server time: not older than 24 h, not more than 5 min ahead.
 LATTICE_OPERATION_ID_MAX_AGE_SECONDS = 86_400
 LATTICE_OPERATION_ID_MAX_AHEAD_SECONDS = 300
+
+# ---------------------------------------------------------------- realtime
+# Channel layer of the WebSocket consumers (apps.realtime). Messages a slow
+# consumer cannot take within ``expiry`` or beyond ``capacity`` are dropped;
+# clients recover through the version watermark in hello and pong.
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            # A consumer's receive blocks in Redis for up to 5 s (channels_redis
+            # brpop_timeout), so the read timeout must stay above it: the client
+            # library's 5 s default fails every socket idle for about 5 s.
+            "hosts": [{"address": REDIS_URL, "socket_connect_timeout": 2, "socket_timeout": 10}],
+            "prefix": "lattice:channels:",
+            "capacity": 200,
+            "expiry": 30,
+        },
+    },
+}
+# Timings and bounds of apps.realtime (specification 4.6); seconds unless noted.
+LATTICE_REALTIME = {
+    # One-time tickets for the handshake and auth.renew.
+    "TICKET_TTL_SECONDS": 30,
+    # A socket must renew with auth.renew at least this often (close 4401).
+    "RENEW_INTERVAL_SECONDS": 900,
+    # A socket that sends nothing (clients ping every 25 s) is closed (1001).
+    "IDLE_TIMEOUT_SECONDS": 60,
+    # Cached authorization is re-read at least this often.
+    "REVALIDATE_INTERVAL_SECONDS": 60,
+    # A socket's slot in the per-user count expires unless refreshed (crashed
+    # workers); refreshed at every revalidation, so it must exceed that interval.
+    "SOCKET_LEASE_SECONDS": 150,
+    "MAX_SOCKETS_PER_USER": ENV.max_sockets_per_user,
+    # Sustained rate-limit abuse: this many RATE_LIMITED frames (operations
+    # and presence) within the window close the socket with 4429.
+    "ABUSE_REJECTIONS": 50,
+    "ABUSE_WINDOW_SECONDS": 10,
+    # Token-bucket refusals (operations, presence) count toward the abuse close
+    # only this long into a run of refusals: frames already in flight when the
+    # first RATE_LIMITED left, or resent right after a reconnect, do not. A run
+    # ends only after this long without refusals (admitted operations in
+    # between do not end it).
+    "RATE_LIMIT_GRACE_SECONDS": 1,
+    # Inbound frames per connection, checked in memory before any Redis or
+    # PostgreSQL work: every frame (above operations at 20/s plus presence at
+    # 10/s), and control frames (ping, auth.renew; clients ping every 25 s).
+    # Refused frames count toward the abuse close.
+    "FRAMES_PER_SECOND": 40,
+    "FRAME_BURST": 80,
+    "CONTROL_FRAMES_PER_SECOND": 1,
+    "CONTROL_FRAME_BURST": 5,
+}
+# Shared token buckets (common.ratelimit, specification 4.6): operations per
+# user (REST submissions, undo, redo and WS op.submit alike) and per
+# connection; presence updates per connection.
+LATTICE_RATE_LIMIT_OPERATIONS_PER_SECOND = ENV.rate_limit_operations_per_second
+LATTICE_RATE_LIMIT_OPERATIONS_BURST = ENV.rate_limit_operations_burst
+LATTICE_RATE_LIMIT_PRESENCE_PER_SECOND = ENV.rate_limit_presence_per_second
+LATTICE_RATE_LIMIT_PRESENCE_BURST = ENV.rate_limit_presence_burst
+# Presence entries expire this long after their last update or ping.
+LATTICE_PRESENCE_TTL_SECONDS = ENV.presence_ttl_seconds
 
 LANGUAGE_CODE = "en"
 TIME_ZONE = "UTC"
@@ -223,13 +287,12 @@ REST_FRAMEWORK = {
         "password_change": "10/h",
         "invitation": "30/h",
         "invitation_accept": "30/h",
-        # REST operation submission, undo and redo per user (about 20/s with
-        # bursts of 50); the realtime token bucket arrives with apps.realtime.
-        "operations": "50/2s",
         # Map duplication copies up to a whole map in one request.
         "map_duplicate": "30/h",
         # Exports render up to a whole map in memory per request.
         "map_export": "60/10m",
+        # Realtime tickets per user: a handshake or an auth.renew each.
+        "realtime_ticket": "60/m",
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
@@ -263,5 +326,6 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
 LOGGING_CONFIG = "logging.config.dictConfig"
-LOGGING = build_logging_config(ENV.log_level)
+# Query strings (realtime tickets) never reach the uvicorn access and error logs.
+LOGGING = redact_query_strings(build_logging_config(ENV.log_level))
 configure_structlog()
