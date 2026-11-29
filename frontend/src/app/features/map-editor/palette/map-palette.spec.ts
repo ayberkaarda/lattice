@@ -1,0 +1,315 @@
+import { InteractivityChecker } from '@angular/cdk/a11y';
+import { Component, Injectable, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { fireEvent, render, screen } from '@testing-library/angular';
+
+import type { HelloMessage } from '../../../core/ws/generated/messages';
+import { MapStore } from '../store/map.store';
+import {
+  MAP_DATA_SOURCE,
+  MAP_SCHEDULER,
+  MAP_TRANSPORT,
+  VIEW_STATE_DATA_SOURCE,
+} from '../store/ports';
+import {
+  A,
+  B,
+  C,
+  CLIENT,
+  D,
+  FakeDataSource,
+  FakeScheduler,
+  FakeTransport,
+  flush,
+  MAP_ID,
+  node,
+  ROOT,
+  snapshot,
+} from '../store/testing/store-fixtures';
+import { ViewStateStore } from '../store/view-state.store';
+import { MapPalette } from './map-palette';
+import { highlight, normalize, paletteEntries, searchNodes } from './palette-search';
+
+@Injectable()
+class LayoutFreeChecker extends InteractivityChecker {
+  override isVisible(): boolean {
+    return true;
+  }
+}
+
+const HELLO: HelloMessage = {
+  type: 'hello',
+  connection_id: 'conn-a',
+  version: 5,
+  role: 'viewer',
+  presence: [],
+};
+
+@Component({
+  imports: [MapPalette],
+  template: `<button type="button">Canvas</button>
+    <app-map-palette [shortcut]="shortcut()" (jump)="jumps.push($event)" />`,
+})
+class Host {
+  readonly palette = viewChild.required(MapPalette);
+  readonly jumps: string[] = [];
+  readonly shortcut = signal(true);
+}
+
+beforeEach(() => {
+  vi.useRealTimers();
+});
+
+async function setup(collapsed: string[] = []) {
+  const transport = new FakeTransport();
+  const data = new FakeDataSource();
+  const view = await render(Host, {
+    providers: [
+      MapStore,
+      ViewStateStore,
+      { provide: InteractivityChecker, useClass: LayoutFreeChecker },
+      { provide: MAP_TRANSPORT, useValue: transport },
+      { provide: MAP_DATA_SOURCE, useValue: data },
+      { provide: VIEW_STATE_DATA_SOURCE, useValue: data },
+      { provide: MAP_SCHEDULER, useValue: new FakeScheduler() },
+    ],
+  });
+  const store = TestBed.inject(MapStore);
+  store.open(MAP_ID, { clientId: CLIENT });
+  transport.emit(HELLO);
+  data.snapshots[0]?.resolve(
+    snapshot(5, {
+      nodes: [
+        node(ROOT, null, 'V', { text: 'Product plan' }),
+        node(A, ROOT, 'H', { text: 'Research' }),
+        node(C, A, 'V', { text: 'User interviews' }),
+        node(B, ROOT, 'V', { text: 'Interface' }),
+        node(D, B, 'V', { text: 'Café menu' }),
+      ],
+      links: [],
+    }),
+  );
+  data.collapsedCalls[0]?.resolve(collapsed);
+  await flush();
+  const stable = async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve));
+    await view.fixture.whenStable();
+  };
+  await stable();
+  return { ...view, store, data, stable, host: view.fixture.componentInstance };
+}
+
+function input(): HTMLInputElement {
+  return screen.getByRole('combobox', { name: 'Search nodes' });
+}
+
+function options(): string[] {
+  return screen
+    .queryAllByRole('option')
+    .map((option) => option.querySelector('.label')?.textContent.trim() ?? '');
+}
+
+function paths(): string[] {
+  return screen
+    .queryAllByRole('option')
+    .map((option) => option.querySelector('.path')?.textContent.trim() ?? '');
+}
+
+function active(): HTMLElement | null {
+  const id = input().getAttribute('aria-activedescendant');
+  return id === null ? null : document.getElementById(id);
+}
+
+async function type(text: string, stable: () => Promise<void>): Promise<void> {
+  fireEvent.input(input(), { target: { value: text } });
+  await stable();
+}
+
+async function key(name: string, stable: () => Promise<void>): Promise<void> {
+  fireEvent.keyDown(input(), { key: name });
+  await stable();
+}
+
+describe('MapPalette', () => {
+  it('opens on Ctrl+K with every node listed and the first one active', async () => {
+    const { stable } = await setup();
+    screen.getByRole('button', { name: 'Canvas' }).focus();
+
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    await stable();
+
+    expect(screen.getByRole('dialog', { name: 'Jump to a node' })).toBeTruthy();
+    expect(document.activeElement).toBe(input());
+    expect(input().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('listbox', { name: 'Matching nodes' })).toBeTruthy();
+    expect(options()).toEqual([
+      'Product plan',
+      'Research',
+      'User interviews',
+      'Interface',
+      'Café menu',
+    ]);
+    expect(paths()).toEqual([
+      '',
+      'Product plan',
+      'Product plan › Research',
+      'Product plan',
+      'Product plan › Interface',
+    ]);
+    expect(active()?.textContent).toContain('Product plan');
+    expect(screen.getByRole('status').textContent).toBe('5 nodes');
+  });
+
+  it('filters as the user types and jumps with Enter', async () => {
+    const { store, stable, host } = await setup();
+    const opener = screen.getByRole('button', { name: 'Canvas' });
+    opener.focus();
+    const result = host.palette().open();
+    await stable();
+
+    await type('inter', stable);
+    // A label prefix ranks above a match at a word start.
+    expect(options()).toEqual(['Interface', 'User interviews']);
+    expect(screen.getByRole('status').textContent).toBe('2 nodes');
+    expect(document.querySelector('mark')?.textContent).toBe('Inter');
+    expect(active()?.textContent).toContain('Interface');
+
+    await key('ArrowDown', stable);
+    expect(active()?.textContent).toContain('User interviews');
+    await key('Enter', stable);
+
+    expect(await result).toBe(C);
+    expect(store.selectedIds()).toEqual([C]);
+    expect(host.jumps).toEqual([C]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('matches without accents or case and picks with a click', async () => {
+    const { stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    await type('CAFE', stable);
+    expect(options()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('option'));
+    await stable();
+
+    expect(await result).toBe(D);
+  });
+
+  it('says when nothing matches and closes on Escape without jumping', async () => {
+    const { store, stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    await type('zzz', stable);
+    expect(options()).toEqual([]);
+    expect(screen.getByRole('status').textContent).toBe('No node matches “zzz”.');
+
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    await stable();
+    expect(await result).toBeUndefined();
+    expect(store.selectedIds()).toEqual([]);
+    expect(host.jumps).toEqual([]);
+  });
+
+  it('opens folded branches above the chosen node', async () => {
+    const { data, stable, host } = await setup([A]);
+    const result = host.palette().open();
+    await stable();
+
+    await type('interviews', stable);
+    expect(screen.getByRole('option').querySelector('.folded')?.textContent).toBe(
+      'in a folded branch',
+    );
+    await key('Enter', stable);
+
+    expect(await result).toBe(C);
+    expect(data.writes.map((write) => [write.nodeId, write.collapsed])).toEqual([[A, false]]);
+  });
+
+  it('opens once at a time and can leave Ctrl+K alone', async () => {
+    const { fixture, stable, host } = await setup();
+    fireEvent.keyDown(document, { key: 'K', metaKey: true });
+    await stable();
+    expect(host.palette().isOpen).toBe(true);
+    expect(await host.palette().open()).toBeUndefined();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    await stable();
+
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true, altKey: true });
+    await stable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    host.shortcut.set(false);
+    fixture.detectChanges();
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    await stable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('palette search', () => {
+  const nodes = new Map(
+    [
+      [ROOT, null, 'Plan'],
+      [A, ROOT, 'Über research'],
+      [B, ROOT, 'Search engine'],
+      [C, A, 'Research'],
+    ].map(([id, parentId, text]) => [
+      id ?? '',
+      {
+        id: id ?? '',
+        parentId: parentId ?? null,
+        position: 'V',
+        text: text ?? '',
+        style: {},
+        version: 1,
+      },
+    ]),
+  );
+  const index = new Map<string | null, readonly string[]>([
+    [null, [ROOT]],
+    [ROOT, [A, B]],
+    [A, [C]],
+  ]);
+
+  it('lists nodes in outline order with paths and folded ancestors', () => {
+    const entries = paletteEntries(nodes, index, ROOT, new Set([A]));
+    expect(entries.map((entry) => entry.label)).toEqual([
+      'Plan',
+      'Über research',
+      'Research',
+      'Search engine',
+    ]);
+    expect(entries[2]).toMatchObject({ path: ['Plan', 'Über research'], depth: 2, hidden: true });
+    expect(entries[2]?.foldedAncestors).toEqual([A]);
+    expect(paletteEntries(nodes, index, null, new Set())).toEqual([]);
+  });
+
+  it('ranks exact, prefix, word start, then inner matches', () => {
+    const entries = paletteEntries(nodes, index, ROOT, new Set());
+    expect(searchNodes(entries, 'research').map((result) => result.entry.label)).toEqual([
+      'Research',
+      'Über research',
+    ]);
+    expect(searchNodes(entries, 'search').map((result) => result.entry.label)).toEqual([
+      'Search engine',
+      'Über research',
+      'Research',
+    ]);
+    expect(searchNodes(entries, '', 2)).toHaveLength(2);
+  });
+
+  it('highlights matches across accents', () => {
+    expect(highlight('Über research', 'uber')).toEqual([
+      { text: 'Über', match: true },
+      { text: ' research', match: false },
+    ]);
+    expect(highlight('Plan', 'x')).toEqual([{ text: 'Plan', match: false }]);
+    expect(highlight('Plan', ' ')).toEqual([{ text: 'Plan', match: false }]);
+    expect(normalize('Ça Va')).toBe('ca va');
+  });
+});
