@@ -97,6 +97,7 @@
           "options": {
             "tsConfig": "tsconfig.spec.json",
             "runner": "vitest",
+            "exclude": ["**/*.browser.spec.ts"],
             "coverageReporters": ["text", "lcov"],
             "coverageExclude": ["src/main.ts", "src/app/core/ws/generated/**"],
             "coverageThresholds": {

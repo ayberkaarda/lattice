@@ -14,6 +14,8 @@
     "format:check": "prettier --check .",
     "typecheck": "ngc -p tsconfig.app.json --noEmit && ngc -p tsconfig.spec.json --noEmit && tsc --noEmit -p tsconfig.e2e.json",
     "test": "ng test --watch=false --coverage",
+    "test:browser": "vitest run -c vitest.browser.config.ts",
+    "bench": "vitest bench --run -c vitest.bench.config.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -40,6 +42,7 @@
     "@testing-library/angular": "19.6.0",
     "@testing-library/dom": "10.4.2",
     "@types/node": "26.6.10",
+    "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "angular-eslint": "22.8.0",
     "eslint": "10.15.0",
