@@ -44,6 +44,7 @@
                   <button
                     type="button"
                     class="entry"
+                    [attr.data-seq]="entry.op.seq"
                     [attr.aria-pressed]="selectedSeq() === entry.op.seq"
                     (click)="toggle(entry.op)"
                   >

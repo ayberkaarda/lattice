@@ -58,6 +58,23 @@ interface GroupView {
 
 const DEFAULT_PAGE_SIZE = 50;
 
+/** Union of two operation lists by sequence number, newest first. */
+function mergeOperations(
+  current: readonly CanonicalOperation[],
+  incoming: readonly CanonicalOperation[],
+): CanonicalOperation[] {
+  const bySeq = new Map<number, CanonicalOperation>();
+  for (const op of current) {
+    bySeq.set(op.seq, op);
+  }
+  for (const op of incoming) {
+    if (!bySeq.has(op.seq)) {
+      bySeq.set(op.seq, op);
+    }
+  }
+  return [...bySeq.values()].sort((a, b) => b.seq - a.seq);
+}
+
 /**
  * The map's operation history (spec 5.7): newest first, paged with `operations/?before=`,
  * grouped by person and minute. Picking an entry highlights the nodes it touched through
@@ -94,6 +111,10 @@ export class HistoryPanel {
   private readonly before = signal<number | null>(NEWEST_BEFORE);
   private generation = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The refresh in flight, if any; at most one runs at a time. */
+  private refreshing: Promise<void> | null = null;
+  /** A refresh was asked for while one ran; run once more when it ends. */
+  private refreshAgain = false;
 
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -194,8 +215,7 @@ export class HistoryPanel {
       if (generation !== this.generation) {
         return;
       }
-      const known = new Set(this.operations().map((op) => op.seq));
-      this.operations.update((ops) => [...ops, ...page.results.filter((op) => !known.has(op.seq))]);
+      this.operations.update((ops) => mergeOperations(ops, page.results));
       this.before.set(seqFromLink(page.next, 'before'));
       this.loaded.set(true);
     } catch (error: unknown) {
@@ -213,27 +233,56 @@ export class HistoryPanel {
     }
   }
 
-  /** Fetches operations newer than the newest one shown. */
-  async refresh(): Promise<void> {
+  /**
+   * Fetches operations newer than the newest one shown. Refreshes never overlap: a call made
+   * while one runs is folded into a single follow-up run, and resolves when that run is done.
+   */
+  refresh(): Promise<void> {
+    if (this.refreshing !== null) {
+      this.refreshAgain = true;
+      return this.refreshing;
+    }
+    const run = async (): Promise<void> => {
+      do {
+        this.refreshAgain = false;
+        await this.refreshOnce();
+        // Read through a method: the flag is set by calls made while awaiting.
+      } while (this.refreshRequested());
+    };
+    const running = run().finally(() => {
+      if (this.refreshing === running) {
+        this.refreshing = null;
+      }
+    });
+    this.refreshing = running;
+    return running;
+  }
+
+  private refreshRequested(): boolean {
+    return this.refreshAgain;
+  }
+
+  private async refreshOnce(): Promise<void> {
     const mapId = this.store.mapId();
     if (mapId === null || !this.loaded()) {
       return;
     }
     const generation = this.generation;
-    const newest = this.newestSeq();
     try {
       const page = await firstValueFrom(this.api.history(mapId, NEWEST_BEFORE, this.pageSize()));
       if (generation !== this.generation) {
         return;
       }
+      // Compared with what is shown now, not with what was shown when the request started.
+      const newest = this.newestSeq();
       const fresh = page.results.filter((op) => op.seq > newest);
       const gap = fresh.length === page.results.length && page.next !== null && newest > 0;
       if (gap) {
         // More changes than one page: start over from the newest page.
-        this.operations.set(fresh);
+        this.operations.set(mergeOperations([], fresh));
         this.before.set(seqFromLink(page.next, 'before'));
       } else if (fresh.length > 0) {
-        this.operations.update((ops) => [...fresh, ...ops]);
+        this.operations.update((ops) => mergeOperations(ops, fresh));
       }
     } catch {
       // A failed refresh keeps what is shown; the next change tries again.
@@ -289,6 +338,7 @@ export class HistoryPanel {
 
   private reset(): void {
     this.generation += 1;
+    this.refreshAgain = false;
     clearTimeout(this.refreshTimer);
     this.operations.set([]);
     this.before.set(NEWEST_BEFORE);

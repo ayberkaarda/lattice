@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { Subject } from 'rxjs';
 
@@ -315,6 +316,42 @@ describe('HistoryPanel', () => {
 
     expect(screen.getAllByRole('button', { name: /Changed the map theme/ })).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'Show older changes' })).toBeTruthy();
+  });
+
+  it('keeps one entry per change, newest first, when refreshes overlap', async () => {
+    const { api, stable, debugElement } = await setup();
+    api.respond(0, { next: null, results: OPS });
+    await stable();
+    const panel = debugElement.query(By.directive(HistoryPanel)).componentInstance as HistoryPanel;
+
+    // Two refreshes start before either answers; the later request is answered first.
+    const first = panel.refresh();
+    const second = panel.refresh();
+    const pages = [
+      [settingsOp(8), settingsOp(7), settingsOp(6), ...OPS],
+      [settingsOp(7), settingsOp(6), ...OPS],
+    ];
+    const answered = new Set([0]);
+    for (let round = 0; round < 4 && pages.length > 0; round += 1) {
+      const pending = api.calls
+        .map((_call, index) => index)
+        .filter((index) => !answered.has(index))
+        .reverse();
+      for (const index of pending) {
+        const results = pages.shift();
+        if (results === undefined) break;
+        answered.add(index);
+        api.respond(index, { next: null, results });
+        await stable();
+      }
+    }
+    await Promise.all([first, second]);
+    await stable();
+
+    const seqs = Array.from(document.querySelectorAll<HTMLElement>('.entry')).map((button) =>
+      Number(button.dataset['seq']),
+    );
+    expect(seqs).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
   });
 
   it('waits for an open map and offers a close button when asked', async () => {
