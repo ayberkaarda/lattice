@@ -97,6 +97,10 @@ describe('session boundaries', () => {
     });
     await settle();
     me.flush(TEST_USER);
+    // The adopted session is confirmed with the server before the start-up ends.
+    const confirm = await expectRequest(backend, '/api/v1/auth/me/');
+    expect(confirm.request.headers.get('Authorization')).toBe('Bearer token-b');
+    confirm.flush(OTHER_USER);
     await restored;
 
     expect(store.status()).toBe('authenticated');
@@ -123,6 +127,16 @@ describe('session boundaries', () => {
 });
 
 describe('cross-tab session coordination', () => {
+  // Fixture tokens expire at 2026-11-26T12:15:00Z; tabs only adopt tokens that are still valid.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-26T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   interface Tab {
     readonly injector: EnvironmentInjector;
     readonly store: AuthStore;
@@ -153,12 +167,13 @@ describe('cross-tab session coordination', () => {
     };
   }
 
-  /** Restores a tab that opens next to signed-in tabs: it adopts their session as is. */
+  /** Restores a tab that opens next to signed-in tabs: it adopts their session and confirms it. */
   async function restore(tab: Tab): Promise<void> {
-    await tab.store.restoreSession();
+    const done = tab.store.restoreSession();
+    (await expectRequest(tab.backend, '/api/v1/auth/me/')).flush(TEST_USER);
+    await done;
     await settle();
     tab.backend.expectNone('/api/v1/auth/refresh/');
-    tab.backend.expectNone('/api/v1/auth/me/');
   }
 
   it('restored tabs hit by 401 with the current token rotate exactly once and retry with it', async () => {
@@ -259,6 +274,96 @@ describe('cross-tab session coordination', () => {
     }
   });
 
+  describe('adopting a session at start-up', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Fixture tokens expire at 2026-11-26T12:15:00Z. */
+    function setClock(iso: string): void {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(iso));
+    }
+
+    it('a new tab does not adopt a session that a password reset ended', async () => {
+      setClock('2026-11-26T12:00:00Z');
+      const locks = new FakeLockManager();
+      const hub = new FakeChannelHub();
+      const first = openTab(locks, hub);
+      await signIn(first.store, first.backend, 'token-a');
+      const reset = first.store.confirmPasswordReset({ token: 't', new_password: 'n' });
+      (await expectRequest(first.backend, '/api/v1/auth/password-reset/confirm/')).flush(null, {
+        status: 204,
+        statusText: 'No Content',
+      });
+      await reset;
+
+      const late = openTab(locks, hub);
+      const restored = late.store.restoreSession();
+      await settle(30);
+      for (const pending of late.backend.match('/api/v1/auth/refresh/')) {
+        pending.flush(problemBody('AUTHENTICATION_FAILED', 401), unauthorized);
+      }
+      await restored;
+
+      expect(late.store.status()).toBe('anonymous');
+      expect(late.store.accessToken()).toBeNull();
+      for (const tab of [first, late]) {
+        tab.backend.verify();
+        tab.injector.destroy();
+      }
+    });
+
+    it('a new tab refreshes instead of adopting an expired token', async () => {
+      setClock('2026-11-26T13:00:00Z');
+      const locks = new FakeLockManager();
+      const hub = new FakeChannelHub();
+      const first = openTab(locks, hub);
+      await signIn(first.store, first.backend, 'token-a');
+
+      const late = openTab(locks, hub);
+      const restored = late.store.restoreSession();
+      (await expectRequest(late.backend, '/api/v1/auth/refresh/')).flush(accessToken('token-a2'));
+      (await expectRequest(late.backend, '/api/v1/auth/me/')).flush(TEST_USER);
+      await restored;
+
+      expect(late.store.status()).toBe('authenticated');
+      expect(late.store.accessToken()).toBe('token-a2');
+      for (const tab of [first, late]) {
+        tab.backend.verify();
+        tab.injector.destroy();
+      }
+    });
+
+    it('a new tab confirms an adopted session with the server before start-up ends', async () => {
+      setClock('2026-11-26T12:00:00Z');
+      const locks = new FakeLockManager();
+      const hub = new FakeChannelHub();
+      const first = openTab(locks, hub);
+      await signIn(first.store, first.backend, 'token-a');
+
+      const late = openTab(locks, hub);
+      let done = false;
+      const restored = late.store.restoreSession().then(() => {
+        done = true;
+      });
+      const me = await expectRequest(late.backend, '/api/v1/auth/me/');
+      expect(me.request.headers.get('Authorization')).toBe('Bearer token-a');
+      await settle();
+      expect(done).toBe(false);
+      me.flush(TEST_USER);
+      await restored;
+
+      late.backend.expectNone('/api/v1/auth/refresh/');
+      expect(late.store.status()).toBe('authenticated');
+      expect(late.store.accessToken()).toBe('token-a');
+      for (const tab of [first, late]) {
+        tab.backend.verify();
+        tab.injector.destroy();
+      }
+    });
+  });
+
   describe('when messages are delayed or lost', () => {
     const elapse = (ms: number): Promise<void> =>
       new Promise((resolve) => {
@@ -315,6 +420,7 @@ describe('cross-tab session coordination', () => {
       second.backend.expectNone('/api/v1/auth/refresh/');
 
       hub.resumeDeliveriesTo(1);
+      (await expectRequest(second.backend, '/api/v1/auth/me/')).flush(TEST_USER);
       await restored;
       await settle(30);
 
@@ -356,6 +462,29 @@ describe('cross-tab session coordination', () => {
         expect(tab.store.user()).toEqual(OTHER_USER);
         expect(tab.store.accessToken()).toBe('token-b2');
       }
+      for (const tab of [first, second]) {
+        tab.backend.verify();
+        tab.injector.destroy();
+      }
+    });
+
+    it('a password change is not sent while the session state is unknown', async () => {
+      const locks = new FakeLockManager();
+      const hub = new FakeChannelHub();
+      const first = openTab(locks, hub);
+      const second = openTab(locks, hub, { timeoutMs: 5 });
+      await signIn(first.store, first.backend, 'token-a');
+      await settle();
+
+      hub.pauseDeliveriesTo(1);
+      await signIn(first.store, first.backend, 'token-b', OTHER_USER);
+      const changed = second.store
+        .changePassword({ current_password: 'old', new_password: 'new' })
+        .catch((e: unknown) => e);
+      await elapse(30);
+
+      second.backend.expectNone('/api/v1/auth/password/change/');
+      await expect(changed).resolves.toMatchObject({ reason: 'SESSION_CHANGED' });
       for (const tab of [first, second]) {
         tab.backend.verify();
         tab.injector.destroy();

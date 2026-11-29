@@ -295,6 +295,9 @@ export class SessionSync {
 
   /** Tells the other tabs about a session change that does not touch the refresh cookie. */
   publish(message: SessionMessage): void {
+    if (message.kind === 'signed-out') {
+      this.forget();
+    }
     this.channel?.postMessage(message);
   }
 
@@ -318,6 +321,9 @@ export class SessionSync {
     if (message === null) {
       return;
     }
+    if (generation === null && message.kind === 'signed-out') {
+      this.forget();
+    }
     if (generation !== null) {
       if (generation <= this.received) {
         // Superseded by a change this tab already applied or made.
@@ -337,6 +343,11 @@ export class SessionSync {
         }
       }
     }
+  }
+
+  /** An unnumbered end of session makes the remembered hand-over obsolete: never repeat it. */
+  private forget(): void {
+    this.latest = null;
   }
 
   /**

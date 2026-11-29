@@ -223,6 +223,21 @@ describe('SessionSync hand-over', () => {
     late.injector.destroy();
   });
 
+  it('never repeats a hand-over that an unnumbered sign-out made obsolete', async () => {
+    const locks = new FakeLockManager();
+    const hub = new FakeChannelHub();
+    const first = openTab(locks, hub);
+    await first.sync.exclusive(() => first.sync.handOver(token));
+    first.sync.publish({ kind: 'signed-out' });
+    const late = openTab(locks, hub, 5);
+
+    await expect(late.sync.exclusive(() => late.sync.catchUp())).resolves.toBe('unknown');
+
+    expect(late.received).toEqual([]);
+    first.injector.destroy();
+    late.injector.destroy();
+  });
+
   it('reports an unknown state when a newer hand-over exists but there is no channel', async () => {
     const locks = new FakeLockManager();
     const hub = new FakeChannelHub();

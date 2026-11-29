@@ -520,6 +520,16 @@ describe('AuthStore', () => {
 });
 
 describe('cross-tab refresh', () => {
+  // Fixture tokens expire at 2026-11-26T12:15:00Z; tabs only adopt tokens that are still valid.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-26T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   interface Tab {
     readonly injector: EnvironmentInjector;
     readonly store: AuthStore;
@@ -630,10 +640,12 @@ describe('cross-tab refresh', () => {
     second.backend.expectNone('/api/v1/auth/refresh/');
 
     hub.resume();
+    // The hand-over carries the account; the tab only confirms it with the server.
+    const me = await expectRequest(second.backend, '/api/v1/auth/me/');
+    expect(me.request.headers.get('Authorization')).toBe('Bearer token-2');
+    me.flush(TEST_USER);
     await restored;
 
-    // The hand-over carries the account, so the tab needs neither a refresh nor a profile call.
-    second.backend.expectNone('/api/v1/auth/me/');
     expect(second.store.status()).toBe('authenticated');
     expect(second.store.user()).toEqual(TEST_USER);
     expect(second.store.accessToken()).toBe('token-2');

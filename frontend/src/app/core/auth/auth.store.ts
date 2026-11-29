@@ -70,6 +70,12 @@ interface Rotation {
 
 const NO_ROTATION: Rotation = { token: null, handedOver: null };
 
+/** Whether an access token's expiry has passed (an unreadable expiry is left to the server). */
+function hasExpired(accessExpiresAt: string): boolean {
+  const expiresAt = Date.parse(accessExpiresAt);
+  return Number.isFinite(expiresAt) && expiresAt <= Date.now();
+}
+
 /**
  * Session state of the app: the signed-in user and the in-memory access token. The refresh
  * token stays in the HttpOnly cookie; the session is restored on start by a silent refresh.
@@ -97,7 +103,7 @@ export const AuthStore = signalStore(
        * another tab). Work started in one generation never changes the state of another.
        */
       _session: { epoch: 0 },
-      _restore: { done: null as Promise<void> | null },
+      _restore: { done: null as Promise<void> | null, adopted: false },
     };
   }),
   withMethods((store) => {
@@ -251,18 +257,36 @@ export const AuthStore = signalStore(
       return inflight;
     }
 
+    /**
+     * Takes over a session another tab handed over while this one is still restoring. An
+     * expired token is not taken over: the restore then refreshes on its own.
+     */
+    function adopt(access: string, accessExpiresAt: string, user: User): void {
+      if (hasExpired(accessExpiresAt)) {
+        return;
+      }
+      store._restore.adopted = true;
+      startSession(access, accessExpiresAt, user);
+    }
+
     function receive(message: SessionMessage): void {
       switch (message.kind) {
         case 'token':
           // A token is only ever installed with the account it belongs to.
           if (store.status() === 'authenticated' && store.user()?.id === message.user.id) {
             setToken(message.access, message.accessExpiresAt);
-          } else if (store.status() === 'authenticated' || store.status() === 'restoring') {
+          } else if (store.status() === 'authenticated') {
             startSession(message.access, message.accessExpiresAt, message.user);
+          } else if (store.status() === 'restoring') {
+            adopt(message.access, message.accessExpiresAt, message.user);
           }
           return;
         case 'signed-in':
-          startSession(message.access, message.accessExpiresAt, message.user);
+          if (store.status() === 'restoring') {
+            adopt(message.access, message.accessExpiresAt, message.user);
+          } else {
+            startSession(message.access, message.accessExpiresAt, message.user);
+          }
           return;
         case 'signed-out':
           endSession('remote');
@@ -336,12 +360,17 @@ export const AuthStore = signalStore(
           } catch {
             if (epoch() === startedIn) {
               signedOut();
+              return;
             }
             // Otherwise another tab started or ended a session meanwhile; keep that state.
-            return;
           }
           if (store.status() === 'restoring') {
             signedOut();
+          } else if (store._restore.adopted && store.status() === 'authenticated') {
+            // A session taken over from another tab is confirmed with the server before the
+            // start-up ends (and guards decide): a rejected token refreshes, a dead cookie
+            // signs every tab out. A transient failure keeps the session.
+            await reloadProfile().catch(() => undefined);
           }
         })();
         store._restore.done = done;
@@ -397,7 +426,8 @@ export const AuthStore = signalStore(
         await firstValueFrom(store._api.confirmPasswordReset(body));
         if (store.status() === 'authenticated') {
           endSession('logout');
-          store._sync.publish({ kind: 'signed-out' });
+          // Numbered like every other end of session, so no tab repeats the ended one later.
+          await store._sync.exclusive(() => store._sync.handOver({ kind: 'signed-out' }));
         }
       },
 
@@ -407,9 +437,10 @@ export const AuthStore = signalStore(
         await store._sync.exclusive(async () => {
           // Another tab may have switched or ended the session before this turn; never send
           // the password change of one account while the cookie belongs to another.
-          await store._sync.catchUp();
+          const state = await store._sync.catchUp();
           const user = store.user();
-          if (epoch() !== startedIn || user === null) {
+          if (state === 'unknown' || epoch() !== startedIn || user === null) {
+            // Without the newest session state the cookie may belong to another account.
             throw sessionChanged();
           }
           const token = await firstValueFrom(store._api.changePassword(body));
