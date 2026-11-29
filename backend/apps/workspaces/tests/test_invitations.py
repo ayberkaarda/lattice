@@ -439,7 +439,9 @@ class TestAccepting:
             response = _accept(api_client, invitee, token)
 
         assert response.status_code == 201
-        assert len(queries) == 15
+        # Includes one timeout statement per bounded transaction (the session the
+        # helper creates and the acceptance itself; common.db.bounded_atomic).
+        assert len(queries) == 17
 
 
 class TestEnumeration:

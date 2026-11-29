@@ -13,10 +13,11 @@ import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from django.db import models, transaction
+from django.db import models
 from django.utils import timezone
 
 from apps.workspaces.models import Invitation
+from common.db import bounded_atomic
 
 if TYPE_CHECKING:
     import uuid
@@ -40,7 +41,7 @@ def issue_invitation_token(invitation_id: uuid.UUID | str) -> tuple[Invitation, 
     revoked, expired or deleted).
     """
     raw = secrets.token_urlsafe(TOKEN_BYTES)
-    with transaction.atomic():
+    with bounded_atomic():
         invitation = (
             Invitation.objects.select_for_update(of=("self",))
             .select_related("workspace", "invited_by")
