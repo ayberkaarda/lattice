@@ -2,7 +2,7 @@
 
 # Lattice
 
-**A real-time collaborative mind-mapping app: a Django backend with an append-only operation log, and an Angular editor where a whole team shapes the same map live.**
+**Real-time collaborative mind maps built on a server-authoritative, append-only operation log: Django and Channels behind, an Angular SVG editor in front, with performance budgets and a security checklist that the tests enforce.**
 
 English | [Türkçe](README.tr.md)
 
@@ -20,9 +20,18 @@ English | [Türkçe](README.tr.md)
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<img src="docs/images/editor-radial-light.png" alt="Lattice map editor: the Product launch demo map in the radial layout, with a cross-link labelled informs" width="900">
+<img src="docs/images/presence-light.png" alt="Lattice map editor with a second user on the same map: their avatar chip, their live cursor with a name chip and an outline on the node they selected" width="900">
 
 </div>
+
+**Worth a look:**
+
+- **Collaboration on an operation log.** Every edit is an operation that names the row version it was based on. The server applies it under the map lock or rejects it with the current state, appends it to a per-map log and broadcasts it in commit order; clients keep their unconfirmed changes and replay them on top of the canonical state (rebase on reject). See [ADR 0011](docs/adr/0011-server-authoritative-concurrency.md) and [docs/architecture.md](docs/architecture.md).
+- **Revocation reaches open sockets.** Removing a member, changing a role, signing out, changing a password or archiving a map closes or downgrades the affected WebSockets, and authorization is re-read before inbound and outbound frames ([ADR 0015](docs/adr/0015-realtime-tickets-and-revocation.md)).
+- **One rate limit for REST and WebSocket.** Operation submissions, undo and redo draw from one atomic Redis token bucket per user, whichever transport they use ([ADR 0016](docs/adr/0016-shared-token-bucket.md)).
+- **Property-based tests.** Schemathesis generates requests from `contracts/openapi.yaml` and checks every answer against the same document; Hypothesis state machines apply long random operation sequences (500+ in one run) and check that folding the stored inverses restores the original content.
+- **Budgets that are measured, not assumed.** Snapshot, submit-to-ack and broadcast latency, layout time and bundle size have budgets that CI enforces ([docs/performance.md](docs/performance.md)).
+- **A security checklist backed by tests.** Every item of [docs/security-checklist.md](docs/security-checklist.md) names the tests or CI steps that prove it; item 17 (raw SQL) is still an open, documented deviation pending acceptance.
 
 ## Features
 
@@ -182,6 +191,16 @@ Lattice runs locally with Docker Compose for the services and the Angular develo
 
 The task runner can use Node/npm from `PATH`, or from the directory named by `LATTICE_NODE_DIR`.
 
+**One command with demo data:**
+
+```sh
+uv run tasks.py demo
+```
+
+It builds and starts the development stack, seeds the demo accounts, workspace and maps inside the backend container (no `.env` needed), prints the app URL and the demo logins, and then serves the app at http://localhost:4200 until you press Ctrl+C. The stack keeps running afterwards; stop it with `uv run tasks.py down`. `--no-serve` stops after seeding. The demo password is published, so this is for local use only.
+
+The same, step by step:
+
 **1. Create `.env`.** Copy `.env.example` to `.env` at the repository root, then adjust the values for your machine if needed.
 
 ```sh
@@ -222,7 +241,7 @@ uv run tasks.py down
 # or: docker compose -f compose.yaml --profile app down --remove-orphans     (add --volumes to delete the data volumes)
 ```
 
-Run a task through the repository task runner with `uv run tasks.py <target>`. Available targets are `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `bench`, and `openapi`; `uv run tasks.py --help` and `uv run tasks.py <target> --help` describe them. Use `uv run tasks.py up --deps-only` to start only PostgreSQL, Redis, and Mailpit. `uv run tasks.py migrate` applies migrations to the development database from your host (it needs the database running and `.env` pointing at it). Stop the stack with `uv run tasks.py down`; add `--volumes` to also delete the data volumes.
+Run a task through the repository task runner with `uv run tasks.py <target>`. Available targets are `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench`, and `openapi`; `uv run tasks.py --help` and `uv run tasks.py <target> --help` describe them. Use `uv run tasks.py up --deps-only` to start only PostgreSQL, Redis, and Mailpit. `uv run tasks.py migrate` applies migrations to the development database from your host (it needs the database running and `.env` pointing at it). Stop the stack with `uv run tasks.py down`; add `--volumes` to also delete the data volumes.
 
 ### Windows notes
 
@@ -312,6 +331,15 @@ The status of every item of the security checklist, with the tests that prove it
 | P7 | Release readiness: production Compose file with nginx and Uvicorn workers, tested backup and restore, documented rollback, final docs and ADRs, final report with known limitations | Planned |
 
 Lattice is not ready for deployment until Phase 7 adds the production stack, backup and restore, and the rollback procedure.
+
+### Known limitations
+
+- **Phase 7 is not done:** there is no production Compose file, no tested backup and restore, and no documented rollback yet.
+- **Browsers and assistive technology:** every browser test runs in Chromium (Playwright's Desktop Chrome profile). Firefox and Safari are untested, and accessibility is checked with axe and keyboard tests, not with real screen readers.
+- **Budgets on CI runners:** the local runs in [docs/performance.md](docs/performance.md) pass, but the rows for the GitHub-hosted runner (server benchmark and frame time during pan and zoom) are still pending their first CI run.
+- **Raw SQL:** item 17 of the security checklist is a documented deviation pending acceptance (P6-SEC-01); a few constant, parametrised statements (row locks, transaction timeouts, an isolation-level read, the health probe) fall outside what the item allows.
+- **Badges:** while the repository is private, the CI badges show no status to readers who are not signed in to GitHub with access to it.
+- **Demo data:** the demo accounts and their password are published; `demo` and `seed` are for local databases only.
 
 ## Project structure
 

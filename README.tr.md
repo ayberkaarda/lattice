@@ -2,7 +2,7 @@
 
 # Lattice
 
-**Gerçek zamanlı, ortak çalışmaya dayalı bir zihin haritası uygulaması: yalnızca eklemeli bir işlem günlüğü tutan Django arka ucu ve bütün ekibin aynı haritayı canlı olarak şekillendirdiği bir Angular düzenleyicisi.**
+**Sunucunun belirleyici olduğu, yalnızca eklemeli bir işlem günlüğü üzerine kurulu gerçek zamanlı ortak zihin haritaları: arkada Django ve Channels, önde bir Angular SVG düzenleyicisi; performans bütçeleri ve güvenlik kontrol listesi testlerle zorunlu tutulur.**
 
 [English](README.md) | Türkçe
 
@@ -20,9 +20,18 @@
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<img src="docs/images/editor-radial-light.png" alt="Lattice harita düzenleyicisi: Product launch demo haritası radyal yerleşimde, informs etiketli bir çapraz bağlantıyla" width="900">
+<img src="docs/images/presence-light.png" alt="Aynı haritada ikinci bir kullanıcıyla Lattice harita düzenleyicisi: avatar rozeti, ad etiketli canlı imleci ve seçtiği düğümün çevresindeki çerçeve" width="900">
 
 </div>
+
+**Göz atmaya değer:**
+
+- **İşlem günlüğü üzerinde ortak çalışma.** Her düzenleme, dayandığı satır sürümünü belirten bir işlemdir. Sunucu işlemi harita kilidi altında uygular ya da güncel durumla birlikte reddeder, harita başına tutulan günlüğe ekler ve commit sırasıyla yayınlar; istemciler onaylanmamış değişikliklerini saklar ve kanonik durumun üzerine yeniden uygular (reddedilince yeniden temellendirme, rebase). Bkz. [ADR 0011](docs/adr/0011-server-authoritative-concurrency.md) ve [docs/architecture.md](docs/architecture.md).
+- **İptal açık soketlere ulaşır.** Bir üyeyi çıkarmak, rol değiştirmek, oturumu kapatmak, parola değiştirmek ya da bir haritayı arşivlemek ilgili WebSocket'leri kapatır veya yetkisini düşürür; yetki, gelen ve giden çerçevelerden önce yeniden okunur ([ADR 0015](docs/adr/0015-realtime-tickets-and-revocation.md)).
+- **REST ve WebSocket için tek hız sınırı.** İşlem gönderimleri, geri alma ve yineleme, hangi kanalı kullanırlarsa kullansınlar kullanıcı başına tek bir atomik Redis jeton kovasından tüketir ([ADR 0016](docs/adr/0016-shared-token-bucket.md)).
+- **Özellik tabanlı testler.** Schemathesis, `contracts/openapi.yaml`'dan istekler üretir ve her yanıtı aynı belgeye göre denetler; Hypothesis durum makineleri uzun rastgele işlem dizileri uygular (tek çalıştırmada 500'den fazla) ve saklanan ters işlemler katlandığında özgün içeriğin geri geldiğini denetler.
+- **Varsayılan değil, ölçülen bütçeler.** Anlık görüntü, gönderimden onaya ve yayın gecikmesi, yerleşim süresi ve paket boyutunun CI'ın zorunlu tuttuğu bütçeleri vardır ([docs/performance.md](docs/performance.md)).
+- **Testlerle desteklenen bir güvenlik kontrol listesi.** [docs/security-checklist.md](docs/security-checklist.md) dosyasındaki her madde, onu kanıtlayan testleri veya CI adımlarını adlandırır; 17. madde (ham SQL) hâlâ açık, onay bekleyen ve belgelenmiş bir sapmadır.
 
 ## Özellikler
 
@@ -182,6 +191,16 @@ Lattice yerelde, servisler için Docker Compose ve uygulama için Angular geliş
 
 Görev çalıştırıcı Node/npm'i `PATH` üzerinden ya da `LATTICE_NODE_DIR` ile belirtilen dizinden kullanabilir.
 
+**Demo verisiyle tek komut:**
+
+```sh
+uv run tasks.py demo
+```
+
+Geliştirme ortamını derleyip başlatır, demo hesaplarını, çalışma alanını ve haritaları backend konteynerinin içinde oluşturur (`.env` gerekmez), uygulama adresini ve demo girişlerini yazar, ardından Ctrl+C'ye basana kadar uygulamayı http://localhost:4200 adresinde sunar. Ortam sonrasında çalışmaya devam eder; `uv run tasks.py down` ile durdurun. `--no-serve` demo verisini oluşturduktan sonra durur. Demo parolası herkese açıktır, bu yüzden yalnızca yerel kullanım içindir.
+
+Aynısı, adım adım:
+
 **1. `.env` dosyasını oluşturun.** `.env.example` dosyasını depo kökünde `.env` olarak kopyalayın, gerekirse değerleri makinenize göre düzenleyin.
 
 ```sh
@@ -222,7 +241,7 @@ uv run tasks.py down
 # veya: docker compose -f compose.yaml --profile app down --remove-orphans     (veri birimlerini de silmek için --volumes ekleyin)
 ```
 
-Depodaki görev çalıştırıcıyla bir görevi `uv run tasks.py <hedef>` olarak çalıştırın. Kullanılabilir hedefler `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `bench` ve `openapi`'dir; `uv run tasks.py --help` ve `uv run tasks.py <hedef> --help` bunları açıklar. Yalnızca PostgreSQL, Redis ve Mailpit'i başlatmak için `uv run tasks.py up --deps-only` kullanın. `uv run tasks.py migrate`, migration'ları ana makineden geliştirme veritabanına uygular (veritabanının çalışıyor olması ve `.env`'in ona işaret etmesi gerekir). Ortamı `uv run tasks.py down` ile durdurun; veri birimlerini de silmek için `--volumes` ekleyin.
+Depodaki görev çalıştırıcıyla bir görevi `uv run tasks.py <hedef>` olarak çalıştırın. Kullanılabilir hedefler `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench` ve `openapi`'dir; `uv run tasks.py --help` ve `uv run tasks.py <hedef> --help` bunları açıklar. Yalnızca PostgreSQL, Redis ve Mailpit'i başlatmak için `uv run tasks.py up --deps-only` kullanın. `uv run tasks.py migrate`, migration'ları ana makineden geliştirme veritabanına uygular (veritabanının çalışıyor olması ve `.env`'in ona işaret etmesi gerekir). Ortamı `uv run tasks.py down` ile durdurun; veri birimlerini de silmek için `--volumes` ekleyin.
 
 ### Windows notları
 
@@ -312,6 +331,15 @@ Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle bi
 | P7 | Yayına hazırlık: nginx ve Uvicorn worker'lı üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme, belgelenmiş geri dönüş, son belgeler ve ADR'ler, bilinen sınırlamalarla son rapor | Planlandı |
 
 Faz 7 üretim ortamını, yedekleme ve geri yüklemeyi ve geri dönüş prosedürünü ekleyene kadar Lattice dağıtıma hazır değildir.
+
+### Bilinen sınırlamalar
+
+- **Faz 7 tamamlanmadı:** henüz üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme ya da belgelenmiş bir geri dönüş yok.
+- **Tarayıcılar ve yardımcı teknolojiler:** bütün tarayıcı testleri Chromium'da çalışır (Playwright'ın Desktop Chrome profili). Firefox ve Safari test edilmedi; erişilebilirlik gerçek ekran okuyucularla değil, axe ve klavye testleriyle denetlenir.
+- **CI çalıştırıcılarında bütçeler:** [docs/performance.md](docs/performance.md) dosyasındaki yerel çalıştırmalar geçer, ama GitHub'ın barındırdığı çalıştırıcı için satırlar (sunucu kıyaslaması ve kaydırma ile yakınlaştırma sırasında kare süresi) ilk CI çalıştırmasını bekliyor.
+- **Ham SQL:** güvenlik kontrol listesinin 17. maddesi onay bekleyen, belgelenmiş bir sapmadır (P6-SEC-01); birkaç sabit, parametreli ifade (satır kilitleri, işlem zaman aşımları, bir yalıtım düzeyi okuması, sağlık yoklaması) maddenin izin verdiğinin dışında kalır.
+- **Rozetler:** depo gizli kaldığı sürece CI rozetleri, GitHub'da depoya erişimi olan bir hesapla oturum açmamış okuyuculara durum göstermez.
+- **Demo verisi:** demo hesapları ve parolaları herkese açıktır; `demo` ve `seed` yalnızca yerel veritabanları içindir.
 
 ## Proje yapısı
 
