@@ -134,4 +134,21 @@ describe('WorkspaceMaps', () => {
     expect((await refused)?.reason).toBe('FORBIDDEN');
     expect(maps.items()).toHaveLength(2);
   });
+
+  it('loads the next page when archiving empties the loaded list (P5-W2-08)', async () => {
+    const { maps, backend } = setup();
+    const loading = maps.load('research-lab');
+    listCall(backend).flush(page([map('m1')], 'c1'));
+    await loading;
+
+    const archived = maps.archive(map('m1'));
+    backend.expectOne(`${API}/maps/m1/archive/`).flush(map('m1'));
+    await archived;
+    expect(maps.isEmpty()).toBe(false);
+    const next = listCall(backend);
+    expect(next.request.params.get('cursor')).toBe('c1');
+    next.flush(page([map('m2')]));
+    await settle();
+    expect(maps.items().map((item) => item.id)).toEqual(['m2']);
+  });
 });

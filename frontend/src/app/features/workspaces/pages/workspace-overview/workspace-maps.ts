@@ -29,7 +29,10 @@ export class WorkspaceMaps {
   readonly busy = signal<ReadonlySet<string>>(new Set());
 
   readonly hasMore = computed(() => this.cursor() !== null);
-  readonly isEmpty = computed(() => this.status() === 'ready' && this.items().length === 0);
+  /** No maps at all: nothing loaded and no further page. */
+  readonly isEmpty = computed(
+    () => this.status() === 'ready' && this.items().length === 0 && this.cursor() === null,
+  );
 
   /** Loads the first page of `slug`'s maps, replacing any other workspace's list. */
   async load(slug: string): Promise<void> {
@@ -95,6 +98,10 @@ export class WorkspaceMaps {
     return this.run(map.id, async () => {
       await firstValueFrom(this.api.archive(map.id));
       this.items.update((items) => items.filter((item) => item.id !== map.id));
+      if (this.items().length === 0 && this.cursor() !== null) {
+        // The loaded page emptied while more exist: show the next one instead of "no maps".
+        void this.loadMore();
+      }
     });
   }
 
