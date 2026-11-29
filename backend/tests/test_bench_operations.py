@@ -326,3 +326,67 @@ def test_build_rows_prefers_server_side_ack_timing() -> None:
         "ws submit -> ack (client round trip)",
         "broadcast to second client",
     }
+
+
+class _FakeProbe:
+    """Stands in for a socket whose ``bind(("127.0.0.1", 0))`` gets the next port."""
+
+    def __init__(self, ports: list[int], opened: list[_FakeProbe]) -> None:
+        self.port = ports.pop(0)
+        self.closed = False
+        opened.append(self)
+
+    def bind(self, _: object) -> None:
+        pass
+
+    def getsockname(self) -> tuple[str, int]:
+        return ("127.0.0.1", self.port)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class TestLocalPorts:
+    def test_reserved_ports_are_the_test_stack_defaults(self) -> None:
+        reserved = bench_operations.reserved_ports({})
+        assert {55432, 56379, 58000, 58025, 51025, 58443} <= reserved
+
+    def test_reserved_ports_follow_overrides(self) -> None:
+        reserved = bench_operations.reserved_ports(
+            {"LATTICE_TEST_DB_PORT": "61000", "LATTICE_TEST_EDGE_PORT": "not-a-port"}
+        )
+        assert 61000 in reserved
+        assert 55432 not in reserved
+        assert 58443 in reserved
+
+    def test_free_port_never_returns_a_reserved_port(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        ports = [55432, 58443, 50123]
+        opened: list[_FakeProbe] = []
+        monkeypatch.setattr("socket.socket", lambda *_: _FakeProbe(ports, opened))
+        assert bench_operations.free_port({55432, 58443}) == 50123
+        assert len(opened) == 3
+        assert all(probe.closed for probe in opened)
+
+
+def test_markdown_report_lists_rows_runner_and_sample_sizes() -> None:
+    rows = [
+        bench_operations.summarize("snapshot (client round trip)", [10.0, 20.0], 150.0, "m"),
+        bench_operations.summarize("slow | piped", [500.0], 80.0, "m"),
+    ]
+    text = bench_operations.format_markdown(
+        rows,
+        machine={"cpu": "Example CPU", "logical_cpus": 4, "os": "Linux", "python": "3.14"},
+        target="https://localhost:58443",
+        workload={"nodes": 2000, "snapshot_requests": 200, "ops": 1000},
+    )
+    lines = text.splitlines()
+    assert lines[0].startswith("### ")
+    assert "| metric | n | p50 ms | p95 ms | p99 ms | max ms | budget | result |" in lines
+    assert "| snapshot (client round trip) | 2 | 10.00 | 20.00 | 20.00 | 20.00 |" in text
+    assert "| p95 < 150 ms | pass |" in text
+    assert r"slow \| piped" in text
+    assert "**FAIL**" in text
+    assert "Example CPU" in text
+    assert "4 logical CPUs" in text
+    assert "https://localhost:58443" in text
+    assert "2000 nodes" in text
