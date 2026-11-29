@@ -233,6 +233,44 @@ def seed(args: argparse.Namespace, env: dict[str, str]) -> None:
     run(command, seed_env)
 
 
+# The published demo credentials of backend/apps/maps/demo.py (local use only).
+DEMO_PASSWORD = "lattice-demo-password"
+DEMO_ACCOUNTS = (
+    ("owner", "demo-owner@example.com"),
+    ("editor", "demo-editor@example.com"),
+    ("viewer", "demo-viewer@example.com"),
+)
+
+
+def demo(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Start the development stack, seed the demo data and serve the app.
+
+    Seeding runs inside the backend container with the stack's own development
+    settings, so no .env is needed and the command's production refusal stays in
+    force. The Angular development server then runs in the foreground until it is
+    interrupted; the stack keeps running until `tasks.py down`.
+    """
+    run((*COMPOSE, "up", "--detach", "--wait", "--build"), env)
+    command = [*COMPOSE, "exec", "-T", "backend", "python", "manage.py", "seed_demo"]
+    if args.password:
+        command.extend(["--password", args.password])
+    run(command, env)
+    mailpit = env.get("LATTICE_MAILPIT_UI_PORT", "8025")
+    password = "the --password value" if args.password else DEMO_PASSWORD
+    print("\nLattice demo (local use only)", flush=True)
+    print("  app:      http://localhost:4200", flush=True)
+    print(f"  mailpit:  http://localhost:{mailpit}", flush=True)
+    for role, email in DEMO_ACCOUNTS:
+        print(f"  {role + ':':9} {email}", flush=True)
+    print(f"  password: {password}", flush=True)
+    print("Stop the stack with: uv run tasks.py down\n", flush=True)
+    if args.no_serve:
+        return
+    if not (FRONTEND / "node_modules").is_dir():
+        run(("npm", "ci"), env, FRONTEND)
+    run(("npm", "run", "start"), env, FRONTEND)
+
+
 def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
     run_all(
         [
@@ -269,6 +307,42 @@ def test(_: argparse.Namespace, env: dict[str, str]) -> None:
 
 def e2e(_: argparse.Namespace, env: dict[str, str]) -> None:
     npm("e2e", env)
+
+
+def bench(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Measure the performance budgets (docs/performance.md) and fail when one is missed.
+
+    The layout benchmark and the bundle check run on this machine. The server
+    benchmark starts its own throwaway PostgreSQL and Redis containers (docker)
+    on free loopback ports outside the test stack's ports, unless the extra
+    arguments point it at a running server with --base-url.
+    """
+
+    def bundle() -> None:
+        # The check reads the stats of this build, so it only runs after a good one.
+        npm("build:stats", env)
+        npm("bundle:check", env)
+
+    steps: list[Callable[[], None]] = []
+    if not args.server_only:
+        steps += [lambda: npm("bench", env), bundle]
+    extra = list(args.bench_args)
+    if extra[:1] == ["--"]:
+        extra = extra[1:]
+    if not args.frontend_only:
+        steps.append(
+            lambda: run(
+                (
+                    *UV_BACKEND,
+                    "python",
+                    "scripts/bench_operations.py",
+                    "--enforce-budgets",
+                    *extra,
+                ),
+                env,
+            )
+        )
+    run_all(steps)
 
 
 # Schema generation only imports the code, so it needs syntactically valid
@@ -356,6 +430,17 @@ def build_parser() -> argparse.ArgumentParser:
         "Create demo accounts, a workspace and maps in the development database.",
     )
     seed_parser.add_argument("--password", help="password for the demo accounts")
+    demo_parser = add(
+        "demo",
+        demo,
+        "Start the development stack, seed the demo data and serve the app on port 4200.",
+    )
+    demo_parser.add_argument("--password", help="password for the demo accounts")
+    demo_parser.add_argument(
+        "--no-serve",
+        action="store_true",
+        help="only start and seed the stack; do not run the Angular development server",
+    )
     add("lint", lint, "Lint and check formatting for backend and frontend.")
     add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
     add(
@@ -364,6 +449,26 @@ def build_parser() -> argparse.ArgumentParser:
         "Run backend, frontend and codegen tests (needs the test stack: compose.test.yaml).",
     )
     add("e2e", e2e, "Run the headless end-to-end smoke test.")
+    bench_parser = add(
+        "bench",
+        bench,
+        "Measure the performance budgets: layout, initial bundle and server (needs docker).",
+    )
+    only = bench_parser.add_mutually_exclusive_group()
+    only.add_argument(
+        "--frontend-only",
+        action="store_true",
+        help="only the layout benchmark and the bundle check",
+    )
+    only.add_argument(
+        "--server-only", action="store_true", help="only scripts/bench_operations.py"
+    )
+    bench_parser.add_argument(
+        "bench_args",
+        nargs=argparse.REMAINDER,
+        metavar="...",
+        help="extra arguments for bench_operations.py after -- (paths relative to backend/)",
+    )
     add(
         "openapi", openapi, "Regenerate the OpenAPI schema and the generated API types."
     )

@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 
-import type { Snapshot } from './api';
+import { type Session, type Snapshot, getSnapshot } from './api';
 import { type Account, accountMenu, signIn } from './ui';
 
 /**
@@ -145,4 +145,88 @@ export async function deleteWithKeys(page: Page, id: string): Promise<void> {
 
 export async function waitUntilSaved(page: Page, timeout = 20_000): Promise<void> {
   await expect(syncStatus(page)).toHaveText('All changes saved', { timeout });
+}
+
+/**
+ * Waits until every page has no queued change, has confirmed the server's current map version
+ * (`data-map-version` on the editor) and draws exactly the server's live nodes. Polls; no sleeps.
+ */
+export async function expectConverged(
+  session: Session,
+  mapId: string,
+  pages: Page[],
+  timeout = 20_000,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const snapshot = await getSnapshot(session, mapId);
+        const expected = snapshotNodes(snapshot);
+        const states = await Promise.all(
+          pages.map(async (page) => {
+            const editor = page.locator('.editor');
+            return {
+              version: Number(await editor.getAttribute('data-map-version')),
+              pending: Number(await editor.getAttribute('data-pending')),
+              nodes: await canvasNodes(page),
+            };
+          }),
+        );
+        return states.map((state) => ({
+          versionMatches: state.version === snapshot.version,
+          pending: state.pending,
+          nodesMatch: JSON.stringify(sorted(state.nodes)) === JSON.stringify(sorted(expected)),
+        }));
+      },
+      { timeout },
+    )
+    .toEqual(pages.map(() => ({ versionMatches: true, pending: 0, nodesMatch: true })));
+  for (const page of pages) {
+    await waitUntilSaved(page, timeout);
+  }
+}
+
+function sorted(nodes: Record<string, string>): [string, string][] {
+  return Object.entries(nodes).sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** The short message over the canvas (link mode, refused drops, nothing to undo). */
+export function hint(page: Page): Locator {
+  return page.locator('.hint .hint-text');
+}
+
+export async function expectSelected(page: Page, id: string): Promise<void> {
+  await expect(node(page, id)).toHaveClass(/is-selected/u);
+  await expect(page.locator('g.node.is-selected')).toHaveCount(1);
+}
+
+/** The centre of a drawn node, in page coordinates. */
+export async function nodeCentre(page: Page, id: string): Promise<{ x: number; y: number }> {
+  const box = await node(page, id).locator('rect.box').boundingBox();
+  if (!box) {
+    throw new Error(`Node ${id} is not drawn`);
+  }
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Drags node `fromId` with the mouse and drops it on the middle of node `toId` (the "child"
+ * zone). Moves in small steps so the drag threshold and the drop target are seen like a person's
+ * drag; `beforeDrop` runs while the pointer is still held over the target.
+ */
+export async function dragNode(
+  page: Page,
+  fromId: string,
+  toId: string,
+  beforeDrop?: () => Promise<void>,
+): Promise<void> {
+  const from = await nodeCentre(page, fromId);
+  const to = await nodeCentre(page, toId);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y + 8, { steps: 2 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await expect(node(page, fromId)).toHaveClass(/is-dragging/u);
+  await beforeDrop?.();
+  await page.mouse.up();
 }

@@ -634,6 +634,23 @@ def test_an_accepted_create_replays_after_the_freshness_window(ops_world: OpsWor
 def test_link_restore_lookup_can_use_the_deletion_marker_index(ops_world: OpsWorld) -> None:
     from django.db import connection  # noqa: PLC0415
 
+    from apps.maps.tests.factories import add_node  # noqa: PLC0415
+
+    # The plan depends on table statistics, so pin them: many deleted links with
+    # distinct markers, analyzed in this transaction, make one marker selective
+    # whatever other tests or autovacuum left behind (rolled back with the test).
+    source = ops_world.root.pk
+    target = add_node(ops_world.root, "target").pk
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO maps_link (id, map_id, source_id, target_id, version, label_seq,"
+            " last_seq, deleted_at, deleted_by_seq, created_at, updated_at)"
+            " SELECT gen_random_uuid(), %s, %s, %s, 1, 0, 0, now(), n, now(), now()"
+            " FROM generate_series(100, 5099) AS n",
+            [ops_world.map.pk, source, target],
+        )
+        cursor.execute("ANALYZE maps_link")
+
     marked = Link.objects.filter(map_id=ops_world.map.pk, deleted_by_seq=7).order_by("id")
     sql, params = marked.query.sql_with_params()
     with connection.cursor() as cursor:

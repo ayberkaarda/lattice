@@ -7,7 +7,8 @@ import { type ApiError, toApiError } from './api-error';
 import type { OperationPage, UndoRedoRequest } from './api-schema';
 import { ApiUrl } from './api-url';
 import { toHttpParams } from './query-params';
-import { isCanonicalOperation, isOperationPage, validated } from './response-guards';
+import { isCanonicalOperation, isOperationPage } from './contract-guards';
+import { validated } from './response-guards';
 
 /** Largest `before` the server accepts; it simply returns the newest operations. */
 export const NEWEST_BEFORE = Number.MAX_SAFE_INTEGER;

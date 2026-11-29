@@ -23,6 +23,10 @@ order of every other sibling alone; a rejected one changes nothing. So no
 actor loses another actor's work except through an explicit conflict.
 
 Every test also asserts that every operation kind it can produce occurred.
+That is guaranteed by construction, not by chance: each run starts with a
+fixed warm-up that applies every client kind once (and, for the machines that
+use undo, undoes the delete of a node and of a link, which yields the
+server-only restore kinds). The random steps then act on top of that.
 
 Each step draws one seed; the operation is derived from it and the current
 rows, so a long run stays within Hypothesis' per-example budget. Runs are
@@ -100,6 +104,10 @@ class OperationMachine(RuleBasedStateMachine):
     kinds: ClassVar[tuple[tuple[str, int], ...]] = KINDS
     #: Kinds that occurred in any run of this machine class (checked by the tests).
     kinds_seen: ClassVar[set[str]]
+    #: Whether the warm-up also undoes its deletes (a run with user-facing undo).
+    warm_up_undo: ClassVar[bool] = False
+    #: Whether runs start with the fixed warm-up (see the module docstring).
+    warm_up: ClassVar[bool] = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -114,8 +122,63 @@ class OperationMachine(RuleBasedStateMachine):
         branch = add_node(root, "branch", style={"icon": "star"})
         leaf = add_node(branch, "leaf")
         add_node(root, "side")
-        add_link(leaf, root, label="up")
+        link = add_link(leaf, root, label="up")
         self.original = logical_content(self.map)
+        if self.warm_up:
+            self._warm_up(root, branch, leaf, link)
+
+    def _submit(self, user: Any, kind: str, payload: dict[str, Any]) -> None:  # noqa: ANN401
+        submit(self.map, user, kind, payload)
+
+    def _undo_latest(self) -> None:
+        undo(self.map, self.actors[0], selectors.undo_target(self.map.pk, self.actors[0]).seq)  # type: ignore[union-attr]
+
+    def _warm_up(self, root: Node, branch: Node, leaf: Node, link: Link) -> None:
+        """Apply every client kind once, in a fixed order (coverage by construction)."""
+        user = self.actors[0]
+        extra, other = str(uuid.uuid7()), str(uuid.uuid7())
+        pair = str(uuid.uuid7())
+        steps: list[tuple[str, dict[str, Any]]] = [
+            ("node.update_style", {"node_id": str(branch.pk), "style_patch": {"color": "#ff0000"}}),
+            (
+                "node.update_text",
+                {"node_id": str(leaf.pk), "text": "warm", "prev_version": leaf.version},
+            ),
+            (
+                "node.create",
+                {
+                    "node_id": extra,
+                    "parent_id": str(root.pk),
+                    "after_id": None,
+                    "text": "extra",
+                    "style": {},
+                },
+            ),
+            (
+                "node.create",
+                {
+                    "node_id": other,
+                    "parent_id": str(root.pk),
+                    "after_id": extra,
+                    "text": "other",
+                    "style": {},
+                },
+            ),
+            ("node.move", {"node_id": extra, "parent_id": str(branch.pk), "after_id": None}),
+            (
+                "link.create",
+                {"link_id": pair, "source_id": extra, "target_id": other, "label": None},
+            ),
+            ("link.update", {"link_id": pair, "label": "warm", "prev_version": 1}),
+            ("map.update_settings", {"settings_patch": {"theme": "moss"}}),
+            ("link.delete", {"link_id": str(link.pk)}),
+        ]
+        for kind, payload in steps:
+            self._submit(user, kind, payload)
+        self._submit(user, "node.delete", {"node_id": extra, "base_seq": self._version()})
+        if self.warm_up_undo:
+            self._undo_latest()  # node.restore
+            self._undo_latest()  # link.restore
 
     # ---------------------------------------------------------------- state
 
@@ -256,6 +319,8 @@ class LongOperationMachine(OperationMachine):
 class UndoRedoMachine(OperationMachine):
     """One actor: random operations, undo and redo; then undo everything."""
 
+    warm_up_undo = True
+
     @rule(seed=SEEDS)
     def operate(self, seed: int) -> None:
         """Apply one random valid operation as the single actor."""
@@ -342,6 +407,9 @@ def _touches(op: Operation) -> set[str]:
         touched |= {op.payload.get("source_id"), link.get("source_id")} - {None}
         touched |= {op.payload.get("target_id"), link.get("target_id")} - {None}
     touched |= {row["parent_id"] for row in op.result.get("nodes", []) if row.get("parent_id")}
+    # Links brought back or removed with a subtree attach to their endpoints too.
+    for row in op.result.get("links", []):
+        touched |= {row.get("source_id"), row.get("target_id")} - {None}
     return touched
 
 
@@ -420,10 +488,15 @@ class CollaborativeMachine(OperationMachine):
         ("map.update_settings", 1),
     )
 
+    warm_up_undo = True
+
     def __init__(self) -> None:
-        super().__init__()
         # seq -> state of that operation's rows right after it was applied.
         self.post: dict[int, Any] = {}
+        super().__init__()
+
+    def _undo_latest(self) -> None:
+        self._checked(self.actors[0], redoing=False)
 
     def _submit(self, user: Any, kind: str, payload: dict[str, Any]) -> None:  # noqa: ANN401
         self._remember(submit(self.map, user, kind, payload))

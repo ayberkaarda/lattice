@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, Any, Final, TextIO
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from websockets.asyncio.client import ClientConnection
 
@@ -154,10 +154,11 @@ def summarize(metric: str, values: Sequence[float], budget_ms: float | None, met
     )
 
 
-def format_table(rows: Sequence[Row]) -> str:
-    """Render rows as a fixed-width text table (milliseconds)."""
-    header = ("metric", "n", "p50 ms", "p95 ms", "p99 ms", "max ms", "budget", "result")
-    cells = [
+TABLE_HEADER: Final = ("metric", "n", "p50 ms", "p95 ms", "p99 ms", "max ms", "budget", "result")
+
+
+def _cells(rows: Sequence[Row]) -> list[tuple[str, ...]]:
+    return [
         (
             row.metric,
             str(row.n),
@@ -170,6 +171,12 @@ def format_table(rows: Sequence[Row]) -> str:
         )
         for row in rows
     ]
+
+
+def format_table(rows: Sequence[Row]) -> str:
+    """Render rows as a fixed-width text table (milliseconds)."""
+    header = TABLE_HEADER
+    cells = _cells(rows)
     widths = [max(len(line[i]) for line in [header, *cells]) for i in range(len(header))]
 
     def render(line: Sequence[str]) -> str:
@@ -179,6 +186,49 @@ def format_table(rows: Sequence[Row]) -> str:
 
     rule = "  ".join("-" * width for width in widths)
     return "\n".join([render(header), rule, *(render(line) for line in cells)])
+
+
+def format_markdown(
+    rows: Sequence[Row], *, machine: dict[str, Any], target: str, workload: dict[str, Any]
+) -> str:
+    """Render rows as a Markdown section (e.g. for a CI job summary) with runner and samples."""
+
+    def cell(text: str) -> str:
+        return text.replace("|", r"\|")
+
+    def line(values: Sequence[str]) -> str:
+        return "| " + " | ".join(values) + " |"
+
+    def verdict(text: str) -> str:
+        return "**FAIL**" if text == "FAIL" else text
+
+    body = [
+        line([cell(value) for value in values[:-1]] + [verdict(values[-1])])
+        for values in _cells(rows)
+    ]
+    runner = (
+        f"Runner: {machine.get('cpu')}, {machine.get('logical_cpus')} logical CPUs,"
+        f" {machine.get('os')}, Python {machine.get('python')}. Target: {target}."
+    )
+    samples = (
+        f"Workload: {workload.get('nodes')} nodes; {workload.get('snapshot_requests')}"
+        f" snapshot requests and {workload.get('ops')} WebSocket operations measured"
+        " after warm-up; nearest-rank percentiles."
+    )
+    return "\n".join(
+        [
+            "### Server performance budgets (bench_operations.py)",
+            "",
+            line(TABLE_HEADER),
+            line(["---", *("---:" for _ in TABLE_HEADER[1:-2]), "---", "---"]),
+            *body,
+            "",
+            runner,
+            "",
+            samples,
+            "",
+        ]
+    )
 
 
 def parse_server_env(items: Sequence[str]) -> dict[str, str]:
@@ -265,6 +315,11 @@ def build_parser() -> argparse.ArgumentParser:
     output = parser.add_argument_group("output")
     output.add_argument("--json", type=Path, help="Write the results as JSON to this path.")
     output.add_argument(
+        "--markdown",
+        type=Path,
+        help="Append the results as a Markdown table to this path (e.g. a CI job summary).",
+    )
+    output.add_argument(
         "--enforce-budgets", action="store_true", help="Exit with status 3 when a budget is missed."
     )
     return parser
@@ -316,10 +371,47 @@ def _out(text: str = "", stream: TextIO | None = None) -> None:
 # ---------------------------------------------------------------- local stack
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
+# Host ports of the compose.test.yaml stack (variable -> default). The local stack never
+# takes one of them, so a test stack started during or after a run cannot collide with it.
+TEST_STACK_PORTS: Final = {
+    "LATTICE_TEST_DB_PORT": 55432,
+    "LATTICE_TEST_REDIS_PORT": 56379,
+    "LATTICE_TEST_BACKEND_PORT": 58000,
+    "LATTICE_TEST_MAILPIT_UI_PORT": 58025,
+    "LATTICE_TEST_MAILPIT_SMTP_PORT": 51025,
+    "LATTICE_TEST_EDGE_PORT": 58443,
+}
+
+
+def reserved_ports(environ: Mapping[str, str]) -> set[int]:
+    """Return the test-stack host ports, honouring the ``LATTICE_TEST_*_PORT`` overrides."""
+    ports: set[int] = set()
+    for variable, default in TEST_STACK_PORTS.items():
+        value = environ.get(variable, "")
+        ports.add(int(value) if value.isdigit() else default)
+    return ports
+
+
+def free_port(reserved: set[int]) -> int:
+    """Return a free loopback port outside ``reserved``.
+
+    Probes that landed on a reserved port stay bound until a usable one is found, so the
+    operating system cannot hand out the same reserved port again.
+    """
+    held: list[socket.socket] = []
+    try:
+        for _ in range(100):
+            probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            held.append(probe)
+            probe.bind(("127.0.0.1", 0))
+            port = int(probe.getsockname()[1])
+            if port not in reserved:
+                return port
+    finally:
+        for probe in held:
+            probe.close()
+    msg = "no free loopback port outside the test stack's ports"
+    raise BenchError(msg)
 
 
 _NO_WINDOW: Final = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -369,7 +461,10 @@ class LocalStack:
         if docker is None:
             msg = "docker is required for the local stack (or pass --base-url)"
             raise BenchError(msg)
-        db_port, redis_port, http_port = _free_port(), _free_port(), _free_port()
+        reserved = reserved_ports(os.environ)
+        db_port = free_port(reserved)
+        redis_port = free_port(reserved | {db_port})
+        http_port = free_port(reserved | {db_port, redis_port})
         password = secrets.token_urlsafe(18)
         self._container(
             docker,
@@ -1159,6 +1254,15 @@ def run(args: argparse.Namespace) -> int:
     if args.json is not None:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.markdown is not None:
+        target = "local stack (uvicorn, PostgreSQL and Redis containers)"
+        if args.base_url is not None:
+            target = args.base_url
+        markdown = format_markdown(
+            rows, machine=report["machine"], target=target, workload=report["workload"]
+        )
+        with args.markdown.open("a", encoding="utf-8") as summary:
+            summary.write(markdown + "\n")
     missed = [row for row in rows if row.passed is False]
     return EXIT_BUDGET if missed and args.enforce_budgets else EXIT_OK
 

@@ -19,6 +19,7 @@ from apps.workspaces.models import (
     Role,
     Workspace,
 )
+from common.serializer_fields import StrictCharField, StrictEmailField
 
 
 def clean_name(value: str) -> str:
@@ -47,7 +48,7 @@ class WorkspaceSerializer(serializers.ModelSerializer[Workspace]):
 class WorkspaceWriteSerializer(serializers.Serializer[Any]):
     """Writable workspace fields: ``name`` only (the slug is generated and immutable)."""
 
-    name = serializers.CharField(max_length=NAME_MAX_LENGTH)
+    name = StrictCharField(max_length=NAME_MAX_LENGTH)
 
     def validate_name(self, value: str) -> str:
         """Reject control characters."""
@@ -97,11 +98,11 @@ class InvitationSerializer(serializers.ModelSerializer[Invitation]):
 class InvitationCreateSerializer(serializers.Serializer[Any]):
     """Who to invite and with which role."""
 
-    email = serializers.EmailField(max_length=EMAIL_MAX_LENGTH)
+    email = StrictEmailField(max_length=EMAIL_MAX_LENGTH)
     role = serializers.ChoiceField(choices=InvitationRole.choices)
 
 
 class InvitationAcceptSerializer(serializers.Serializer[Any]):
     """The token from the invitation link."""
 
-    token = serializers.CharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)
+    token = StrictCharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)

@@ -1,64 +1,20 @@
 import { type Page, type WebSocketRoute } from '@playwright/test';
 
-import { disposeAll, getSnapshot, type Session } from './support/api';
+import { disposeAll } from './support/api';
 import {
   addChildWithKeys,
   deleteWithKeys,
   editTextWithKeys,
-  canvasNodes,
+  expectConverged,
   node,
   nodeByText,
   openEditor,
-  snapshotNodes,
   syncStatus,
   textEditor,
   waitUntilSaved,
 } from './support/editor';
 import { expect, test } from './support/fixtures';
 import { sharedMap } from './support/seed';
-
-/**
- * Waits until every page has no queued change, has confirmed the server's current map version
- * (`data-map-version` on the editor) and draws exactly the server's live nodes. Polls; no sleeps.
- */
-async function expectConverged(
-  session: Session,
-  mapId: string,
-  pages: Page[],
-  timeout = 20_000,
-): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const snapshot = await getSnapshot(session, mapId);
-        const expected = snapshotNodes(snapshot);
-        const states = await Promise.all(
-          pages.map(async (page) => {
-            const editor = page.locator('.editor');
-            return {
-              version: Number(await editor.getAttribute('data-map-version')),
-              pending: Number(await editor.getAttribute('data-pending')),
-              nodes: await canvasNodes(page),
-            };
-          }),
-        );
-        return states.map((state) => ({
-          versionMatches: state.version === snapshot.version,
-          pending: state.pending,
-          nodesMatch: JSON.stringify(sorted(state.nodes)) === JSON.stringify(sorted(expected)),
-        }));
-      },
-      { timeout },
-    )
-    .toEqual(pages.map(() => ({ versionMatches: true, pending: 0, nodesMatch: true })));
-  for (const page of pages) {
-    await waitUntilSaved(page, timeout);
-  }
-}
-
-function sorted(nodes: Record<string, string>): [string, string][] {
-  return Object.entries(nodes).sort(([a], [b]) => a.localeCompare(b));
-}
 
 test('two people edit the same map with the keyboard and converge', async ({
   page,

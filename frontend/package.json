@@ -9,6 +9,8 @@
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build",
+    "build:stats": "ng build --stats-json",
+    "bundle:check": "node scripts/check-bundle-budget.mjs",
     "lint": "ng lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

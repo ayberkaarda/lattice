@@ -33,6 +33,7 @@ dev = [
   "pytest-cov==7.1.0",
   "pytest-django==4.14.0",
   "ruff==0.17.6",
+  "schemathesis==4.34.2",
   "time-machine==3.6.0",
 ]
 # Kept out of the default environment; run with `uv run --only-group audit pip-audit ...`.

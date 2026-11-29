@@ -38,17 +38,63 @@
 }
 
 .surface {
+  /* Positioned, so it paints above the grid layer. */
+  position: relative;
   display: block;
   inline-size: 100%;
   block-size: 100%;
+}
+
+/*
+ * The on-screen dot grid: one dot per cell, a layer of its own that pans by its transform only
+ * (set with the cell size from the component). It extends one cell beyond the top and left
+ * edges, so moving it by up to one cell always covers the canvas. Physical offsets on purpose:
+ * the transform is computed in screen coordinates.
+ */
+.grid-layer {
+  --grid-cell: 24px;
+  --grid-dot: 1.1px;
+
+  position: absolute;
+  top: calc(-1 * var(--grid-cell));
+  left: calc(-1 * var(--grid-cell));
+  inline-size: calc(100% + var(--grid-cell));
+  block-size: calc(100% + var(--grid-cell));
+  background-image: radial-gradient(
+    circle at center,
+    var(--color-border) var(--grid-dot),
+    transparent calc(var(--grid-dot) + 0.6px)
+  );
+  background-size: var(--grid-cell) var(--grid-cell);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.grid-layer.is-hidden,
+:host([data-exporting]) .grid-layer {
+  display: none;
+}
+
+/* The SVG grid is drawn only for the PNG export, which can only draw what is in the SVG. */
+.grid {
+  display: none;
+}
+
+:host([data-exporting]) .grid {
+  display: inline;
 }
 
 .grid-dot {
   fill: var(--color-border);
 }
 
-/* Tree edges: heavier near the root, quieter at the leaves. */
+/*
+ * Tree edges: heavier near the root, quieter at the leaves. They take no pointer input (a press
+ * on one is a press on the background), which also spares hit testing the long combined paths
+ * on every pointer move and wheel turn.
+ */
 .edge {
+  pointer-events: none;
   fill: none;
   stroke: var(--map-edge);
   stroke-width: 1.5;

@@ -922,6 +922,8 @@ paths:
         name: before
         schema:
           type: integer
+          minimum: 1
+          maximum: 9007199254740991
         description: 'History: operations with seq < before (1 to 2^53-1), newest
           first.'
       - in: path
@@ -935,11 +937,15 @@ paths:
         name: page_size
         schema:
           type: integer
+          minimum: 1
+          maximum: 500
         description: Operations per page, 1 to 500 (default 500).
       - in: query
         name: since
         schema:
           type: integer
+          minimum: 0
+          maximum: 9007199254740991
         description: 'Catch-up: operations with seq > since, ascending; since is a
           map version (0 to the current version, 422 otherwise). STALE_MAP (410) when
           the map is more than 2000 operations ahead. Exactly one of since and before
@@ -1613,11 +1619,11 @@ paths:
       - name: page_size
         required: false
         in: query
-        description: Results per page, at most 500.
+        description: Results per page (default 50); larger values than 500 are capped
+          at 500.
         schema:
           type: integer
           minimum: 1
-          maximum: 500
       tags:
       - workspaces
       security:
@@ -1866,11 +1872,11 @@ paths:
       - name: page_size
         required: false
         in: query
-        description: Results per page, at most 500.
+        description: Results per page (default 50); larger values than 500 are capped
+          at 500.
         schema:
           type: integer
           minimum: 1
-          maximum: 500
       - in: path
         name: slug
         schema:
@@ -2076,11 +2082,11 @@ paths:
       - name: page_size
         required: false
         in: query
-        description: Results per page, at most 500.
+        description: Results per page (default 50); larger values than 500 are capped
+          at 500.
         schema:
           type: integer
           minimum: 1
-          maximum: 500
       - in: query
         name: search
         schema:
@@ -2227,11 +2233,11 @@ paths:
       - name: page_size
         required: false
         in: query
-        description: Results per page, at most 500.
+        description: Results per page (default 50); larger values than 500 are capped
+          at 500.
         schema:
           type: integer
           minimum: 1
-          maximum: 500
       - in: path
         name: slug
         schema:

@@ -8,11 +8,9 @@ import type {
   InvitationRole,
   IssuedTicket,
   LoginResponse,
-  MapSnapshot,
   MapSummary,
   Member,
   NodeViewState,
-  OperationPage,
   Role,
   Schemas,
   User,
@@ -20,23 +18,19 @@ import type {
   Workspace,
 } from './api-schema';
 import type { KeysetPage } from './keyset';
-import type { CanonicalOperation } from '../ws/generated/messages';
-import {
-  validateCanonicalOperation,
-  validateLinkState,
-  validateNodeState,
-  validateSettings,
-} from '../ws/generated/validators';
 
 /**
  * Runtime shape checks for API responses. Every JSON body a client returns is checked here
  * before the app sees it, so a malformed response becomes an `ApiError` instead of a crash.
  * Each guard lists every property of its generated type (`Shape<T>` makes a missing key a
  * compile error), which keeps the checks in step with `api.types.ts`.
+ *
+ * Guards built on the generated contract validators live in `contract-guards.ts`. That
+ * module is large and this one is part of the initial bundle, so the two stay separate.
  */
 export type Guard<T> = (value: unknown) => value is T;
 
-type Check = (value: unknown) => boolean;
+export type Check = (value: unknown) => boolean;
 
 /** One check per property of `T`, optional properties included. */
 type Shape<T> = { readonly [K in keyof T]-?: Check };
@@ -45,16 +39,16 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function objectOf<T>(shape: Shape<T>): Guard<T> {
+export function objectOf<T>(shape: Shape<T>): Guard<T> {
   const entries = Object.entries<Check>(shape);
   return (value: unknown): value is T =>
     isRecord(value) && entries.every(([key, check]) => check(value[key]));
 }
 
-const isString: Check = (value) => typeof value === 'string';
-const isNonEmptyString: Check = (value) => typeof value === 'string' && value !== '';
+export const isString: Check = (value) => typeof value === 'string';
+export const isNonEmptyString: Check = (value) => typeof value === 'string' && value !== '';
 const isBoolean: Check = (value) => typeof value === 'boolean';
-const nullable =
+export const nullable =
   (check: Check): Check =>
   (value) =>
     value === null || check(value);
@@ -172,8 +166,8 @@ export function validated<T>(guard: Guard<T>, what: string): OperatorFunction<un
   return map(parseWith(guard, what));
 }
 
-const isCount: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
-const arrayOf =
+export const isCount: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
+export const arrayOf =
   (check: Check): Check =>
   (value) =>
     Array.isArray(value) && value.every(check);
@@ -193,24 +187,6 @@ export const isMapSummary: Guard<MapSummary> = objectOf<MapSummary>({
 });
 
 export const isMapSummaryPage: Guard<KeysetPage<MapSummary>> = pageOf(isMapSummary);
-
-/** Nodes, links and settings are checked with the generated contract validators. */
-export const isMapSnapshot: Guard<MapSnapshot> = objectOf<MapSnapshot>({
-  map_id: isNonEmptyString,
-  version: isCount,
-  settings: (value) => validateSettings(value),
-  nodes: arrayOf((value) => validateNodeState(value)),
-  links: arrayOf((value) => validateLinkState(value)),
-});
-
-export const isCanonicalOperation: Guard<CanonicalOperation> = (
-  value: unknown,
-): value is CanonicalOperation => validateCanonicalOperation(value);
-
-export const isOperationPage: Guard<OperationPage> = objectOf<OperationPage>({
-  next: nullable(isString),
-  results: arrayOf(isCanonicalOperation),
-});
 
 export const isViewState: Guard<ViewState> = objectOf<ViewState>({
   collapsed: arrayOf(isNonEmptyString),

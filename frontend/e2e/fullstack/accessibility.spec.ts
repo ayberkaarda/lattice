@@ -1,25 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
-import { type Page } from '@playwright/test';
-
 import { PASSWORD } from './support/env';
+import { SCHEMES, expectNoViolations } from './support/axe';
 import { expect, test } from './support/fixtures';
 import { createVerifiedUser, createWorkspace, invite } from './support/ui';
-
-const SCHEMES = ['light', 'dark'] as const;
-
-async function expectNoViolations(page: Page, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  const summary = results.violations.map(
-    (violation) =>
-      `${violation.id} (${violation.impact ?? 'n/a'}): ${violation.nodes
-        .slice(0, 3)
-        .map((node) => node.target.join(' '))
-        .join(', ')}`,
-  );
-  expect(summary, `axe violations on ${label}`).toEqual([]);
-}
 
 test('the main workspace screens have no accessibility violations in light and dark', async ({
   page,

@@ -147,7 +147,7 @@ services:
     build: *backend-build
     # The image runs as a non-root user with a read-only application
     # directory, so the schedule file lives on a writable tmpfs.
-    command: ["celery", "-A", "config", "beat", "--loglevel", "INFO", "--schedule", "/run/beat/celerybeat-schedule"]
+    command: ["celery", "-A", "config", "beat", "--scheduler", "config.celery:HeartbeatScheduler", "--loglevel", "INFO", "--schedule", "/run/beat/celerybeat-schedule"]
     environment: *backend-env
     restart: unless-stopped
     tmpfs:
@@ -158,9 +158,9 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # Beat has no remote control channel: require the main process to be
-      # the beat command and the schedule file it created to exist.
-      test: ["CMD-SHELL", "grep -q beat /proc/1/cmdline && ls /run/beat/celerybeat-schedule* >/dev/null"]
+      # Completed scheduler ticks refresh the heartbeat at most 30 seconds apart;
+      # the probe allows 90 seconds before reporting a stalled loop.
+      test: ["CMD", "python", "config/beat_health.py"]
       interval: 15s
       timeout: 5s
       retries: 5

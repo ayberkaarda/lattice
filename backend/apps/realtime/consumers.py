@@ -58,7 +58,7 @@ from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from apps.operations import parsing, services
-from apps.operations.schemas import ClientSeq, Uuid
+from apps.operations.schemas import SUBMISSION_ADAPTER, ClientSeq, Uuid
 from apps.realtime import revocation, sockets, tickets
 from apps.realtime.access import Access, AccessDenied, check_access, map_version
 from apps.realtime.groups import (
@@ -79,9 +79,10 @@ from apps.realtime.store import RealtimeUnavailable, realtime_settings
 from apps.realtime.threads import in_db, in_thread
 from common import ratelimit
 from common.exceptions import DomainError, Reason
+from common.parsers import is_text, json_defect
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterable
 
 __all__ = ["MapConsumer"]
 
@@ -104,6 +105,19 @@ _GATE_ATTEMPTS: Final = 3
 _PING: Final[TypeAdapter[PingMessage]] = TypeAdapter(PingMessage)
 _AUTH_RENEW: Final[TypeAdapter[AuthRenewMessage]] = TypeAdapter(AuthRenewMessage)
 _PRESENCE_UPDATE: Final[TypeAdapter[PresenceUpdateMessage]] = TypeAdapter(PresenceUpdateMessage)
+
+
+def _decode_frame(text: str) -> dict[str, Any] | str:
+    """Return the JSON object of a text frame, or the detail of its refusal."""
+    try:
+        message = json.loads(text)
+    except ValueError, RecursionError:
+        return "A frame must be a JSON object."
+    # Deep nesting is refused like malformed JSON; text members are left to each
+    # message type's validation, which refuses lone surrogates as invalid members.
+    if not isinstance(message, dict) or json_defect(message, text=False) is not None:
+        return "A frame must be a JSON object."
+    return message
 
 
 class _Identity(BaseModel):
@@ -149,14 +163,68 @@ def _ticket_of(query_string: bytes) -> str | None:
     return values[0] if len(values) == 1 else None
 
 
+def _member_names(schema: object) -> set[str]:
+    """Every property name declared anywhere in a JSON schema."""
+    names: set[str] = set()
+    pending = [schema]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                names.update(properties)
+            pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+    return names
+
+
+#: Member names a refusal detail may quote: those the protocol declares. Any other
+#: name in an error location was chosen by the client and is never echoed.
+_KNOWN_MEMBERS: Final = frozenset(
+    {"type", "kind", "non_field_errors"}
+    | _member_names(SUBMISSION_ADAPTER.json_schema())
+    | _member_names(_PRESENCE_UPDATE.json_schema())
+)
+_UNKNOWN_MEMBER: Final = "<member>"
+
+
+def _safe_path(parts: Iterable[object]) -> str:
+    """Return an error location with every client-chosen member name replaced."""
+    shown = [
+        str(part)
+        if isinstance(part, int)
+        or (isinstance(part, str) and part.isdecimal())
+        or part in _KNOWN_MEMBERS
+        else _UNKNOWN_MEMBER
+        for part in parts
+    ]
+    return ".".join(shown)
+
+
 def _validation_detail(error: DomainError) -> str:
     if not error.errors:
         return error.detail
+    # Messages never carry submitted values (parsing replaces the one that did);
+    # paths keep only member names the protocol declares.
     quoted = [
-        f"{path}: {'; '.join(messages)}"
+        f"{_safe_path(path.split('.'))}: {'; '.join(messages)}"
         for path, messages in list(error.errors.items())[:_MAX_QUOTED_ERRORS]
+        if all(is_text(message) for message in messages)
     ]
     return f"{error.detail} ({', '.join(quoted)})"
+
+
+def frame_text(message: dict[str, Any]) -> str:
+    """Serialise an outbound frame; text that is not UTF-8 encodable is escaped.
+
+    A last line of defence: an unpaired surrogate anywhere in a frame would
+    otherwise fail at the transport and end the consumer.
+    """
+    text = json.dumps(message, ensure_ascii=False, separators=(",", ":"))
+    if is_text(text):
+        return text
+    return json.dumps(message, ensure_ascii=True, separators=(",", ":"))
 
 
 class MapConsumer(AsyncWebsocketConsumer):  # type: ignore[misc]  # channels is untyped
@@ -512,13 +580,9 @@ class MapConsumer(AsyncWebsocketConsumer):  # type: ignore[misc]  # channels is 
         if not self._frames.take():
             await self._refuse(Reason.RATE_LIMITED, "Too many frames.")
             return
-        try:
-            message = json.loads(text_data)
-        except ValueError, RecursionError:
-            await self._refuse(Reason.INVALID_PAYLOAD, "A frame must be a JSON object.")
-            return
-        if not isinstance(message, dict):
-            await self._refuse(Reason.INVALID_PAYLOAD, "A frame must be a JSON object.")
+        message = _decode_frame(text_data)
+        if isinstance(message, str):
+            await self._refuse(Reason.INVALID_PAYLOAD, message)
             return
         kind = message.get("type")
         if not isinstance(kind, str):
@@ -730,7 +794,7 @@ class MapConsumer(AsyncWebsocketConsumer):  # type: ignore[misc]  # channels is 
             update = _PRESENCE_UPDATE.validate_python(message)
         except ValidationError as error:
             details = error.errors(include_url=False, include_input=False)
-            where = ", ".join(".".join(str(part) for part in item["loc"]) for item in details[:5])
+            where = ", ".join(_safe_path(item["loc"]) for item in details[:5])
             await self._refuse(Reason.INVALID_PAYLOAD, f"Invalid presence.update ({where}).")
             return
         if not await self._authorized():
@@ -854,7 +918,7 @@ class MapConsumer(AsyncWebsocketConsumer):  # type: ignore[misc]  # channels is 
         """
         if self._closing:
             return
-        await self.send(text_data=json.dumps(message, ensure_ascii=False, separators=(",", ":")))
+        await self.send(text_data=frame_text(message))
 
     async def _send_hello(self) -> None:
         """Send ``hello``: gather presence first, then pass the gate, then send at once.
