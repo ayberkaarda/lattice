@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render } from '@testing-library/angular';
 
 import type { VisibleNode, VisibleTree } from '../store/map.store';
-import { FRAME_SCHEDULER, type FrameScheduler, MapCanvas } from './map-canvas';
+import {
+  FRAME_SCHEDULER,
+  type FrameScheduler,
+  MapCanvas,
+  NODES_ADDED_PER_FRAME,
+} from './map-canvas';
 import { buildScene, type Scene } from './scene';
 import { approximateWidth, NodeTextMeasurer } from './text-measure';
 
@@ -158,7 +163,10 @@ describe('MapCanvas', () => {
     expect(host.style.getPropertyValue('--map-accent')).toBe('var(--color-cat-6)');
     expect(host.getAttribute('tabindex')).toBe('0');
     expect(container.querySelectorAll('.node')).toHaveLength(4);
-    expect(container.querySelectorAll('.edge')).toHaveLength(3);
+    // Three tree edges, drawn as one path per parent: root to a and c (depth 1), a to b (depth 2).
+    const edges = Array.from(container.querySelectorAll('path.edge'));
+    expect(edges.map((edge) => edge.getAttribute('data-depth'))).toEqual(['1', '2']);
+    expect(edges.map((edge) => edge.getAttribute('d')?.match(/M/gu)?.length)).toEqual([2, 1]);
     expect(container.querySelectorAll('.link')).toHaveLength(1);
     expect(container.querySelector('.link')?.getAttribute('marker-end')).toMatch(
       /^url\('.*#lt-map-arrow-\d+'\)$/u,
@@ -240,6 +248,22 @@ describe('MapCanvas', () => {
 
     frames.flush();
     expect(canvas.viewport()).toEqual({ x: 28, y: 19, k: 1 });
+    await fixture.whenStable();
+    expect(svg.querySelector('g.world')?.getAttribute('transform')).toBe(
+      'translate(28.00 19.00) scale(1.0000)',
+    );
+    expect(svg.querySelector('pattern')?.getAttribute('patternTransform')).toBe(
+      'translate(28.00 19.00) scale(1.0000)',
+    );
+    // The on-screen grid layer moves by the pan modulo one 24 px cell.
+    const layer = present(
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.grid-layer'),
+    );
+    expect(layer.style.transform).toBe('translate(4px, 19px)');
+    expect(layer.style.getPropertyValue('--grid-cell')).toBe('24.000px');
+    // While the background is dragged the world point under the pointer does not change, so
+    // the moves after the drag began report nothing new.
+    expect(handlers.pointerWorld).toHaveBeenCalledTimes(2);
 
     fireEvent.pointerUp(svg, { pointerId: 1 });
     fireEvent.click(svg);
@@ -311,6 +335,10 @@ describe('MapCanvas', () => {
     canvas.zoomTo(2);
     expect(canvas.viewport().k).toBeCloseTo(2);
     expect(canvas.zoomPercent()).toBe(200);
+    await fixture.whenStable();
+    expect(container.querySelector('g.world')?.getAttribute('transform')).toMatch(
+      / scale\(2\.0000\)$/u,
+    );
     canvas.zoomBy(0.5);
     expect(canvas.viewport().k).toBeCloseTo(1);
 
@@ -373,6 +401,46 @@ describe('MapCanvas', () => {
     fixture.detectChanges();
     expect(container.querySelectorAll('.node')).toHaveLength(0);
     expect(container.querySelectorAll('.cursor')).toHaveLength(0);
+  });
+
+  it('adds many newly culled-in nodes over several frames, those on screen first', async () => {
+    const leaves = Array.from({ length: 80 }, (_, index) => `n${String(index)}`);
+    const tree: VisibleTree = {
+      rootId: 'root',
+      nodes: new Map([
+        ['root', { ...node('root', null, leaves, 0), collapsed: false, hiddenChildren: 0 }],
+        ...leaves.map((id): [string, VisibleNode] => [id, node(id, 'root', [], 1)]),
+      ]),
+    };
+    const big = buildScene(tree, [], 'horizontal', measurer.measure.bind(measurer));
+    const { canvas, container, fixture, frames } = await setup({ scene: big });
+    const count = (): number => container.querySelectorAll('g.node').length;
+    // The first render of a scene shows every culled node at once.
+    expect(count()).toBe(81);
+
+    FakeResizeObserver.last?.resize(4000, 4000);
+    canvas.zoomTo(0.1);
+    canvas.centerOn('root');
+    const home = canvas.viewport();
+    const away = { ...home, x: home.x + 100_000 };
+    const viewport = (canvas as unknown as { viewportSignal: { set(v: unknown): void } })
+      .viewportSignal;
+    viewport.set(away);
+    await fixture.whenStable();
+    expect(count()).toBe(0);
+
+    // Back home: 81 nodes are culled in again, at most NODES_ADDED_PER_FRAME per frame.
+    viewport.set(home);
+    await fixture.whenStable();
+    expect(count()).toBe(NODES_ADDED_PER_FRAME);
+    expect(frames.pending).toBe(1);
+    frames.flush();
+    await fixture.whenStable();
+    expect(count()).toBe(NODES_ADDED_PER_FRAME * 2);
+    frames.flush();
+    await fixture.whenStable();
+    expect(count()).toBe(81);
+    expect(frames.pending).toBe(0);
   });
 
   it('disconnects the size observer and cancels a queued frame on destroy', async () => {

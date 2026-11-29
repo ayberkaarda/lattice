@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Rect } from '../layout/layout-tree';
-import { cull, intersects } from './culling';
+import { covers, cull, expand, intersects } from './culling';
 import { viewportRect } from './viewport';
 
 const area: Rect = { x: 0, y: 0, w: 100, h: 100 };
@@ -66,6 +66,23 @@ describe('culling', () => {
     ]);
     const world = viewportRect({ x: -100, y: 50, k: 0.5 }, { width: 100, height: 100 });
     expect(cull(nodes, [], world, 0, 0.5).nodeIds).toEqual(['visible']);
+  });
+
+  it('keeps an earlier pass while the viewport stays inside it with slack to spare', () => {
+    const pass = expand(area, 50);
+    expect(pass).toEqual({ x: -50, y: -50, w: 200, h: 200 });
+    expect(covers(pass, area, 50)).toBe(true);
+    expect(covers(pass, { ...area, x: 20 }, 30)).toBe(true);
+    // Moved too far: less than the slack is left on the right.
+    expect(covers(pass, { ...area, x: 21 }, 30)).toBe(false);
+    expect(covers(pass, { ...area, y: -21 }, 30)).toBe(false);
+    // Zoomed out: the viewport outgrew the pass.
+    expect(covers(pass, { x: -60, y: 0, w: 300, h: 100 }, 0)).toBe(false);
+    // Zoomed in far: the pass is much larger than a fresh one would be.
+    expect(covers(pass, { x: 40, y: 40, w: 10, h: 10 }, 5, { width: 150, height: 150 })).toBe(
+      false,
+    );
+    expect(covers(pass, { x: 40, y: 40, w: 10, h: 10 }, 5, { width: 200, height: 200 })).toBe(true);
   });
 
   it('rejects invalid margins and scales', () => {

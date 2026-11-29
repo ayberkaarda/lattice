@@ -1,3 +1,9 @@
+<!--
+  The dot grid on screen: a layer of its own that a pan only moves (see writeTransform), so the
+  browser does not repaint it on every frame. The SVG grid below is drawn only in the PNG export.
+-->
+<div #gridLayer class="grid-layer" aria-hidden="true" [class.is-hidden]="!showGrid()"></div>
+
 <svg
   #svg
   class="surface"
@@ -5,11 +11,6 @@
   aria-hidden="true"
   focusable="false"
   (pointerdown)="onPointerDown($event)"
-  (pointermove)="onPointerMove($event)"
-  (pointerup)="onPointerUp($event)"
-  (pointercancel)="onPointerUp($event)"
-  (pointerleave)="onPointerLeave($event)"
-  (wheel)="onWheel($event)"
   (click)="onClick($event)"
   (dblclick)="onDoubleClick($event)"
 >
@@ -18,8 +19,8 @@
       [attr.id]="gridId"
       width="24"
       height="24"
+      #gridPattern
       [attr.patternUnits]="'userSpaceOnUse'"
-      [attr.patternTransform]="transform()"
     >
       <circle class="grid-dot" cx="12" cy="12" r="1.1" />
     </pattern>
@@ -41,10 +42,10 @@
     <rect class="grid" width="100%" height="100%" [attr.fill]="gridFill" />
   }
 
-  <g class="world" [attr.transform]="transform()">
+  <g #world class="world">
     <g class="edges">
-      @for (edge of visibleEdges(); track edge.id) {
-        <path class="edge" [attr.data-depth]="edge.depth > 2 ? 3 : edge.depth" [attr.d]="edge.d" />
+      @for (group of edgePaths(); track group.parentId) {
+        <path class="edge" [attr.data-depth]="group.depth" [attr.d]="group.d" />
       }
     </g>
 
@@ -81,20 +82,20 @@
     }
 
     <g class="nodes">
-      @for (node of visibleNodes(); track node.id) {
+      <!--
+        Each item carries its node and its state (see renderedNodes): the node views read plain
+        values only, so rendering one is cheap and none is re-checked for state it does not show.
+      -->
+      @for (item of renderedNodes(); track item.node.id) {
+        @let node = item.node;
         <g
-          class="node"
+          [attr.class]="item.classes"
           [attr.data-node-id]="node.id"
           [attr.data-variant]="node.variant"
-          [class.is-selected]="selection().has(node.id)"
-          [class.is-highlighted]="highlight().has(node.id)"
-          [class.is-editing]="editingNodeId() === node.id"
-          [class.is-dragging]="draggingId() === node.id"
-          [class.has-color]="node.color !== null"
           [style.--node-color]="node.color"
           [attr.transform]="node.transform"
         >
-          @if (highlight().has(node.id)) {
+          @if (item.highlighted) {
             <rect
               class="halo"
               x="-7"
@@ -104,7 +105,7 @@
               [attr.rx]="node.radius + 7"
             />
           }
-          @if (selection().has(node.id)) {
+          @if (item.selected) {
             <rect
               class="ring"
               x="-4"
@@ -120,7 +121,7 @@
             [attr.height]="node.rect.h"
             [attr.rx]="node.radius"
           />
-          @if (showText()) {
+          @if (item.showText) {
             @if (node.iconPath !== null) {
               <path class="icon" [attr.d]="node.iconPath" [attr.transform]="node.iconTransform" />
             }
@@ -139,12 +140,11 @@
               rx="4"
             />
           }
-          @if (node.hasChildren && showText()) {
+          @if (node.hasChildren && item.showText) {
             <g
-              class="toggle"
-              [class.is-collapsed]="node.collapsed"
+              [attr.class]="node.collapsed ? 'toggle is-collapsed' : 'toggle'"
               [attr.data-toggle-id]="node.id"
-              [attr.transform]="'translate(' + node.toggleX + ' ' + node.toggleY + ')'"
+              [attr.transform]="node.toggleTransform"
             >
               @if (node.collapsed) {
                 <rect

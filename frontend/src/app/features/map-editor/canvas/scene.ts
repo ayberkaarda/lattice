@@ -51,6 +51,8 @@ export interface SceneNode {
   /** Collapse toggle centre, relative to the node box. */
   readonly toggleX: number;
   readonly toggleY: number;
+  /** `translate(toggleX toggleY)` of the toggle group. */
+  readonly toggleTransform: string;
   /** `+N` shown on a collapsed node, and the width of its pill. */
   readonly toggleLabel: string;
   readonly toggleWidth: number;
@@ -62,6 +64,7 @@ export interface SceneEdge {
   /** `e:` plus the child id. */
   readonly id: string;
   readonly childId: string;
+  readonly parentId: string;
   readonly depth: number;
   readonly d: string;
   readonly bounds: Rect;
@@ -329,6 +332,7 @@ export function buildScene(
       hiddenChildren: visible.hiddenChildren,
       toggleX: round(toggle.x),
       toggleY: round(toggle.y),
+      toggleTransform: `translate(${String(round(toggle.x))} ${String(round(toggle.y))})`,
       toggleLabel: hiddenLabel(visible.hiddenChildren),
       toggleWidth: 14 + hiddenLabel(visible.hiddenChildren).length * 7,
       text: visible.text,
@@ -338,7 +342,13 @@ export function buildScene(
         layout === 'horizontal'
           ? horizontalEdge(parentRect, rect)
           : radialEdge(parentRect, rect, origin);
-      edges.push({ id: `e:${id}`, childId: id, depth: visible.depth, ...curve });
+      edges.push({
+        id: `e:${id}`,
+        childId: id,
+        parentId: visible.parentId ?? '',
+        depth: visible.depth,
+        ...curve,
+      });
     }
   }
 

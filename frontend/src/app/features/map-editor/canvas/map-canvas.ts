@@ -4,21 +4,24 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   InjectionToken,
   input,
+  linkedSignal,
   output,
   type Signal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
 import { uniqueId } from '../../../shared/id';
 import type { Category } from '../../../shared/ui';
 import type { Rect } from '../layout/layout-tree';
-import { cull, type CullingResult } from './culling';
-import type { Scene, SceneEdge, SceneLink, SceneNode } from './scene';
+import { covers, cull, type CullingResult, expand, intersects } from './culling';
+import type { Scene, SceneLink, SceneNode } from './scene';
 import {
   centerOn,
   clampZoom,
@@ -115,12 +118,32 @@ export interface NodePointer {
 
 /** World units of margin around the viewport, at zoom 1, kept rendered for smooth panning. */
 const CULL_MARGIN = 240;
+/**
+ * Screen pixels of the culling margin that must still lie beyond the viewport edge for the last
+ * culling pass to stay valid: the view can travel `CULL_MARGIN - CULL_SLACK` before re-culling.
+ */
+const CULL_SLACK = 80;
+/** A culled area this many times wider or taller than a fresh pass would use is re-culled. */
+const CULL_MAX_GROWTH = 1.5;
+/** Most nodes a pan or zoom adds to the DOM in one frame (see `shownIds`). */
+export const NODES_ADDED_PER_FRAME = 32;
+/** Below this zoom node text is replaced by a bar (level of detail). */
+const LOD_ZOOM = 0.35;
 /** Screen pixels a press may travel and still count as a click. */
 const CLICK_SLOP = 4;
 const FIT_PADDING = 56;
 const GRID_MIN_ZOOM = 0.45;
+/** Grid cell and dot radius in world units (the SVG pattern in the template uses the same). */
+const GRID_CELL = 24;
+const GRID_DOT = 1.1;
 const WHEEL_LINE = 16;
 const EMPTY_CULL: CullingResult = { nodeIds: [], edgeIds: [], showText: true };
+const NO_CURSORS: readonly never[] = [];
+
+/** The SVG transform of the world group (and the grid pattern) for a viewport. */
+function transformOf({ x, y, k }: Viewport): string {
+  return `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})`;
+}
 
 function sameCull(a: CullingResult, b: CullingResult): boolean {
   return (
@@ -145,6 +168,31 @@ function closestId(target: EventTarget | null, attribute: string): string | null
     return null;
   }
   return target.closest(`[${attribute}]`)?.getAttribute(attribute) ?? null;
+}
+
+interface ShownSource {
+  readonly scene: Scene | null;
+  readonly ids: readonly string[];
+  /** Culling is off: every node is shown at once. */
+  readonly all: boolean;
+}
+
+/** The tree edges from one parent to its visible children, drawn as one path. */
+interface EdgePath {
+  readonly parentId: string;
+  /** Stroke weight class: the child depth, 3 for deeper levels. */
+  readonly depth: number;
+  readonly d: string;
+}
+
+/** A rendered node and the state it is drawn with. */
+interface RenderedNode {
+  readonly node: SceneNode;
+  /** The node group's class list: `node` plus its state classes. */
+  readonly classes: string;
+  readonly selected: boolean;
+  readonly highlighted: boolean;
+  readonly showText: boolean;
 }
 
 type Gesture =
@@ -236,10 +284,14 @@ export class MapCanvas {
   protected readonly gridFill = `url('${this.base()}#${this.gridId}')`;
   protected readonly arrowRef = `url('${this.base()}#${this.arrowId}')`;
 
-  protected readonly transform = computed(() => {
-    const { x, y, k } = this.viewportSignal();
-    return `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})`;
-  });
+  private readonly world = viewChild<ElementRef<SVGGElement>>('world');
+  private readonly gridPattern = viewChild<ElementRef<SVGPatternElement>>('gridPattern');
+  private readonly gridLayer = viewChild<ElementRef<HTMLDivElement>>('gridLayer');
+  /** The pan/zoom transform last written to the world group and the grid pattern. */
+  private writtenTransform: string | null = null;
+  /** The grid cell size last written to the grid layer. */
+  private writtenCell: string | null = null;
+
   protected readonly showGrid = computed(() => this.viewportSignal().k >= GRID_MIN_ZOOM);
 
   protected readonly accent = computed(() => {
@@ -253,43 +305,103 @@ export class MapCanvas {
         };
   });
 
+  /** The last culling pass: the world area it covered and its result. */
+  private lastCull: { scene: Scene; area: Rect; result: CullingResult } | null = null;
+
+  /**
+   * What to render. A pass covers the viewport plus {@link CULL_MARGIN}; while the viewport stays
+   * inside that area by at least {@link CULL_SLACK}, the earlier result is kept as it is, so a
+   * pan or zoom adds and removes nodes in occasional batches instead of re-culling and changing
+   * the DOM on every frame.
+   */
   private readonly culled = computed<CullingResult>(
     () => {
       const scene = this.scene();
       if (scene === null) {
+        this.lastCull = null;
         return EMPTY_CULL;
       }
       const viewport = this.viewportSignal();
       const size = this.sizeSignal();
       if (!this.cullingEnabled() || size.width <= 0 || size.height <= 0) {
         // Not measured yet (or not laid out): render everything rather than nothing.
+        this.lastCull = null;
         return {
           nodeIds: [...scene.nodes.keys()],
           edgeIds: scene.cullEdges.map((edge) => edge.id),
-          showText: viewport.k >= 0.35,
+          showText: viewport.k >= LOD_ZOOM,
         };
       }
-      return cull(
-        scene.rects,
-        scene.cullEdges,
-        viewportRect(viewport, size),
-        CULL_MARGIN / viewport.k,
-        viewport.k,
-      );
+      const view = viewportRect(viewport, size);
+      const margin = CULL_MARGIN / viewport.k;
+      const last = this.lastCull;
+      if (
+        last !== null &&
+        last.scene === scene &&
+        last.result.showText === viewport.k >= LOD_ZOOM &&
+        covers(last.area, view, CULL_SLACK / viewport.k, {
+          width: (view.w + margin * 2) * CULL_MAX_GROWTH,
+          height: (view.h + margin * 2) * CULL_MAX_GROWTH,
+        })
+      ) {
+        return last.result;
+      }
+      const result = cull(scene.rects, scene.cullEdges, view, margin, viewport.k);
+      this.lastCull = { scene, area: expand(view, margin), result };
+      return result;
     },
     { equal: sameCull },
   );
 
   protected readonly showText = computed(() => this.culled().showText);
 
+  /**
+   * The culled nodes that are in the DOM. A pan or zoom that brings many nodes into the culled
+   * set at once (a zoom out uncovers a whole ring of the map) adds them over several frames, at
+   * most {@link NODES_ADDED_PER_FRAME} per frame and those on screen first, instead of building
+   * them all in one long frame; the rest are still in the culling margin or follow within a few
+   * frames. A new scene (an edit, a layout switch) and the unculled export render at once.
+   */
+  private readonly shownIds = linkedSignal<ShownSource, ReadonlySet<string>>({
+    source: () => ({
+      scene: this.scene(),
+      ids: this.culled().nodeIds,
+      all: !this.cullingEnabled(),
+    }),
+    computation: (source, previous) => {
+      const target = source.ids;
+      const before = previous?.source.scene === source.scene ? previous.value : null;
+      if (before === null || source.all) {
+        return new Set(target);
+      }
+      const shown = new Set<string>();
+      const missing: string[] = [];
+      for (const id of target) {
+        if (before.has(id)) {
+          shown.add(id);
+        } else {
+          missing.push(id);
+        }
+      }
+      for (const id of this.firstToAdd(source.scene, missing)) {
+        shown.add(id);
+      }
+      return shown;
+    },
+  });
+
+  /** A frame is queued to add the next culled nodes that are not shown yet. */
+  private addFrame: unknown = null;
+
   protected readonly visibleNodes = computed<readonly SceneNode[]>(() => {
     const scene = this.scene();
     if (scene === null) {
       return [];
     }
+    const shown = this.shownIds();
     const nodes: SceneNode[] = [];
     for (const id of this.culled().nodeIds) {
-      const node = scene.nodes.get(id);
+      const node = shown.has(id) ? scene.nodes.get(id) : undefined;
       if (node !== undefined) {
         nodes.push(node);
       }
@@ -297,18 +409,59 @@ export class MapCanvas {
     return nodes;
   });
 
-  protected readonly visibleEdges = computed<readonly SceneEdge[]>(() => {
+  /**
+   * The rendered nodes with their state worked out once here, so the per-node views bind plain
+   * values instead of each reading the selection, highlight, editing and drag signals.
+   */
+  protected readonly renderedNodes = computed<readonly RenderedNode[]>(() => {
+    const selection = this.selection();
+    const highlight = this.highlight();
+    const editingId = this.editingNodeId();
+    const draggingId = this.draggingId();
+    const showText = this.showText();
+    return this.visibleNodes().map((node) => {
+      const selected = selection.has(node.id);
+      const highlighted = highlight.has(node.id);
+      let classes = 'node';
+      if (selected) classes += ' is-selected';
+      if (highlighted) classes += ' is-highlighted';
+      if (editingId === node.id) classes += ' is-editing';
+      if (draggingId === node.id) classes += ' is-dragging';
+      if (node.color !== null) classes += ' has-color';
+      return { node, classes, selected, highlighted, showText };
+    });
+  });
+
+  /**
+   * The visible tree edges, one path per parent: the edges to its children, which share a
+   * stroke weight (by depth: 1, 2, and 3 and deeper) and fan out over one region of the map.
+   * Edges take no input, so a path with one subpath per edge draws the same picture as one
+   * element per edge, and a zoom that brings hundreds of edges into view (the radial layout)
+   * updates a few dozen attributes instead of creating hundreds of elements. Keeping each path
+   * to one region keeps its bounds small, so raster tiles it does not touch skip it.
+   */
+  protected readonly edgePaths = computed<readonly EdgePath[]>(() => {
     const scene = this.scene();
-    const edges: SceneEdge[] = [];
+    const byParent = new Map<string, { depth: number; parts: string[] }>();
     if (scene !== null) {
       for (const id of this.culled().edgeIds) {
         const edge = scene.edgesById.get(id);
-        if (edge !== undefined) {
-          edges.push(edge);
+        if (edge === undefined) {
+          continue;
+        }
+        const group = byParent.get(edge.parentId);
+        if (group === undefined) {
+          byParent.set(edge.parentId, { depth: Math.min(edge.depth, 3), parts: [edge.d] });
+        } else {
+          group.parts.push(edge.d);
         }
       }
     }
-    return edges;
+    return Array.from(byParent, ([parentId, { depth, parts }]) => ({
+      parentId,
+      depth,
+      d: parts.join(''),
+    }));
   });
 
   protected readonly visibleLinks = computed<readonly SceneLink[]>(() => {
@@ -383,9 +536,14 @@ export class MapCanvas {
   });
 
   protected readonly screenCursors = computed(() => {
+    const cursors = this.cursors();
+    if (cursors.length === 0) {
+      // The same empty list on every frame, so a pan without remote cursors changes nothing here.
+      return NO_CURSORS;
+    }
     const { x, y, k } = this.viewportSignal();
     const size = this.sizeSignal();
-    return this.cursors()
+    return cursors
       .map((cursor) => ({
         ...cursor,
         left: cursor.x * k + x,
@@ -419,12 +577,66 @@ export class MapCanvas {
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       this.observeSize(destroyRef);
+      this.listenForGestures(destroyRef);
+    });
+    // Every viewport change reaches the DOM here, in the same change detection pass as the
+    // culled nodes. The transform is not a template binding: that would re-check the template of
+    // every rendered node on each pan or zoom frame although only this one attribute changes.
+    effect(() => {
+      this.writeTransform(this.viewportSignal());
+    });
+    effect(() => {
+      if (this.shownIds().size < this.culled().nodeIds.length && this.addFrame === null) {
+        this.addFrame = this.frames.request(() => {
+          this.addFrame = null;
+          this.addMoreNodes();
+        });
+      }
     });
     destroyRef.onDestroy(() => {
       if (this.frame !== null) {
         this.frames.cancel(this.frame);
       }
+      if (this.addFrame !== null) {
+        this.frames.cancel(this.addFrame);
+      }
     });
+  }
+
+  /** Adds the next batch of culled nodes that are not in the DOM yet. */
+  private addMoreNodes(): void {
+    const scene = this.scene();
+    const target = this.culled().nodeIds;
+    this.shownIds.update((shown) => {
+      const missing = target.filter((id) => !shown.has(id));
+      if (missing.length === 0) {
+        return shown;
+      }
+      const next = new Set(shown);
+      for (const id of this.firstToAdd(scene, missing)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  /** Up to {@link NODES_ADDED_PER_FRAME} of `missing`, the ones on screen first. */
+  private firstToAdd(scene: Scene | null, missing: readonly string[]): readonly string[] {
+    if (missing.length <= NODES_ADDED_PER_FRAME || scene === null) {
+      return missing;
+    }
+    const size = untracked(this.sizeSignal);
+    if (size.width <= 0 || size.height <= 0) {
+      return missing.slice(0, NODES_ADDED_PER_FRAME);
+    }
+    const view = viewportRect(untracked(this.viewportSignal), size);
+    const onScreen: string[] = [];
+    const offScreen: string[] = [];
+    for (const id of missing) {
+      const rect = scene.rects.get(id);
+      (rect !== undefined && intersects(rect, view) ? onScreen : offScreen).push(id);
+    }
+    return [...onScreen, ...offScreen].slice(0, NODES_ADDED_PER_FRAME);
   }
 
   /** The rendered `<svg>` (for PNG export). */
@@ -565,13 +777,16 @@ export class MapCanvas {
     }
   }
 
-  protected onPointerMove(event: PointerEvent): void {
+  private onPointerMove(event: PointerEvent): void {
     const point = this.local(event.clientX, event.clientY);
-    if (event.pointerType !== 'touch') {
-      this.pointerWorld.emit(screenToWorld(this.viewportSignal(), point));
-    }
     const previous = this.pointers.get(event.pointerId);
     const gesture = this.gesture;
+    // While the background is dragged the map moves with the pointer, so the world point under
+    // it stays the one reported when the drag began; nothing new to report.
+    const dragging = previous !== undefined && gesture?.kind === 'pan' && gesture.moved;
+    if (event.pointerType !== 'touch' && !dragging) {
+      this.pointerWorld.emit(screenToWorld(this.viewportSignal(), point));
+    }
     if (previous === undefined || gesture === null) {
       return;
     }
@@ -598,7 +813,7 @@ export class MapCanvas {
     }
   }
 
-  protected onPointerUp(event: PointerEvent): void {
+  private onPointerUp(event: PointerEvent): void {
     if (!this.pointers.delete(event.pointerId)) {
       return;
     }
@@ -613,13 +828,13 @@ export class MapCanvas {
     }
   }
 
-  protected onPointerLeave(event: PointerEvent): void {
+  private onPointerLeave(event: PointerEvent): void {
     if (event.pointerType !== 'touch') {
       this.pointerWorld.emit(null);
     }
   }
 
-  protected onWheel(event: WheelEvent): void {
+  private onWheel(event: WheelEvent): void {
     event.preventDefault();
     this.bounds = this.svgElement().getBoundingClientRect();
     const scale = event.deltaMode === 1 ? WHEEL_LINE : event.deltaMode === 2 ? 400 : 1;
@@ -657,6 +872,59 @@ export class MapCanvas {
     if (nodeId !== null) {
       this.nodeActivate.emit(nodeId);
     }
+  }
+
+  /**
+   * Pointer moves and wheel turns arrive many times per frame during a pan or zoom. They are
+   * plain DOM listeners rather than template bindings: a template listener marks the whole view
+   * tree for checking, so every event would run change detection over the entire page. Here they
+   * only queue a viewport change for the next frame, and the signals that change then refresh
+   * just the views that read them.
+   */
+  private listenForGestures(destroyRef: DestroyRef): void {
+    const svg = this.svgElement();
+    const listeners: [string, (event: never) => void, AddEventListenerOptions?][] = [
+      [
+        'pointermove',
+        (event: PointerEvent) => {
+          this.onPointerMove(event);
+        },
+      ],
+      [
+        'pointerup',
+        (event: PointerEvent) => {
+          this.onPointerUp(event);
+        },
+      ],
+      [
+        'pointercancel',
+        (event: PointerEvent) => {
+          this.onPointerUp(event);
+        },
+      ],
+      [
+        'pointerleave',
+        (event: PointerEvent) => {
+          this.onPointerLeave(event);
+        },
+      ],
+      [
+        'wheel',
+        (event: WheelEvent) => {
+          this.onWheel(event);
+        },
+        // Not passive: the wheel zooms the map instead of scrolling the page.
+        { passive: false },
+      ],
+    ];
+    for (const [type, listener, options] of listeners) {
+      svg.addEventListener(type, listener as EventListener, options);
+    }
+    destroyRef.onDestroy(() => {
+      for (const [type, listener, options] of listeners) {
+        svg.removeEventListener(type, listener as EventListener, options);
+      }
+    });
   }
 
   private capture(pointerId: number): void {
@@ -705,6 +973,34 @@ export class MapCanvas {
       next = zoomAt(next, at, factor);
     }
     this.viewportSignal.set(next);
+  }
+
+  private writeTransform(viewport: Viewport): void {
+    const world = this.world()?.nativeElement;
+    const pattern = this.gridPattern()?.nativeElement;
+    const transform = transformOf(viewport);
+    if (world === undefined || pattern === undefined || transform === this.writtenTransform) {
+      return;
+    }
+    this.writtenTransform = transform;
+    world.setAttribute('transform', transform);
+    pattern.setAttribute('patternTransform', transform);
+    const layer = this.gridLayer()?.nativeElement;
+    if (layer !== undefined) {
+      // One grid cell is GRID_CELL world units. The layer starts one cell above and left of the
+      // canvas and moves by the pan offset modulo a cell; a pan changes only that transform, a
+      // zoom also the cell size.
+      const cell = GRID_CELL * viewport.k;
+      const cellText = `${cell.toFixed(3)}px`;
+      if (cellText !== this.writtenCell) {
+        this.writtenCell = cellText;
+        layer.style.setProperty('--grid-cell', cellText);
+        layer.style.setProperty('--grid-dot', `${(GRID_DOT * viewport.k).toFixed(3)}px`);
+      }
+      const offsetX = ((viewport.x % cell) + cell) % cell;
+      const offsetY = ((viewport.y % cell) + cell) % cell;
+      layer.style.transform = `translate(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px)`;
+    }
   }
 
   private cancelQueued(): void {
