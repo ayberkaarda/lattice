@@ -23,7 +23,7 @@ Phase 5 found that a tab could be granted the refresh lock before the previous h
 - The next holder reads the held lock names first. The lock manager orders that read after the previous release, so it sees the newest generation. If the tab has not applied it, the tab asks other tabs to repeat their last hand-over (`state-request`) and waits for it, with a 2 second fallback.
 - Messages with an older generation than the one applied are dropped. A token message always carries the account; a token for another account starts a new session (epoch change) instead of replacing the token, and a password change is not sent if the session state is unknown or changed.
 - A new tab adopts a handed-over session only if its access token has not expired, and confirms it with the server before start-up ends.
-- Accepted residual: if the only tab that knew a change closes before any other tab received it, the next holder finds no marker and refreshes again. The server's grace window for a recent refresh token covers that one serialized extra refresh.
+- Accepted residual: if the only tab that knew a change closes before any other tab received it, the next holder finds no marker and refreshes again. The server's grace window for a recent refresh token covers that one serialized extra refresh. Also accepted: if the server confirmation of an adopted session fails for a transient reason (offline, 5xx), the tab keeps the adopted session; the server still authorizes every request, and a 401 refreshes or signs out. Both residuals are recorded in ADR 0018.
 
 ## Consequences
 

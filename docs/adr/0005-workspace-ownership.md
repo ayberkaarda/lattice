@@ -9,7 +9,7 @@ A workspace must always have someone who can manage it, several people may share
 
 ## Decision
 
-Store roles (`owner`, `editor`, `viewer`) on memberships; there is no owner column, so owners are the memberships with role `owner`. Every change to membership locks the workspace row first and re-checks the actor's role under that lock; the last owner can neither be demoted, removed, nor leave (`LAST_OWNER`). A deferred PostgreSQL constraint trigger rejects any commit that would leave an existing workspace without an owner, and takes the same workspace row lock, so concurrent demotions of different owners serialise. Non-members receive 404 so a workspace's existence is not revealed.
+Store roles (`owner`, `editor`, `viewer`) on memberships; there is no owner column, so owners are the memberships with role `owner`. Every change to membership locks the workspace row first and re-checks the actor's role under that lock; the last owner can neither be demoted, removed, nor leave (`LAST_OWNER`). A deferred PostgreSQL constraint trigger rejects any commit that would leave an existing workspace without an owner, and takes the same workspace row lock, so concurrent demotions of different owners serialise. Owner checks count active owners only: the last active owner cannot leave, be demoted or be deactivated while other active members remain, and an inactive owner can be demoted or removed by an active owner (ADR 0018). Non-members receive 404 so a workspace's existence is not revealed.
 
 ## Consequences
 
