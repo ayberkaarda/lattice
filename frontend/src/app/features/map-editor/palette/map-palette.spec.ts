@@ -303,6 +303,18 @@ describe('palette search', () => {
     expect(searchNodes(entries, '', 2)).toHaveLength(2);
   });
 
+  it('finds words past the shortened display label', () => {
+    const text = `${'Background notes '.repeat(12)}quarterly OKR review`;
+    const entries = paletteEntries(
+      new Map([[ROOT, { id: ROOT, parentId: null, position: 'V', text, style: {}, version: 1 }]]),
+      new Map<string | null, readonly string[]>([[null, [ROOT]]]),
+      ROOT,
+      new Set(),
+    );
+    expect(entries[0]?.label).toHaveLength(160);
+    expect(searchNodes(entries, 'quarterly okr').map((result) => result.entry.id)).toEqual([ROOT]);
+  });
+
   it('highlights matches across accents', () => {
     expect(highlight('Über research', 'uber')).toEqual([
       { text: 'Über', match: true },

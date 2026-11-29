@@ -67,7 +67,9 @@ export function paletteEntries(
       depth: frame.path.length,
       hidden: frame.folded.length > 0,
       foldedAncestors: frame.folded,
-      key: normalize(label),
+      // The full text, not the shortened label, so words late in a long node are found;
+      // an empty node stays findable by its placeholder name.
+      key: normalize(node.text.replace(/\s+/g, ' ').trim() || label),
     });
     const children = childrenIndex.get(frame.id) ?? [];
     const path = [...frame.path, label];
