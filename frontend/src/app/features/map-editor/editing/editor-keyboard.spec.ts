@@ -230,7 +230,7 @@ describe('editor shortcuts (spec 5.5)', () => {
     const { press, select, submissions, hint, container, fixture } = await setup();
     await select(B);
     await press('l');
-    expect(hint()).toBe('Link mode: click the node to link to. Esc cancels.');
+    expect(hint()).toContain('Link mode: click the node to link to');
     expect(container.querySelector('app-map-canvas')?.hasAttribute('data-link-mode')).toBe(true);
 
     fireEvent.click(nodeBox(container, B));

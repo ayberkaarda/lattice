@@ -1,4 +1,5 @@
 import { HttpTestingController } from '@angular/common/http/testing';
+import type { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { render } from '@testing-library/angular';
@@ -43,6 +44,8 @@ export interface EditorPageOptions {
   readonly snapshotFails?: boolean;
   /** Use the real dialog service instead of the recording fake. */
   readonly realDialogs?: boolean;
+  /** Extra providers (for example a draft storage). */
+  readonly providers?: readonly Provider[];
 }
 
 // The harness returns a wide, test-only shape; its type is inferred on purpose.
@@ -61,6 +64,7 @@ export async function setupEditorPage(options: EditorPageOptions = {}) {
       { provide: ToastService, useValue: toasts },
       { provide: EXPORT_FONT_PRELOADER, useValue: () => Promise.resolve() },
       ...(options.realDialogs === true ? [] : [{ provide: DialogService, useValue: dialogs }]),
+      ...(options.providers ?? []),
       {
         provide: FRAME_SCHEDULER,
         useValue: {

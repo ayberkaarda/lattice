@@ -112,6 +112,34 @@ export function resolveShortcut(event: KeyInput, context: ShortcutContext): Shor
   }
 }
 
+/**
+ * Keys of link mode (spec 5.5, L): arrows move the target through the tree, Enter links to it,
+ * Escape leaves link mode. Other keys keep their usual meaning.
+ */
+export function resolveLinkModeKey(
+  event: KeyInput,
+): 'parent' | 'child' | 'previous' | 'next' | 'confirm' | 'cancel' | null {
+  if (isMod(event) || event.altKey || event.shiftKey) {
+    return null;
+  }
+  switch (event.key) {
+    case 'ArrowLeft':
+      return 'parent';
+    case 'ArrowRight':
+      return 'child';
+    case 'ArrowUp':
+      return 'previous';
+    case 'ArrowDown':
+      return 'next';
+    case 'Enter':
+      return 'confirm';
+    case 'Escape':
+      return 'cancel';
+    default:
+      return null;
+  }
+}
+
 export interface ShortcutRow {
   /** Key labels, each rendered as a <kbd>. Alternatives are separate entries. */
   readonly keys: readonly (readonly string[])[];
@@ -165,6 +193,10 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       {
         keys: [['L']],
         description: $localize`:@@mapEditor.help.link:Link the selected node: then click the target node`,
+      },
+      {
+        keys: [['←', '↑', '↓', '→'], ['Enter']],
+        description: $localize`:@@mapEditor.help.linkKeys:In link mode: pick the target with the arrows, Enter links, Esc cancels`,
       },
     ],
   },

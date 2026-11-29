@@ -90,11 +90,18 @@ export class NodeEditor implements OnInit {
   readonly zoom = input.required<number>();
   readonly variant = input.required<NodeVariant>();
   readonly icon = input(false);
-  /** Text when editing started. */
+  /** Text the editor opens with (the node text, or a kept draft). */
   readonly text = input('');
+  /**
+   * The node text a save would replace; saving the unchanged `original` is a cancel. Defaults to
+   * `text`. Differs from it when a kept or conflicting draft is reopened.
+   */
+  readonly original = input<string | null>(null);
 
   /** The new text; only emitted when it differs from the starting text. */
   readonly commit = output<string>();
+  /** Every change of the draft, so the page can keep it if the editor goes away. */
+  readonly draftChange = output<string>();
   /** Editing ended without a change (Escape, or nothing typed). */
   readonly cancelled = output();
 
@@ -105,6 +112,8 @@ export class NodeEditor implements OnInit {
   protected readonly draft = signal('');
   private done = false;
   private started = false;
+  /** The text the editor opened with; later input changes do not move it. */
+  private initial = '';
 
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
 
@@ -143,6 +152,7 @@ export class NodeEditor implements OnInit {
   protected onInput(event: Event): void {
     this.started = true;
     this.draft.set((event.target as HTMLTextAreaElement).value);
+    this.draftChange.emit(this.draft());
   }
 
   protected onKeydown(event: KeyboardEvent): void {
@@ -164,7 +174,7 @@ export class NodeEditor implements OnInit {
     }
     this.done = true;
     const text = this.currentText();
-    if (save && text !== this.text()) {
+    if (save && text !== this.initial) {
       this.commit.emit(text);
     } else {
       this.cancelled.emit();
@@ -177,6 +187,7 @@ export class NodeEditor implements OnInit {
 
   /** Seeds the draft from the starting text (called by the host after inputs are set). */
   ngOnInit(): void {
+    this.initial = this.original() ?? this.text();
     this.draft.set(this.text());
   }
 }

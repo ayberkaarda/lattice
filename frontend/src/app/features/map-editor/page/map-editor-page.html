@@ -179,13 +179,15 @@
           (toggleCollapse)="onToggle($event)"
           (pointerWorld)="onPointer($event)"
         >
-          @for (box of editorBoxes(); track box.id) {
+          @for (box of editorBoxes(); track box.key) {
             <app-node-editor
               [rect]="box.rect"
               [zoom]="box.zoom"
               [variant]="box.variant"
               [icon]="box.icon"
               [text]="box.text"
+              [original]="box.original"
+              (draftChange)="editing.updateDraft($event)"
               (commit)="onNodeEditorCommit(box.id, $event)"
               (cancelled)="onNodeEditorCancel()"
             />

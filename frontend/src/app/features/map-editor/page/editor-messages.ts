@@ -100,6 +100,7 @@ const REJECTIONS: Readonly<Partial<Record<string, string>>> = {
   FORBIDDEN: $localize`:@@mapEditor.toast.forbidden:You can no longer edit this map.`,
   MAP_ARCHIVED: $localize`:@@mapEditor.toast.archived:This map was archived, so the change was not saved.`,
   RATE_LIMITED: $localize`:@@mapEditor.toast.rateLimited:Too many changes at once. Slow down a little.`,
+  SUBTREE_CHANGED: $localize`:@@mapEditor.toast.subtreeChanged:Someone changed that branch meanwhile, so it was not deleted. Check it and delete again.`,
 };
 
 /**

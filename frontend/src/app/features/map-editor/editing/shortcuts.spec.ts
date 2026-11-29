@@ -1,4 +1,5 @@
 import {
+  resolveLinkModeKey,
   KEYBOARD_EXIT_HINT,
   type KeyInput,
   resolveHistoryShortcut,
@@ -88,8 +89,27 @@ describe('resolveShortcut (spec 5.5)', () => {
 
   it('documents every shortcut and the way out of the canvas', () => {
     const described = SHORTCUT_GROUPS.flatMap((group) => group.rows).length;
-    expect(described).toBe(15);
+    expect(described).toBe(16);
     expect(KEYBOARD_EXIT_HINT).toContain('Tab');
     expect(KEYBOARD_EXIT_HINT).toContain('Esc');
+  });
+});
+
+describe('resolveLinkModeKey (P5-W3-06)', () => {
+  it.each([
+    ['ArrowLeft', 'parent'],
+    ['ArrowRight', 'child'],
+    ['ArrowUp', 'previous'],
+    ['ArrowDown', 'next'],
+    ['Enter', 'confirm'],
+    ['Escape', 'cancel'],
+    ['Tab', null],
+  ] as const)('maps %s to %s', (name, action) => {
+    expect(resolveLinkModeKey(key(name))).toBe(action);
+  });
+
+  it('leaves modified keys alone', () => {
+    expect(resolveLinkModeKey(key('Enter', { shiftKey: true }))).toBeNull();
+    expect(resolveLinkModeKey(key('ArrowUp', { ctrlKey: true }))).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
+import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthStore } from '../../../core/auth/auth.store';
@@ -54,10 +54,15 @@ import { type NodeVariant, variantForDepth } from '../canvas/text-measure';
 import { TextMeasureService } from '../canvas/text-measure.service';
 import type { Point } from '../canvas/viewport';
 import { provideMapEditor } from '../data/map-ports';
-import { MapEditing } from '../editing/map-editing';
+import { isTextEvent, MapEditing } from '../editing/map-editing';
 import { NodeEditor } from '../editing/node-editor';
 import { ShortcutHelp } from '../editing/shortcut-help';
-import { resolveHistoryShortcut, resolveShortcut, type ShortcutAction } from '../editing/shortcuts';
+import {
+  resolveHistoryShortcut,
+  resolveLinkModeKey,
+  resolveShortcut,
+  type ShortcutAction,
+} from '../editing/shortcuts';
 import { type HistoryHighlight, HistoryPanel, type HistoryPerson } from '../history/history-panel';
 import { MapOutline } from '../outline/map-outline';
 import { MapPalette } from '../palette/map-palette';
@@ -161,7 +166,8 @@ function isTextField(target: EventTarget | null): boolean {
     Tooltip,
   ],
   // The text measurer is scoped to the page so its caches end with the editing session.
-  providers: [...provideMapEditor(), MapEditing, TextMeasureService],
+  // MapEditing comes first so it is torn down before the stores and can still save a draft.
+  providers: [MapEditing, ...provideMapEditor(), TextMeasureService],
   templateUrl: './map-editor-page.html',
   styleUrl: './map-editor-page.css',
 })
@@ -325,22 +331,31 @@ export class MapEditorPage {
 
   /** The text editor overlay for the node being edited (zero or one entry, keyed by node). */
   protected readonly editorBoxes = computed(() => {
+    const session = this.editing.session();
     const id = this.store.editingNodeId();
     const canvas = this.canvas();
-    const node = id === null ? undefined : this.scene()?.nodes.get(id);
-    const rect = id === null || canvas === undefined ? null : canvas.screenRectOf(id);
-    if (id === null || node === undefined || rect === null || canvas === undefined) {
+    if (session === null || canvas === undefined) {
+      return [];
+    }
+    if (id !== session.nodeId) {
+      return [];
+    }
+    const node = this.scene()?.nodes.get(id);
+    const rect = canvas.screenRectOf(id);
+    if (node === undefined || rect === null) {
       return [];
     }
     const variant: NodeVariant = variantForDepth(node.depth);
     return [
       {
         id,
+        key: `${id}:${String(session.rev)}`,
         rect,
         zoom: canvas.viewport().k,
         variant,
         icon: node.iconPath !== null,
-        text: this.store.nodes().get(id)?.text ?? '',
+        text: untracked(() => this.editing.session()?.draft ?? ''),
+        original: session.baseText,
       },
     ];
   });
@@ -351,7 +366,13 @@ export class MapEditorPage {
   });
   protected readonly dropTarget = computed<DropTarget | null>(() => {
     const plan = this.editing.drag()?.plan ?? null;
-    return plan === null ? null : { nodeId: plan.targetId, zone: plan.zone, valid: plan.valid };
+    if (plan !== null) {
+      return { nodeId: plan.targetId, zone: plan.zone, valid: plan.valid };
+    }
+    const target = this.editing.linkTarget();
+    return target === null
+      ? null
+      : { nodeId: target, zone: 'child', valid: target !== this.editing.linkSource() };
   });
   protected readonly dragGhost = computed<DragGhost | null>(() => {
     const drag = this.editing.drag();
@@ -362,8 +383,16 @@ export class MapEditorPage {
   });
   protected readonly linkDraft = computed<LinkDraft | null>(() => {
     const source = this.editing.linkSource();
+    if (source === null) {
+      return null;
+    }
+    const target = this.editing.linkTarget();
+    const rect = target === null ? undefined : this.scene()?.rects.get(target);
+    if (rect !== undefined) {
+      return { sourceId: source, x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    }
     const pointer = this.pointer();
-    return source === null || pointer === null ? null : { sourceId: source, ...pointer };
+    return pointer === null ? null : { sourceId: source, ...pointer };
   });
 
   /** The PNG source: the live SVG, fitted to the whole (unculled) map. */
@@ -382,6 +411,10 @@ export class MapEditorPage {
 
   private fitted: string | null = null;
   private dragCleanup: (() => void) | null = null;
+  /** The map whose kept draft was already offered back. */
+  private draftOffered: string | null = null;
+  /** The map currently open, for keeping its draft when the page changes maps. */
+  private openedMap: string | null = null;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -420,7 +453,24 @@ export class MapEditorPage {
       }
     });
 
+    effect(() => {
+      if (this.phase() !== 'ready') {
+        return;
+      }
+      const mapId = this.mapId();
+      if (this.draftOffered !== mapId) {
+        this.draftOffered = mapId;
+        untracked(() => {
+          this.editing.offerKeptDraft(mapId);
+        });
+      }
+    });
+
     const events = this.store.events.subscribe((event) => {
+      if (isTextEvent(event)) {
+        // The editing layer keeps the draft and explains what happened.
+        return;
+      }
       if (event.type === 'snapshot-failed' && this.scene() === null) {
         // Nothing is shown yet: the error panel explains it.
         return;
@@ -444,12 +494,25 @@ export class MapEditorPage {
     const goOffline = (): void => {
       this.online.set(false);
     };
+    const keepDraft = (): void => {
+      this.editing.keepDraft(this.openedMap);
+    };
+    // Leaving the page through the router: save the draft while the socket is still open.
+    const leaving = inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
+        keepDraft();
+      }
+    });
     document.addEventListener('keydown', onDocumentKey);
+    this.window?.addEventListener('pagehide', keepDraft);
     this.window?.addEventListener('online', goOnline);
     this.window?.addEventListener('offline', goOffline);
     destroyRef.onDestroy(() => {
       events.unsubscribe();
       unresolved.unsubscribe();
+      leaving.unsubscribe();
+      keepDraft();
+      this.window?.removeEventListener('pagehide', keepDraft);
       document.removeEventListener('keydown', onDocumentKey);
       this.window?.removeEventListener('online', goOnline);
       this.window?.removeEventListener('offline', goOffline);
@@ -546,8 +609,24 @@ export class MapEditorPage {
 
   /** Keys pressed while the canvas (or the text editor inside it) has focus. */
   protected onCanvasKey(event: KeyboardEvent): void {
+    const onCanvas = event.target === this.canvas()?.hostElement();
+    if (onCanvas && this.editing.linkSource() !== null) {
+      const linkKey = resolveLinkModeKey(event);
+      if (linkKey !== null) {
+        event.preventDefault();
+        if (linkKey === 'confirm') {
+          this.editing.confirmLinkTarget();
+        } else if (linkKey === 'cancel') {
+          this.editing.cancelLink();
+        } else {
+          const target = this.editing.moveLinkTarget(linkKey);
+          this.revealAfterRender(target);
+        }
+        return;
+      }
+    }
     const action = resolveShortcut(event, {
-      onCanvas: event.target === this.canvas()?.hostElement(),
+      onCanvas,
       hasSelection: this.store.selectedIds().length > 0,
     });
     if (action === null || action === 'undo' || action === 'redo' || action === 'export') {
@@ -792,6 +871,10 @@ export class MapEditorPage {
   }
 
   private openMap(mapId: string): void {
+    // A draft of the map being left is kept for its next visit.
+    this.editing.keepDraft(this.openedMap);
+    this.editing.cancelEdit();
+    this.openedMap = mapId;
     this.fitted = null;
     this.summary.set(null);
     this.summaryError.set(null);
