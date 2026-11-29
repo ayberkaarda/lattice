@@ -49,7 +49,7 @@ export const SOCKET_CLOCK = new InjectionToken<SocketClock>('SOCKET_CLOCK', {
 export interface MapSocketOptions {
   /** Application `ping` cadence (the server closes after 60 s of silence). */
   readonly heartbeatMs: number;
-  /** Without any inbound frame for this long the connection is treated as dead. */
+  /** Without any inbound frame (or without hello after opening) for this long the connection is treated as dead. */
   readonly silenceMs: number;
   /** `auth.renew` cadence; the server requires one at least every 15 minutes. */
   readonly renewMs: number;

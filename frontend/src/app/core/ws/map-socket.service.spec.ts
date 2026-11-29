@@ -240,6 +240,38 @@ describe('MapSocketService', () => {
       expect(typesSent(socket)).toEqual(['ping']);
     });
 
+    it('reconnects when hello does not arrive within the handshake deadline', async () => {
+      const harness = setup();
+      harness.service.connect(MAP_ID);
+      await answerTicket(harness);
+      const socket = harness.server.last;
+      socket.open();
+      harness.clock.advance(59_999);
+      expect(socket.closedWith).toBeNull();
+      harness.clock.advance(1);
+      expect(socket.closedWith).toBe(4000);
+      expect(harness.logs).toContain('no hello from the server; reconnecting');
+      expect(harness.service.state()).toBe('connecting');
+      expect(harness.clock.nextDelay).toBe(500);
+      harness.clock.advance(500);
+      await establish(harness);
+      expect(harness.service.state()).toBe('open');
+      expect(harness.server.sockets).toHaveLength(2);
+    });
+
+    it('cancels the handshake deadline on hello', async () => {
+      const harness = setup();
+      const socket = await connected(harness);
+      socket.receive({ type: 'pong', version: 3 });
+      harness.clock.advance(25_000);
+      socket.receive({ type: 'pong', version: 3 });
+      harness.clock.advance(25_000);
+      socket.receive({ type: 'pong', version: 3 });
+      harness.clock.advance(20_000);
+      expect(socket.closedWith).toBeNull();
+      expect(harness.service.state()).toBe('open');
+    });
+
     it('reconnects when the server has been silent for 60 s', async () => {
       const harness = setup();
       const socket = await connected(harness);

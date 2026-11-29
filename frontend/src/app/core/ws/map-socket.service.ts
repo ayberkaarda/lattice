@@ -105,6 +105,7 @@ export class MapSocketService {
   private heartbeatTimer: unknown = null;
   private renewTimer: unknown = null;
   private presenceTimer: unknown = null;
+  private handshakeTimer: unknown = null;
   private presence: PresenceState | null = null;
   private presenceDirty = false;
   private nextPresenceAt = 0;
@@ -212,6 +213,16 @@ export class MapSocketService {
       }
     };
     socket.onerror = () => undefined;
+    // Without a validated hello in time, the attempt is treated as failed.
+    this.handshakeTimer = this.clock.setTimeout(() => {
+      this.handshakeTimer = null;
+      if (this.socket === socket && !this.ready) {
+        this.log('no hello from the server; reconnecting');
+        this.dropSocket(SILENT_CLOSE);
+        this.clearTimers();
+        this.scheduleReconnect(generation, mapId);
+      }
+    }, this.options.silenceMs);
   }
 
   private ticketFailed(generation: number, mapId: string, error: ApiError): void {
@@ -263,6 +274,7 @@ export class MapSocketService {
       // A role change re-sends hello on the same connection; the timers keep running.
       return;
     }
+    this.clearTimer('handshake');
     this.ready = true;
     this.everReady = true;
     this.failures = 0;
@@ -474,14 +486,15 @@ export class MapSocketService {
     }
   }
 
-  /** Clears the timers bound to one socket (heartbeat, renewal, presence). */
+  /** Clears the timers bound to one socket (handshake, heartbeat, renewal, presence). */
   private clearTimers(): void {
+    this.clearTimer('handshake');
     this.clearTimer('heartbeat');
     this.clearTimer('renew');
     this.clearTimer('presence');
   }
 
-  private clearTimer(name: 'reconnect' | 'heartbeat' | 'renew' | 'presence'): void {
+  private clearTimer(name: 'reconnect' | 'handshake' | 'heartbeat' | 'renew' | 'presence'): void {
     const key = `${name}Timer` as const;
     const handle = this[key];
     if (handle !== null) {
