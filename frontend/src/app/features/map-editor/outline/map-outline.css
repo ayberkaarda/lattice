@@ -24,8 +24,14 @@
   animation: lt-outline-in var(--duration-base) var(--ease-enter);
 }
 
+/*
+ * The tree row takes what the heading leaves and scrolls on its own (`.tree`), so the panel
+ * never has to. `clip` rather than `hidden` keeps the panel from being a scroll container that
+ * focusing a deep item could scroll, which would cut off the heading.
+ */
 .outline {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-2);
   max-block-size: min(32rem, calc(100dvh - 2 * var(--space-8)));
   padding: var(--space-3);
@@ -33,7 +39,7 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-2);
-  overflow: hidden;
+  overflow: clip;
 }
 
 :host([data-mode='panel']) .outline {
