@@ -55,6 +55,14 @@ function isSessionRejected(error: ApiError): boolean {
   return error.status === 401 || error.status === 403 || error.reason === 'UNEXPECTED_RESPONSE';
 }
 
+/** Outcome of one turn of the refresh lock. */
+interface Rotation {
+  /** The token for the waiting callers, or null when there is none. */
+  readonly token: string | null;
+  /** The hand-over to the other tabs that the lock is held for, if this turn made one. */
+  readonly handedOver: Promise<void> | null;
+}
+
 /**
  * Session state of the app: the signed-in user and the in-memory access token. The refresh
  * token stays in the HttpOnly cookie; the session is restored on start by a silent refresh.
@@ -111,39 +119,47 @@ export const AuthStore = signalStore(
       }
     }
 
-    async function rotate(stale: string | null, startedIn: number): Promise<string | null> {
+    /**
+     * Runs inside the cross-tab lock. Resolves to the token for the callers and the hand-over
+     * the lock must stay held for, so callers need not wait for the hand-over itself.
+     */
+    async function rotate(stale: string | null, startedIn: number): Promise<Rotation> {
       if (epoch() !== startedIn) {
-        return null;
+        return { token: null, handedOver: null };
+      }
+      // The lock can be granted before the previous holder's message arrives; wait for it.
+      await store._sync.catchUp();
+      if (epoch() !== startedIn) {
+        return { token: null, handedOver: null };
       }
       const current = store.accessToken();
       if (current !== null && current !== stale) {
         // Another tab rotated while this one waited for the lock.
-        return current;
+        return { token: current, handedOver: null };
       }
       try {
         const token = await firstValueFrom(store._api.refresh());
         if (epoch() !== startedIn) {
           // The session ended or changed while the cookie was rotating; drop the result.
-          return null;
+          return { token: null, handedOver: null };
         }
         setToken(token.access, token.access_expires_at);
-        store._sync.publish({
+        const handedOver = store._sync.handOver({
           kind: 'token',
           access: token.access,
           accessExpiresAt: token.access_expires_at,
         });
-        return token.access;
+        return { token: token.access, handedOver };
       } catch (caught: unknown) {
         const error = toApiError(caught);
         if (epoch() !== startedIn) {
-          return null;
+          return { token: null, handedOver: null };
         }
         if (!isSessionRejected(error)) {
           throw error;
         }
         endSession('expired');
-        store._sync.publish({ kind: 'signed-out' });
-        return null;
+        return { token: null, handedOver: store._sync.handOver({ kind: 'signed-out' }) };
       }
     }
 
@@ -163,11 +179,18 @@ export const AuthStore = signalStore(
       if (store._refresh.inflight !== null) {
         return store._refresh.inflight;
       }
-      const inflight = store._sync
-        .exclusive(() => rotate(stale, startedIn))
-        .finally(() => {
-          store._refresh.inflight = null;
-        });
+      const inflight = new Promise<string | null>((resolve, reject) => {
+        store._sync
+          .exclusive(async () => {
+            const rotation = await rotate(stale, startedIn);
+            resolve(rotation.token);
+            // Keep the lock until the next holder can see this rotation.
+            await rotation.handedOver;
+          })
+          .catch(reject);
+      }).finally(() => {
+        store._refresh.inflight = null;
+      });
       store._refresh.inflight = inflight;
       return inflight;
     }
@@ -270,19 +293,20 @@ export const AuthStore = signalStore(
         return store._restore.done ?? Promise.resolve();
       },
 
-      async login(credentials: LoginRequest): Promise<User> {
-        // Login replaces the refresh cookie, so it takes the cross-tab lock like a refresh.
-        const response = await store._sync.exclusive(() =>
-          firstValueFrom(store._api.login(credentials)),
-        );
-        startSession(response.access, response.access_expires_at, response.user);
-        store._sync.publish({
-          kind: 'signed-in',
-          access: response.access,
-          accessExpiresAt: response.access_expires_at,
-          user: response.user,
+      login(credentials: LoginRequest): Promise<User> {
+        // Login replaces the refresh cookie, so it takes the cross-tab lock like a refresh and
+        // hands the new session over before the next holder can start.
+        return store._sync.exclusive(async () => {
+          const response = await firstValueFrom(store._api.login(credentials));
+          startSession(response.access, response.access_expires_at, response.user);
+          await store._sync.handOver({
+            kind: 'signed-in',
+            access: response.access,
+            accessExpiresAt: response.access_expires_at,
+            user: response.user,
+          });
+          return response.user;
         });
-        return response.user;
       },
 
       /** Creates an account; the answer is the same whether or not the address exists. */
@@ -320,17 +344,17 @@ export const AuthStore = signalStore(
       /** Changes the password; the server replaces the session and this tab adopts the new one. */
       async changePassword(body: PasswordChangeRequest): Promise<void> {
         const startedIn = epoch();
-        const token = await store._sync.exclusive(() =>
-          firstValueFrom(store._api.changePassword(body)),
-        );
-        if (epoch() !== startedIn) {
-          throw sessionChanged();
-        }
-        setToken(token.access, token.access_expires_at);
-        store._sync.publish({
-          kind: 'token',
-          access: token.access,
-          accessExpiresAt: token.access_expires_at,
+        await store._sync.exclusive(async () => {
+          const token = await firstValueFrom(store._api.changePassword(body));
+          if (epoch() !== startedIn) {
+            throw sessionChanged();
+          }
+          setToken(token.access, token.access_expires_at);
+          await store._sync.handOver({
+            kind: 'token',
+            access: token.access,
+            accessExpiresAt: token.access_expires_at,
+          });
         });
       },
 
@@ -346,13 +370,15 @@ export const AuthStore = signalStore(
       },
 
       /** Ends the session here and on the server; the local session ends even if the call fails. */
-      async logout(): Promise<void> {
-        try {
-          await store._sync.exclusive(() => firstValueFrom(store._api.logout()));
-        } finally {
-          endSession('logout');
-          store._sync.publish({ kind: 'signed-out' });
-        }
+      logout(): Promise<void> {
+        return store._sync.exclusive(async () => {
+          try {
+            await firstValueFrom(store._api.logout());
+          } finally {
+            endSession('logout');
+            await store._sync.handOver({ kind: 'signed-out' });
+          }
+        });
       },
     };
   }),

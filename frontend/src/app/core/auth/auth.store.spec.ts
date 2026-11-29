@@ -16,7 +16,7 @@ import {
 import { provideApiTesting, settle } from '../testing/http-testing';
 import { FakeChannelHub, FakeLockManager } from '../testing/session-fakes';
 import { AuthStore, type SessionEndCause } from './auth.store';
-import { SessionSync } from './session-sync';
+import { SESSION_LOCK_NAME, SessionSync } from './session-sync';
 
 const unauthorized = { status: 401, statusText: 'Unauthorized' };
 
@@ -187,6 +187,7 @@ describe('AuthStore', () => {
         access: 'token-1',
         accessExpiresAt: '2026-11-26T12:15:00Z',
         user: TEST_USER,
+        generation: 1,
       },
     ]);
   });
@@ -219,7 +220,7 @@ describe('AuthStore', () => {
     expect(store.status()).toBe('anonymous');
     expect(store.accessToken()).toBeNull();
     expect(ended).toEqual(['logout']);
-    expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out' });
+    expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out', generation: 2 });
   });
 
   it('logout ends the local session even when the server call fails', async () => {
@@ -317,6 +318,7 @@ describe('AuthStore', () => {
       kind: 'token',
       access: 'token-2',
       accessExpiresAt: '2026-11-26T12:15:00Z',
+      generation: 2,
     });
   });
 
@@ -406,7 +408,7 @@ describe('AuthStore', () => {
       expect(store.user()).toBeNull();
       expect(store.accessToken()).toBeNull();
       expect(ended).toEqual(['expired']);
-      expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out' });
+      expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out', generation: 2 });
     });
 
     it('a transient refresh failure keeps the session and rethrows', async () => {
@@ -440,7 +442,7 @@ describe('AuthStore', () => {
       expect(store.status()).toBe('anonymous');
       expect(store.accessToken()).toBeNull();
       expect(ended).toEqual(['expired']);
-      expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out' });
+      expect(hub.sent.at(-1)).toEqual({ kind: 'signed-out', generation: 2 });
     });
   });
 
@@ -558,8 +560,69 @@ describe('cross-tab refresh', () => {
     }
     await Promise.all(results);
     // One grant for the login, one per tab for the refresh.
-    expect(locks.grants).toBe(3);
+    expect(locks.grantCount(SESSION_LOCK_NAME)).toBe(3);
 
+    for (const tab of [first, second]) {
+      tab.backend.verify();
+      tab.injector.destroy();
+    }
+  });
+
+  it('a tab granted the lock before the new token reaches it does not rotate again', async () => {
+    const locks = new FakeLockManager();
+    const hub = new FakeChannelHub();
+    const first = openTab(locks, hub);
+    const second = openTab(locks, hub);
+    await signIn(first.store, first.backend, 'token-1');
+    await settle();
+    expect(second.store.accessToken()).toBe('token-1');
+
+    // The second tab is busy: messages reach it only after the first tab released the lock.
+    hub.pause();
+    const refreshed = [first, second].map((tab) => tab.store.refreshAccessToken('token-1'));
+    await settle();
+    first.backend.expectOne('/api/v1/auth/refresh/').flush(accessToken('token-2'));
+    await settle(30);
+    expect(locks.grantCount(SESSION_LOCK_NAME)).toBe(3);
+    second.backend.expectNone('/api/v1/auth/refresh/');
+
+    hub.resume();
+    await expect(Promise.all(refreshed)).resolves.toEqual(['token-2', 'token-2']);
+    for (const tab of [first, second]) {
+      tab.backend.expectNone('/api/v1/auth/refresh/');
+      expect(tab.store.accessToken()).toBe('token-2');
+      tab.backend.verify();
+      tab.injector.destroy();
+    }
+  });
+
+  it('a tab restoring while another rotates adopts that rotation', async () => {
+    const locks = new FakeLockManager();
+    const hub = new FakeChannelHub();
+    const first = openTab(locks, hub);
+    await signIn(first.store, first.backend, 'token-1');
+    const second = openTab(locks, hub);
+    await settle();
+
+    hub.pause();
+    const refreshed = first.store.refreshAccessToken('token-1');
+    await settle();
+    const restored = second.store.restoreSession();
+    await settle();
+    first.backend.expectOne('/api/v1/auth/refresh/').flush(accessToken('token-2'));
+    await refreshed;
+    await settle(30);
+    second.backend.expectNone('/api/v1/auth/refresh/');
+
+    hub.resume();
+    await settle(30);
+    const me = second.backend.expectOne('/api/v1/auth/me/');
+    expect(me.request.headers.get('Authorization')).toBe('Bearer token-2');
+    me.flush(TEST_USER);
+    await restored;
+
+    expect(second.store.status()).toBe('authenticated');
+    expect(second.store.accessToken()).toBe('token-2');
     for (const tab of [first, second]) {
       tab.backend.verify();
       tab.injector.destroy();
