@@ -31,6 +31,12 @@ x-backend-env: &backend-env
   LATTICE_MAX_SETTINGS_BYTES:
   LATTICE_MAX_EXPORT_BYTES:
   LATTICE_MAX_CONCURRENT_EXPORTS:
+  LATTICE_MAX_SOCKETS_PER_USER:
+  LATTICE_RATE_LIMIT_OPERATIONS_PER_SECOND:
+  LATTICE_RATE_LIMIT_OPERATIONS_BURST:
+  LATTICE_RATE_LIMIT_PRESENCE_PER_SECOND:
+  LATTICE_RATE_LIMIT_PRESENCE_BURST:
+  LATTICE_PRESENCE_TTL_SECONDS:
   # uvicorn trusts X-Forwarded-* only from these addresses. The edge address is
   # not fixed inside the compose network, so this isolated stack trusts all.
   FORWARDED_ALLOW_IPS: "*"
