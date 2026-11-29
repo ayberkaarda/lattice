@@ -37,9 +37,9 @@ x-backend-env: &backend-env
   LATTICE_RATE_LIMIT_PRESENCE_PER_SECOND:
   LATTICE_RATE_LIMIT_PRESENCE_BURST:
   LATTICE_PRESENCE_TTL_SECONDS:
-  # uvicorn trusts X-Forwarded-* only from these addresses. The edge address is
-  # not fixed inside the compose network, so this isolated stack trusts all.
-  FORWARDED_ALLOW_IPS: "*"
+  # uvicorn trusts X-Forwarded-* only from the edge, whose address is fixed on
+  # the edge network below (the same setting as compose.prod.yaml).
+  FORWARDED_ALLOW_IPS: ${LATTICE_EDGE_ADDRESS:-172.31.240.2}
 
 services:
   db:
@@ -98,6 +98,7 @@ services:
     environment: *backend-env
     ports:
       - "127.0.0.1:${LATTICE_TEST_BACKEND_PORT:-58000}:8000"
+    networks: [default, edge]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -168,6 +169,9 @@ services:
       BACKEND_UPSTREAM: backend:8000
     ports:
       - "127.0.0.1:${LATTICE_TEST_EDGE_PORT:-58443}:8443"
+    networks:
+      edge:
+        ipv4_address: ${LATTICE_EDGE_ADDRESS:-172.31.240.2}
     # Self-signed certificate generated at start, in memory only.
     tmpfs:
       - /run/edge-tls:uid=101,gid=101,mode=0700
@@ -184,3 +188,15 @@ services:
       timeout: 3s
       retries: 30
       start_period: 3s
+
+networks:
+  default: {}
+  # Edge <-> backend with a fixed subnet, so the backend can trust exactly one
+  # address for forwarded headers. Override both variables on a subnet clash.
+  edge:
+    ipam:
+      config:
+        - subnet: ${LATTICE_EDGE_SUBNET:-172.31.240.0/29}
+          # Addresses handed out automatically (the backend) come from this
+          # range, so they never take the edge's fixed address.
+          ip_range: ${LATTICE_EDGE_IP_RANGE:-172.31.240.4/30}
