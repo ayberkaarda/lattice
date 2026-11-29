@@ -24,6 +24,7 @@ that bypass this module (raw SQL, admin scripts) are not a supported path.
 
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -109,8 +110,13 @@ def _owner_count(workspace: Workspace) -> int:
     return Membership.objects.filter(workspace=workspace, role=Role.OWNER).count()
 
 
+# slugify keeps "_", which the slug format (lowercase alphanumerics and single hyphens) refuses.
+_NOT_SLUG_CHARACTERS = re.compile(r"[^a-z0-9]+")
+
+
 def _candidate_slug(name: str) -> str:
-    base = slugify(name)[: SLUG_MAX_LENGTH - SLUG_SUFFIX_LENGTH - 1].strip("-") or "workspace"
+    words = _NOT_SLUG_CHARACTERS.sub("-", slugify(name))
+    base = words.strip("-")[: SLUG_MAX_LENGTH - SLUG_SUFFIX_LENGTH - 1].strip("-") or "workspace"
     suffix = "".join(secrets.choice(SLUG_ALPHABET) for _ in range(SLUG_SUFFIX_LENGTH))
     return f"{base}-{suffix}"
 
