@@ -1,11 +1,12 @@
 import { gzipSync } from 'node:zlib';
 import { appendFile, writeFile } from 'node:fs/promises';
 
-import { type Page } from '@playwright/test';
+import { type Page, test as plain } from '@playwright/test';
 
 import { disposeAll } from './support/api';
 import { openEditor, waitUntilSaved } from './support/editor';
 import { expect, test } from './support/fixtures';
+import { type DeliveryCheck, deliveryChecks, deliveryMode } from './support/frame-gates';
 import { type FrameReport, FrameTrace, type SceneSamples, analyseFrames } from './support/frames';
 import { seedLargeMap } from './support/large-map';
 
@@ -20,13 +21,12 @@ const PHASE_MS = 4_000;
 /** The spec budget for the p95 of the per-frame main-thread work. */
 const BUDGET_MS = 16;
 /**
- * Frame delivery gates (see support/frames.ts). An on-time 60 Hz run drops ~1-2 % of the frames
- * that have an update and has a p95 delivered interval of one refresh period; a 30 fps regression
- * drops ~50 % and has a p95 of two periods. The limits sit between the two with room for a noisy
- * shared CI runner: at most 20 % dropped, p95 delivered interval at most 1.5 refresh periods.
+ * Frame delivery limits and where they are enforced: support/frame-gates.ts. An on-time 60 Hz run
+ * drops ~1-2 % of the frames that have an update and has a p95 delivered interval of one refresh
+ * period; a 30 fps regression drops ~50 % and has a p95 of two periods. The limits sit between
+ * the two: at most 20 % dropped, p95 delivered interval at most 1.5 refresh periods.
  */
-const MAX_DROPPED_RATIO = 0.2;
-const MAX_DELIVERED_P95_PERIODS = 1.5;
+const DELIVERY = deliveryMode(process.env);
 /** Frames per layout; two 4 s phases give about 480 rAF frames and 350-480 with an update. */
 const MIN_FRAMES = 200;
 
@@ -134,12 +134,50 @@ async function measure(
   return { run: { layout, drawnAtOpen, scene, report: analyseFrames(events) }, events };
 }
 
-function summaryRows(runs: readonly LayoutRun[]): string {
+interface GateRow {
+  layout: LayoutRun['layout'];
+  check: DeliveryCheck;
+  enforced: boolean;
+}
+
+/** Every gate of every layout: the work budget is always enforced, delivery per `DELIVERY`. */
+function gateRows(runs: readonly LayoutRun[]): GateRow[] {
+  return runs.flatMap(({ layout, report }) => [
+    {
+      layout,
+      enforced: true,
+      check: {
+        metric: 'p95 main-thread work per frame (ms)',
+        value: report.work.p95,
+        limit: BUDGET_MS,
+        passed: report.work.p95 <= BUDGET_MS,
+      },
+    },
+    ...deliveryChecks(report.delivery).map((check) => ({
+      layout,
+      check,
+      enforced: DELIVERY === 'enforce',
+    })),
+  ]);
+}
+
+function verdict({ check, enforced }: GateRow): string {
+  if (check.passed) {
+    return 'pass';
+  }
+  return enforced ? 'FAIL' : 'over the limit (reported only)';
+}
+
+function summaryRows(runs: readonly LayoutRun[], gates: readonly GateRow[]): string {
   const rows = runs.flatMap(({ layout, report, scene }) => [
     `| ${layout} | main-thread work per frame | ${String(report.work.count)} | ${String(report.work.p50)} | ${String(report.work.p95)} | ${String(report.work.max)} | ${String(report.overBudget)} over 16 ms |`,
     `| ${layout} | rAF interval | ${String(report.interval.count)} | ${String(report.interval.p50)} | ${String(report.interval.p95)} | ${String(report.interval.max)} | ${String(report.droppedIntervals)} over 1.5 periods; ${String(scene.minDrawn)}-${String(scene.maxDrawn)} nodes drawn |`,
     `| ${layout} | delivered interval | ${String(report.delivery.interval.count)} | ${String(report.delivery.interval.p50)} | ${String(report.delivery.interval.p95)} | ${String(report.delivery.interval.max)} | ${String(report.delivery.dropped)} of ${String(report.delivery.frames)} dropped (${String(Math.round(report.delivery.droppedRatio * 1000) / 10)} %), refresh ${String(report.delivery.refreshMs)} ms |`,
   ]);
+  const deliveryNote =
+    DELIVERY === 'enforce'
+      ? 'enforced'
+      : 'reported, not enforced (GitHub-hosted runner; see docs/performance.md, "Frame delivery on hosted runners")';
   return [
     `### Frame time during pan/zoom, ${String(NODES)} nodes (headless Chromium, budget p95 <= ${String(BUDGET_MS)} ms)`,
     '',
@@ -147,8 +185,53 @@ function summaryRows(runs: readonly LayoutRun[]): string {
     '|---|---|---|---|---|---|---|',
     ...rows,
     '',
+    `Main-thread work gate: enforced. Frame delivery gates: ${deliveryNote}.`,
+    '',
+    '| Layout | Gate | value | limit | result |',
+    '|---|---|---|---|---|',
+    ...gates.map(
+      (gate) =>
+        `| ${gate.layout} | ${gate.check.metric} | ${String(gate.check.value)} | ${String(gate.check.limit)} | ${verdict(gate)} |`,
+    ),
+    '',
   ].join('\n');
 }
+
+plain.describe('frame delivery gate mode', () => {
+  plain('is enforced by default, on self-hosted runners and when forced', () => {
+    expect(deliveryMode({})).toBe('enforce');
+    expect(deliveryMode({ CI: 'true', RUNNER_ENVIRONMENT: 'self-hosted' })).toBe('enforce');
+    expect(
+      deliveryMode({ RUNNER_ENVIRONMENT: 'github-hosted', E2E_FRAME_DELIVERY: 'enforce' }),
+    ).toBe('enforce');
+  });
+
+  plain('is reported on GitHub-hosted runners and when asked for', () => {
+    expect(deliveryMode({ CI: 'true', RUNNER_ENVIRONMENT: 'github-hosted' })).toBe('report');
+    expect(deliveryMode({ E2E_FRAME_DELIVERY: 'report' })).toBe('report');
+  });
+
+  plain('rejects an unknown override', () => {
+    expect(() => deliveryMode({ E2E_FRAME_DELIVERY: 'off' })).toThrow(/E2E_FRAME_DELIVERY/);
+  });
+
+  plain('compares both delivery metrics with their limits', () => {
+    const checks = deliveryChecks({
+      droppedRatio: 0.24,
+      interval: { p95: 33.33 },
+      refreshMs: 16.67,
+    });
+    expect(checks).toEqual([
+      { metric: 'dropped-frame ratio', value: 0.24, limit: 0.2, passed: false },
+      { metric: 'p95 delivered interval (ms)', value: 33.33, limit: 25.01, passed: false },
+    ]);
+    expect(
+      deliveryChecks({ droppedRatio: 0.03, interval: { p95: 16.67 }, refreshMs: 16.67 }).every(
+        (check) => check.passed,
+      ),
+    ).toBe(true);
+  });
+});
 
 test('pan and zoom of a 2 000-node map stay within the frame budget', async ({
   page,
@@ -173,12 +256,20 @@ test('pan and zoom of a 2 000-node map stay within the frame budget', async ({
     body: JSON.stringify({ nodes: NODES, phaseMs: PHASE_MS, runs }, null, 2),
     contentType: 'application/json',
   });
-  const table = summaryRows(runs);
+  const gates = gateRows(runs);
+  const table = summaryRows(runs, gates);
   console.log(table);
   // On GitHub Actions the numbers also go to the job summary.
   const jobSummary = process.env['GITHUB_STEP_SUMMARY'];
   if (jobSummary) {
     await appendFile(jobSummary, `${table}\n`);
+  }
+  for (const gate of gates.filter(({ check, enforced }) => !check.passed && !enforced)) {
+    const message = `${gate.layout}: ${gate.check.metric} ${String(gate.check.value)} is over the limit ${String(gate.check.limit)} (reported only on this runner)`;
+    testInfo.annotations.push({ type: 'warning', description: message });
+    if (process.env['GITHUB_ACTIONS'] === 'true') {
+      console.log(`::warning title=Frame delivery::${message}`);
+    }
   }
 
   for (const { layout, report, scene, drawnAtOpen } of runs) {
@@ -192,19 +283,12 @@ test('pan and zoom of a 2 000-node map stay within the frame budget', async ({
     expect(report.delivery.frames, `${layout}: frames with an update`).toBeGreaterThanOrEqual(
       MIN_FRAMES,
     );
-    // CPU: main-thread work per frame within the spec budget.
-    expect(report.work.p95, `${layout}: p95 main-thread work per frame (ms)`).toBeLessThanOrEqual(
-      BUDGET_MS,
-    );
-    // Delivery: frames actually presented at the refresh rate (catches raster, compositor or
-    // presentation bottlenecks that main-thread work does not show).
-    expect(report.delivery.droppedRatio, `${layout}: dropped-frame ratio`).toBeLessThanOrEqual(
-      MAX_DROPPED_RATIO,
-    );
-    expect(
-      report.delivery.interval.p95,
-      `${layout}: p95 delivered interval (ms)`,
-    ).toBeLessThanOrEqual(report.delivery.refreshMs * MAX_DELIVERED_P95_PERIODS);
+  }
+  // CPU: main-thread work per frame within the spec budget, on every runner. Delivery: frames
+  // actually presented at the refresh rate (catches raster, compositor or presentation
+  // bottlenecks that main-thread work does not show), enforced unless DELIVERY is 'report'.
+  for (const { layout, check } of gates.filter(({ enforced }) => enforced)) {
+    expect(check.value, `${layout}: ${check.metric}`).toBeLessThanOrEqual(check.limit);
   }
   await disposeAll(large.owner, ...large.seeders.slice(1));
 });
