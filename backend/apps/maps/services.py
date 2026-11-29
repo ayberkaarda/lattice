@@ -31,6 +31,7 @@ from django.utils import timezone
 from apps.maps import limits, locking, ordering, selectors
 from apps.maps.errors import InvalidAnchor, MapArchived
 from apps.maps.models import TITLE_MAX_LENGTH, Link, Map, Node, NodeViewState
+from apps.realtime.revocation import RevocationReason, notify_map
 from apps.workspaces.models import Role, Workspace
 from apps.workspaces.permissions import Action, require
 from common.exceptions import DomainNotFound, DomainValidationError
@@ -124,7 +125,8 @@ def rename_map(*, map_id: uuid.UUID, actor: User, title: str) -> Map:
 def archive_map(*, map_id: uuid.UUID, actor: User) -> Map:
     """Archive a map (owners): it rejects changes and loses all view state.
 
-    Archiving an archived map changes nothing.
+    Archiving an archived map changes nothing. Open sockets on the map are
+    closed once the archive commits (``apps.realtime.revocation``).
     """
     with locking.bounded_atomic():
         locked = lock_map(
@@ -136,6 +138,7 @@ def archive_map(*, map_id: uuid.UUID, actor: User) -> Map:
             locked.updated_at = now
             locked.save(update_fields=["archived_at", "updated_at"])
             NodeViewState.objects.filter(map=locked).delete()
+            notify_map(locked.pk, RevocationReason.MAP_ARCHIVED)
     return locked
 
 
