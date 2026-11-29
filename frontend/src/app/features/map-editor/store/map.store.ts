@@ -46,6 +46,8 @@ const PRESENCE_SWEEP_MS = 5_000;
 /** Cursor updates are sent at most at 10 Hz. */
 export const CURSOR_INTERVAL_MS = 100;
 const MAX_PRESENCE_SELECTION = 100;
+/** Delays of the automatic identical replays of an uncertain undo/redo. */
+const UNDO_REPLAY_DELAYS_MS: readonly number[] = [1000, 2000, 4000, 8000, 16000];
 /** History pages read at most to rebuild undo eligibility (500 operations each). */
 const MAX_HISTORY_PAGES = 20;
 
@@ -77,6 +79,12 @@ export interface VisibleTree {
   readonly rootId: string | null;
   /** Nodes in depth-first order, root first. */
   readonly nodes: ReadonlyMap<string, VisibleNode>;
+}
+
+/** See {@link MapStore} `undoUnresolved`. */
+export interface UndoUnresolved {
+  readonly action: 'undo' | 'redo';
+  readonly error: unknown;
 }
 
 export interface CreateResult {
@@ -138,6 +146,11 @@ interface Session {
   /** An undo/redo whose outcome is unknown; it is replayed identically before anything new. */
   uncertainUndo: { readonly action: 'undo' | 'redo'; readonly body: UndoRedoRequest } | null;
   undoChain: Promise<unknown>;
+  /** True while operation sends are held for an undo/redo (in flight or uncertain). */
+  undoHeld: boolean;
+  /** Automatic replays of the uncertain undo/redo made so far. */
+  undoReplays: number;
+  undoReplayTimer: unknown;
   unsubscribe: () => void;
   sweepTimer: unknown;
   cursorTimer: unknown;
@@ -219,9 +232,15 @@ export const MapStore = signalStore(
     _scheduler: inject(MAP_SCHEDULER),
     _viewState: inject(ViewStateStore),
     _events: new Subject<QueueEvent>(),
+    _undoUnresolved: new Subject<UndoUnresolved>(),
     _session: { current: null as Session | null },
   })),
-  withProps(({ _events }) => ({
+  withProps(({ _events, _undoUnresolved }) => ({
+    /**
+     * An undo/redo whose outcome stayed unknown after bounded identical replays. Writes were
+     * released; the same request is replayed on the user's next undo/redo.
+     */
+    undoUnresolved: _undoUnresolved.asObservable(),
     /** Dropped and rejected intents, resyncs and failures, for toasts and conflict UI. */
     events: _events.asObservable(),
   })),
@@ -421,6 +440,7 @@ export const MapStore = signalStore(
       if (session.cursorTimer !== null) {
         store._scheduler.clearTimeout(session.cursorTimer);
       }
+      cancelUndoReplay(session);
       store._transport.disconnect();
     }
 
@@ -504,13 +524,66 @@ export const MapStore = signalStore(
       sync(session);
     }
 
+    function holdForUndo(session: Session, held: boolean): void {
+      if (session.undoHeld !== held) {
+        session.undoHeld = held;
+        session.queue.hold(held);
+      }
+    }
+
+    function cancelUndoReplay(session: Session): void {
+      if (session.undoReplayTimer !== null) {
+        store._scheduler.clearTimeout(session.undoReplayTimer);
+        session.undoReplayTimer = null;
+      }
+    }
+
+    /** The uncertain undo/redo is settled (answer, own operation seen, or definite error). */
+    function settleUndo(session: Session): void {
+      session.uncertainUndo = null;
+      session.undoReplays = 0;
+      cancelUndoReplay(session);
+      holdForUndo(session, false);
+    }
+
+    /**
+     * Schedules the next identical replay of the uncertain undo/redo. Writes stay held until
+     * it resolves; after the bounded replays they are released and the failure is surfaced,
+     * while the identity is kept for the user's next undo/redo.
+     */
+    function scheduleUndoReplay(session: Session, error: unknown): void {
+      cancelUndoReplay(session);
+      const request = session.uncertainUndo;
+      const delay = UNDO_REPLAY_DELAYS_MS[session.undoReplays];
+      if (request === null) {
+        return;
+      }
+      if (delay === undefined) {
+        session.undoReplays = 0;
+        holdForUndo(session, false);
+        store._undoUnresolved.next({ action: request.action, error });
+        return;
+      }
+      session.undoReplays += 1;
+      session.undoReplayTimer = store._scheduler.setTimeout(() => {
+        session.undoReplayTimer = null;
+        if (current(session.mapId) === session && session.uncertainUndo !== null) {
+          void undoOrRedo(session.uncertainUndo.action);
+        }
+      }, delay);
+    }
+
     async function performUndo(session: Session, action: 'undo' | 'redo'): Promise<UndoOutcome> {
       if (current(session.mapId) !== session) {
         return { ok: false, reason: 'NOT_READY', error: null };
       }
-      await session.queue.whenIdle();
-      if (current(session.mapId) !== session) {
-        return { ok: false, reason: 'NOT_READY', error: null };
+      if (session.uncertainUndo === null) {
+        // A new request picks its target once every earlier intent is settled. A replay
+        // keeps its identity and target and must not wait: writes are held behind it.
+        await session.queue.whenIdle();
+        if (current(session.mapId) !== session) {
+          return { ok: false, reason: 'NOT_READY', error: null };
+        }
       }
       let request = session.uncertainUndo;
       if (request === null) {
@@ -528,29 +601,35 @@ export const MapStore = signalStore(
           },
         };
       }
-      // Operation sends wait while the REST write is in flight, keeping mutations serialized.
-      session.queue.hold(true);
+      // Operation sends wait while the REST write is in flight or uncertain, keeping
+      // mutations serialized.
+      holdForUndo(session, true);
+      cancelUndoReplay(session);
       try {
         const op =
           request.action === 'undo'
             ? await store._data.undo(session.mapId, request.body)
             : await store._data.redo(session.mapId, request.body);
         if (current(session.mapId) === session) {
-          session.uncertainUndo = null;
           session.queue.ingest(op);
+          settleUndo(session);
         }
         return { ok: true, seq: op.seq };
       } catch (error: unknown) {
         const reason = reasonOf(error) ?? 'UNEXPECTED_RESPONSE';
         if (current(session.mapId) === session) {
-          // An uncertain outcome is resolved by replaying the identical request; a definite
-          // answer frees the identity.
-          session.uncertainUndo = UNCERTAIN_UNDO_REASONS.has(reason) ? request : null;
+          if (UNCERTAIN_UNDO_REASONS.has(reason) && session.uncertainUndo === null) {
+            session.uncertainUndo = request;
+          }
+          if (UNCERTAIN_UNDO_REASONS.has(reason)) {
+            // It may have committed: replay it identically (bounded) before anything else.
+            scheduleUndoReplay(session, error);
+          } else {
+            settleUndo(session);
+          }
           void session.queue.catchUp();
         }
         return { ok: false, reason, error };
-      } finally {
-        session.queue.hold(false);
       }
     }
 
@@ -611,6 +690,15 @@ export const MapStore = signalStore(
               session.history.observe(op, actor);
             }
             session.historyLive?.push(op);
+            const uncertain = session.uncertainUndo;
+            if (
+              uncertain !== null &&
+              op.client_id === uncertain.body.client_id &&
+              op.client_seq === uncertain.body.client_seq
+            ) {
+              // The uncertain undo/redo committed (seen in catch-up or a broadcast).
+              settleUndo(session);
+            }
           },
           onSnapshot: (version) => {
             if (session !== null) {
@@ -628,6 +716,9 @@ export const MapStore = signalStore(
           historyLive: null,
           uncertainUndo: null,
           undoChain: Promise.resolve(),
+          undoHeld: false,
+          undoReplays: 0,
+          undoReplayTimer: null,
           unsubscribe: () => undefined,
           sweepTimer: null,
           cursorTimer: null,
@@ -800,6 +891,7 @@ export const MapStore = signalStore(
     onDestroy(): void {
       store.close();
       store._events.complete();
+      store._undoUnresolved.complete();
     },
   })),
 );

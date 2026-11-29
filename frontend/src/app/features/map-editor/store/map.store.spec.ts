@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+﻿import { TestBed } from '@angular/core/testing';
 
 import type {
   HelloMessage,
@@ -24,6 +24,7 @@ import {
   ME,
   node,
   op,
+  OP_TIME,
   OTHER,
   ROOT,
   settingsOp,
@@ -436,6 +437,7 @@ describe('MapStore undo and redo', () => {
       client_seq: 1,
       undo_of_seq: null,
       redo_of_seq: null,
+      created_at: OP_TIME,
       kind: 'node.update_text',
       payload: { node_id: A, text: 'mine', prev_version: 1 },
       result: { version: 2 },
@@ -744,5 +746,96 @@ describe('MapStore review round 1', () => {
     );
     expect(await first).toEqual({ ok: true, seq: 7 });
     expect(await second).toEqual({ ok: false, reason: 'NOTHING_TO_UNDO', error: null });
+  });
+
+  function undoOf6(meta: { client_seq?: number } = {}) {
+    return op(
+      7,
+      'node.update_text',
+      { node_id: A, text: 'A' },
+      { version: 3 },
+      { actor_id: ME, client_id: CLIENT, client_seq: 2, undo_of_seq: 6, ...meta },
+    );
+  }
+
+  it('P5-W1-04 keeps writes held until an uncertain undo is replayed and resolved', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    data.undos[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    await undoing;
+    await flush();
+    // The undo may have committed: nothing else is sent before its identical replay resolves.
+    expect(submissions(transport)).toHaveLength(1);
+    scheduler.advance(1000);
+    await flush();
+    expect(data.undos[1]?.body).toEqual(data.undos[0]?.body);
+    data.undos[1]?.answer.resolve(undoOf6());
+    await flush();
+    expect(store.view().nodes.get(A)?.text).toBe('A');
+    expect(submissions(transport)).toHaveLength(2);
+  });
+
+  it('P5-W1-04 resolves an uncertain undo when its operation shows up in catch-up', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    data.undos[0]?.answer.reject(apiError('SERVICE_UNAVAILABLE'));
+    await undoing;
+    expect(data.pages.map((page) => page.since)).toEqual([6]);
+    data.pages[0]?.answer.resolve({ results: [undoOf6()], hasMore: false });
+    await flush();
+    expect(submissions(transport)).toHaveLength(2);
+    scheduler.advance(60_000);
+    await flush();
+    expect(data.undos).toHaveLength(1);
+    // The identity is settled: the next undo is a new request.
+    expect(store.undoTarget()).toBeNull();
+  });
+
+  it('P5-W1-04 releases writes after a definite answer to the replay', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    data.undos[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    await undoing;
+    scheduler.advance(1000);
+    await flush();
+    data.undos[1]?.answer.reject(apiError('UNDO_CONFLICT'));
+    await flush();
+    expect(submissions(transport)).toHaveLength(2);
+  });
+
+  it('P5-W1-04 gives up after bounded replays, surfaces it and releases writes', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    const unresolved: string[] = [];
+    store.undoUnresolved.subscribe((failure) => unresolved.push(failure.action));
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    data.undos[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    await undoing;
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      scheduler.advance(60_000);
+      await flush();
+      expect(submissions(transport)).toHaveLength(1);
+      data.undos[attempt]?.answer.reject(apiError('NETWORK_ERROR'));
+      await flush();
+    }
+    expect(data.undos).toHaveLength(6);
+    expect(unresolved).toEqual(['undo']);
+    expect(submissions(transport)).toHaveLength(2);
+    scheduler.advance(120_000);
+    await flush();
+    expect(data.undos).toHaveLength(6);
+    // A later undo still replays the same identity.
+    const again = store.undo();
+    await flush();
+    expect(data.undos[6]?.body).toEqual(data.undos[0]?.body);
+    data.undos[6]?.answer.resolve(undoOf6());
+    expect(await again).toEqual({ ok: true, seq: 7 });
   });
 });
