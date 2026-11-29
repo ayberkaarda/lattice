@@ -55,11 +55,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/auth/logout/:
     post:
       operationId: auth_logout
-      description: Cookie-authenticated; always clears the cookie once the CSRF check
-        passes.
+      description: Cookie-authenticated; clears the cookie once the CSRF check passes
+        and the session is ended. A busy database (503) keeps the cookie; retry.
       parameters:
       - in: header
         name: X-Lattice-CSRF
@@ -83,6 +89,12 @@ paths:
         '204':
           description: No response body
         '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -152,6 +164,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/auth/password-reset/confirm/:
     post:
       operationId: auth_password_reset_confirm
@@ -188,6 +206,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -291,12 +315,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/auth/refresh/:
     post:
       operationId: auth_refresh
       description: Cookie-authenticated; requires an allowed Origin and the X-Lattice-CSRF
         header. Replaying an older refresh token revokes the whole session. Any 401
-        clears the cookie.
+        clears the cookie; a busy database (503) keeps it.
       parameters:
       - in: header
         name: X-Lattice-CSRF
@@ -330,6 +360,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -382,6 +418,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/auth/verify-email/:
     post:
       operationId: auth_verify_email
@@ -422,6 +464,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -521,6 +569,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -1461,6 +1515,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/realtime/tickets/:
+    post:
+      operationId: realtime_tickets_create
+      description: Any member of the map's workspace. Returns an opaque one-time ticket
+        for ws/maps/{map_id}/?ticket=<ticket> or for auth.renew on an open socket
+        of that map. It is bound to the caller, the caller's session and the map,
+        expires after expires_in seconds and is consumed by its first use. MAP_ARCHIVED
+        (409) for an archived map.
+      tags:
+      - realtime
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketCreateRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedTicket'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/:
     get:
       operationId: workspaces_list
@@ -1565,6 +1692,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/{slug}/:
     get:
       operationId: workspaces_retrieve
@@ -1656,6 +1789,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -1850,6 +1989,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/workspaces/{slug}/invitations/{invitation_id}/:
     delete:
       operationId: invitations_destroy
@@ -1888,6 +2033,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: ''
         '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
           content:
             application/problem+json:
               schema:
@@ -2397,6 +2548,24 @@ components:
       description: |-
         * `editor` - Editor
         * `viewer` - Viewer
+    IssuedTicket:
+      additionalProperties: false
+      description: A one-time ticket for ``ws/maps/{map_id}/?ticket=<ticket>`` or
+        ``auth.renew``.
+      properties:
+        ticket:
+          pattern: ^[A-Za-z0-9_-]{43}$
+          title: Ticket
+          type: string
+        expires_in:
+          description: Seconds until the ticket expires unused.
+          title: Expires In
+          type: integer
+      required:
+      - ticket
+      - expires_in
+      title: IssuedTicket
+      type: object
     JsonExport:
       type: object
       description: 'A map exported as JSON: the snapshot format plus export metadata.'
@@ -4647,6 +4816,18 @@ components:
       - iris
       - orchid
       type: string
+    TicketCreateRequest:
+      additionalProperties: false
+      description: 'Body of ``POST realtime/tickets/``: the map the socket will open.'
+      properties:
+        map_id:
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Map Id
+          type: string
+      required:
+      - map_id
+      title: TicketCreate
+      type: object
     TokenRequest:
       type: object
       description: A one-time token from an email link.
