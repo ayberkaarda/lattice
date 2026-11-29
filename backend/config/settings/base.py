@@ -80,14 +80,16 @@ DATABASE_CONNECTION_OPTIONS: dict[str, object] = {
 }
 
 # psycopg connection pool. Django requires CONN_MAX_AGE = 0 with a pool; every
-# request borrows a connection and returns it when the request ends.
+# request borrows a connection and returns it when the request ends. The pool
+# belongs to one process: its size is LATTICE_DB_POOL_* per uvicorn worker and
+# per Celery child (docs/operations.md, "Sizing").
 DATABASES = {
     "default": {
         **ENV.database_settings(),
         "CONN_MAX_AGE": 0,
         "OPTIONS": {
             **DATABASE_CONNECTION_OPTIONS,
-            "pool": {"min_size": 1, "max_size": 10, "timeout": 5},
+            "pool": ENV.database_pool(),
         },
     },
 }

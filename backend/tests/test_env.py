@@ -260,3 +260,53 @@ def test_redis_url_rejects_options_that_would_fail_later(
     assert "LATTICE_REDIS_URL:" in message
     assert reason in message
     assert "hunter2" not in message
+
+
+@pytest.mark.usefixtures("environ")
+def test_database_pool_defaults_fit_one_process() -> None:
+    env = load_env(env_file=None)
+
+    assert env.db_pool_min_size == 1
+    assert env.db_pool_max_size == 10
+    assert env.db_pool_timeout == 5.0
+    assert env.database_pool() == {"min_size": 1, "max_size": 10, "timeout": 5.0}
+
+
+def test_database_pool_is_configurable(environ: pytest.MonkeyPatch) -> None:
+    environ.setenv("LATTICE_DB_POOL_MIN_SIZE", "0")
+    environ.setenv("LATTICE_DB_POOL_MAX_SIZE", "4")
+    environ.setenv("LATTICE_DB_POOL_TIMEOUT", "2.5")
+
+    assert load_env(env_file=None).database_pool() == {
+        "min_size": 0,
+        "max_size": 4,
+        "timeout": 2.5,
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "name", "reason"),
+    [
+        ({"LATTICE_DB_POOL_MAX_SIZE": "0"}, "LATTICE_DB_POOL_MAX_SIZE", "greater than or equal"),
+        ({"LATTICE_DB_POOL_MAX_SIZE": "1000"}, "LATTICE_DB_POOL_MAX_SIZE", "less than or equal"),
+        ({"LATTICE_DB_POOL_MIN_SIZE": "-1"}, "LATTICE_DB_POOL_MIN_SIZE", "greater than or equal"),
+        ({"LATTICE_DB_POOL_TIMEOUT": "0"}, "LATTICE_DB_POOL_TIMEOUT", "greater than 0"),
+        (
+            {"LATTICE_DB_POOL_MIN_SIZE": "5", "LATTICE_DB_POOL_MAX_SIZE": "4"},
+            "LATTICE_DB_POOL_MAX_SIZE",
+            "must not be below LATTICE_DB_POOL_MIN_SIZE",
+        ),
+    ],
+)
+def test_database_pool_rejects_impossible_sizes(
+    environ: pytest.MonkeyPatch, values: dict[str, str], name: str, reason: str
+) -> None:
+    for key, value in values.items():
+        environ.setenv(key, value)
+
+    with pytest.raises(ImproperlyConfigured) as caught:
+        load_env(env_file=None)
+
+    message = str(caught.value)
+    assert f"{name}:" in message
+    assert reason in message

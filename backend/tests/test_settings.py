@@ -69,6 +69,20 @@ def test_base_applies_database_url_options(monkeypatch: pytest.MonkeyPatch) -> N
     assert options["pool"] == {"min_size": 1, "max_size": 10, "timeout": 5}
 
 
+def test_base_pool_size_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    # With several uvicorn workers every process has its own pool, so the size
+    # is an operator setting (docs/operations.md, sizing).
+    monkeypatch.setenv("LATTICE_DB_POOL_MIN_SIZE", "2")
+    monkeypatch.setenv("LATTICE_DB_POOL_MAX_SIZE", "6")
+    monkeypatch.setenv("LATTICE_DB_POOL_TIMEOUT", "3")
+    monkeypatch.delitem(sys.modules, "config.settings.base")
+
+    fresh = importlib.import_module("config.settings.base")
+
+    options = fresh.DATABASES["default"]["OPTIONS"]
+    assert options["pool"] == {"min_size": 2, "max_size": 6, "timeout": 3.0}
+
+
 def test_test_settings_disable_pool() -> None:
     options = settings.DATABASES["default"]["OPTIONS"]
 
@@ -90,6 +104,19 @@ def test_production_settings_are_hardened(monkeypatch: pytest.MonkeyPatch) -> No
     assert prod.SESSION_COOKIE_SECURE is True
     assert prod.CSRF_COOKIE_SECURE is True
     assert prod.SECURE_REDIRECT_EXEMPT == [r"^healthz$", r"^readyz$"]
+
+
+def test_production_takes_the_scheme_from_the_trusted_proxy_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # uvicorn applies X-Forwarded-Proto to the ASGI scope only for the edge
+    # address (--forwarded-allow-ips). Django must not read the raw header as
+    # well, or a client that reaches the backend directly could forge HTTPS.
+    monkeypatch.setattr(base, "ENV", PRODUCTION_ENV)
+
+    prod = _fresh_import("config.settings.prod")
+
+    assert getattr(prod, "SECURE_PROXY_SSL_HEADER", None) is None
 
 
 @pytest.mark.parametrize("tty", [True, False])
