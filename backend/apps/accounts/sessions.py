@@ -32,6 +32,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from apps.accounts.locks import lock_active_sessions, lock_user
 from apps.accounts.models import AuthSession, RevokeReason, User
 from apps.accounts.signals import sessions_revoked
+from common.db import bounded_atomic
 from common.exceptions import DomainAuthenticationFailed, Reason
 
 if TYPE_CHECKING:
@@ -149,7 +150,7 @@ def create_session(user: User) -> IssuedTokens:
     # Login and password change call this while holding the user lock. Creating a
     # session cannot join a lock cycle on its own: it locks no existing row, and the
     # user KEY SHARE taken at commit only waits for a user lock holder to finish.
-    with transaction.atomic():
+    with bounded_atomic():
         session = AuthSession.objects.create(
             user=user,
             current_jti=uuid.uuid4(),
@@ -199,7 +200,7 @@ def rotate_session(raw: str | None) -> IssuedTokens:
     """Exchange a refresh token for new tokens, enforcing single use per family."""
     claims = decode_refresh_token(raw)
     reused = False
-    with transaction.atomic():
+    with bounded_atomic():
         # Lock order: user, then session (apps.accounts.locks).
         owner = lock_user(claims.user_id)
         session = (
@@ -259,7 +260,7 @@ def end_session(raw: str | None) -> uuid.UUID | None:
         claims = decode_refresh_token(raw)
     except InvalidRefreshToken:
         return None
-    with transaction.atomic():
+    with bounded_atomic():
         lock_user(claims.user_id)
         session = (
             AuthSession.objects.select_for_update()
@@ -274,7 +275,7 @@ def end_session(raw: str | None) -> uuid.UUID | None:
 
 def revoke_user_sessions(user: User, reason: RevokeReason) -> list[uuid.UUID]:
     """Revoke every active session of ``user`` (password reset or change)."""
-    with transaction.atomic():
+    with bounded_atomic():
         lock_user(user.pk)
         return _revoke(lock_active_sessions(user), reason, timezone.now())
 

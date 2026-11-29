@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from apps.accounts.locks import lock_user
 from apps.accounts.models import AccountToken, TokenPurpose, User
+from common.db import bounded_atomic
 from common.exceptions import DomainValidationError, Reason
 
 if TYPE_CHECKING:
@@ -57,7 +58,7 @@ def issue_account_token(user: User, purpose: TokenPurpose) -> str:
     Older open tokens of the same purpose stop working.
     """
     raw = secrets.token_urlsafe(TOKEN_BYTES)
-    with transaction.atomic():
+    with bounded_atomic():
         # Lock order: user first, so concurrent issuers and password changes serialise.
         if lock_user(user.pk) is None:
             raise User.DoesNotExist
