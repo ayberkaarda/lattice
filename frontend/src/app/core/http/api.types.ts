@@ -625,6 +625,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -687,6 +689,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -741,6 +745,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -809,6 +815,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -915,6 +923,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -988,6 +998,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1053,6 +1065,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1117,6 +1131,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1194,6 +1210,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1260,6 +1278,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1329,6 +1349,8 @@ export interface components {
             readonly client_id: string | null;
             /** Client Seq */
             readonly client_seq: number | null;
+            /** Created At */
+            readonly created_at: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

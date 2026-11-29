@@ -6,14 +6,27 @@ import type {
   Detail,
   Invitation,
   InvitationRole,
+  IssuedTicket,
   LoginResponse,
+  MapSnapshot,
+  MapSummary,
   Member,
+  NodeViewState,
+  OperationPage,
   Role,
   Schemas,
   User,
+  ViewState,
   Workspace,
 } from './api-schema';
 import type { KeysetPage } from './keyset';
+import type { CanonicalOperation } from '../ws/generated/messages';
+import {
+  validateCanonicalOperation,
+  validateLinkState,
+  validateNodeState,
+  validateSettings,
+} from '../ws/generated/validators';
 
 /**
  * Runtime shape checks for API responses. Every JSON body a client returns is checked here
@@ -158,3 +171,60 @@ export function parseWith<T>(guard: Guard<T>, what: string): (value: unknown) =>
 export function validated<T>(guard: Guard<T>, what: string): OperatorFunction<unknown, T> {
   return map(parseWith(guard, what));
 }
+
+const isCount: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
+const arrayOf =
+  (check: Check): Check =>
+  (value) =>
+    Array.isArray(value) && value.every(check);
+
+export const isMapSummary: Guard<MapSummary> = objectOf<MapSummary>({
+  id: isNonEmptyString,
+  workspace: isNonEmptyString,
+  title: isString,
+  settings: isRecord,
+  version: isCount,
+  node_count: isCount,
+  link_count: isCount,
+  archived_at: nullable(isString),
+  created_at: isString,
+  created_by: isString,
+  updated_at: isString,
+});
+
+export const isMapSummaryPage: Guard<KeysetPage<MapSummary>> = pageOf(isMapSummary);
+
+/** Nodes, links and settings are checked with the generated contract validators. */
+export const isMapSnapshot: Guard<MapSnapshot> = objectOf<MapSnapshot>({
+  map_id: isNonEmptyString,
+  version: isCount,
+  settings: (value) => validateSettings(value),
+  nodes: arrayOf((value) => validateNodeState(value)),
+  links: arrayOf((value) => validateLinkState(value)),
+});
+
+export const isCanonicalOperation: Guard<CanonicalOperation> = (
+  value: unknown,
+): value is CanonicalOperation => validateCanonicalOperation(value);
+
+export const isOperationPage: Guard<OperationPage> = objectOf<OperationPage>({
+  next: nullable(isString),
+  results: arrayOf(isCanonicalOperation),
+});
+
+export const isViewState: Guard<ViewState> = objectOf<ViewState>({
+  collapsed: arrayOf(isNonEmptyString),
+});
+
+export const isNodeViewState: Guard<NodeViewState> = objectOf<NodeViewState>({
+  node_id: isNonEmptyString,
+  collapsed: isBoolean,
+});
+
+/** Tickets are 43-character unpadded base64url strings; anything else is never put in a URL. */
+const TICKET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export const isIssuedTicket: Guard<IssuedTicket> = objectOf<IssuedTicket>({
+  ticket: (value) => typeof value === 'string' && TICKET_PATTERN.test(value),
+  expires_in: isCount,
+});

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, get_args
 
@@ -150,6 +151,29 @@ class TestIdentifiers:
         assert not re.fullmatch(schemas.UUID7_PATTERN, str(uuid.uuid4()))
 
 
+class TestTimestamps:
+    def test_utc_instants_keep_six_fractional_digits(self) -> None:
+        value = datetime(2026, 11, 29, 10, 15, 30, 123456, tzinfo=UTC)
+        assert schemas.format_timestamp(value) == "2026-11-29T10:15:30.123456Z"
+        whole = datetime(2026, 11, 29, 10, 15, 30, tzinfo=UTC)
+        assert schemas.format_timestamp(whole) == "2026-11-29T10:15:30.000000Z"
+
+    def test_other_offsets_are_converted_to_utc(self) -> None:
+        istanbul = timezone(timedelta(hours=3))
+        value = datetime(2026, 11, 29, 0, 30, 0, 5, tzinfo=istanbul)
+        assert schemas.format_timestamp(value) == "2026-11-28T21:30:00.000005Z"
+
+    def test_naive_datetimes_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            schemas.format_timestamp(datetime(2026, 11, 29, 10, 15))  # noqa: DTZ001
+
+    def test_formatted_values_match_the_pattern_and_parse_back(self) -> None:
+        value = datetime(1999, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+        text = schemas.format_timestamp(value)
+        assert re.fullmatch(schemas.TIMESTAMP_PATTERN, text)
+        assert datetime.fromisoformat(text) == value
+
+
 class TestPatches:
     def test_null_in_a_patch_means_remove(self) -> None:
         payload = schemas.NodeUpdateStylePayload.model_validate(
@@ -229,6 +253,7 @@ class TestModels:
             "client_seq": None,
             "undo_of_seq": 1,
             "redo_of_seq": None,
+            "created_at": "2026-11-29T10:15:30.000000Z",
             "kind": "link.update",
             "result": {"version": 3},
         }

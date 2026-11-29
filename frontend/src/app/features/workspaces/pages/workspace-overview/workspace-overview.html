@@ -4,12 +4,142 @@
       <h2 id="maps-heading" class="section-title" i18n="@@workspaces.overview.maps.heading">
         Maps
       </h2>
-      <span class="pill" i18n="@@workspaces.overview.maps.status">Not available yet</span>
+      @if (canCreate() && !maps.isEmpty()) {
+        <button appButton [variant]="'primary'" [size]="'sm'" (click)="newMap()">
+          <app-icon name="plus" />
+          <span i18n="@@workspaces.overview.maps.new">New map</span>
+        </button>
+      }
     </div>
-    <p class="maps-text" i18n="@@workspaces.overview.maps.text">
-      Mind maps are not part of Lattice yet. When they arrive they will live here, and the members
-      and roles you set up now will apply to them.
-    </p>
+
+    @switch (maps.status()) {
+      @case ('error') {
+        <div class="maps-note">
+          <p class="inline-error" role="alert" i18n="@@workspaces.overview.maps.error">
+            Maps could not be loaded.
+          </p>
+          <button
+            appButton
+            [size]="'sm'"
+            (click)="reloadMaps()"
+            i18n="@@workspaces.overview.maps.retry"
+          >
+            Try again
+          </button>
+        </div>
+      }
+      @case ('ready') {
+        @if (maps.isEmpty()) {
+          <div class="maps-empty">
+            <svg class="empty-mark" viewBox="0 0 64 40" aria-hidden="true" focusable="false">
+              <path
+                class="empty-lines"
+                d="M24 20C33 20 33 8 42 8M24 20C33 20 33 32 42 32M24 20h18"
+              />
+              <rect class="empty-root" x="4" y="13" width="20" height="14" rx="7" />
+              <rect class="empty-node" x="42" y="3" width="18" height="10" rx="4" />
+              <rect class="empty-node" x="42" y="15" width="18" height="10" rx="4" />
+              <rect class="empty-node" x="42" y="27" width="18" height="10" rx="4" />
+            </svg>
+            <h3 class="empty-title" i18n="@@workspaces.overview.maps.empty.heading">No maps yet</h3>
+            @if (canCreate()) {
+              <p class="muted" i18n="@@workspaces.overview.maps.empty.editor">
+                Start with one central idea and branch out from there. Everyone in the workspace can
+                open it, and editors can work on it with you live.
+              </p>
+              <button appButton [variant]="'primary'" (click)="newMap()">
+                <app-icon name="plus" />
+                <span i18n="@@workspaces.overview.maps.empty.create">Create the first map</span>
+              </button>
+            } @else {
+              <p class="muted" i18n="@@workspaces.overview.maps.empty.viewer">
+                Maps that owners and editors create here will show up in this list.
+              </p>
+            }
+          </div>
+        } @else {
+          <ul class="map-list" role="list">
+            @for (map of maps.items(); track map.id) {
+              <li class="map-row">
+                <a class="map-card" [routerLink]="mapLink(map.id)">
+                  <span class="map-glyph" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" focusable="false">
+                      <path
+                        d="M4.5 8a1.75 1.75 0 1 0 0 .01M11.5 3.75a1.5 1.5 0 1 0 0 .01M11.5 12.25a1.5 1.5 0 1 0 0 .01M6.1 7.2l3.9-2.6M6.1 8.8l3.9 2.6"
+                      />
+                    </svg>
+                  </span>
+                  <span class="map-body">
+                    <span class="map-title">{{ map.title }}</span>
+                    <span class="map-meta">
+                      <span>{{ nodeCount(map.node_count) }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span i18n="@@workspaces.overview.maps.updated"
+                        >Updated {{ map.updated_at | relativeTime: now }}</span
+                      >
+                    </span>
+                  </span>
+                  <app-icon class="map-chevron" name="chevron-right" />
+                </a>
+                @if (canArchive()) {
+                  <button
+                    appButton
+                    class="map-actions"
+                    [variant]="'ghost'"
+                    [size]="'sm'"
+                    iconOnly
+                    [loading]="maps.busy().has(map.id)"
+                    [appMenuTrigger]="actions.menu"
+                    [attr.aria-label]="actionsLabel(map.title)"
+                  >
+                    <app-icon name="more" />
+                  </button>
+                  <app-menu #actions (itemSelected)="archive(map)">
+                    <div appMenuItem value="archive" i18n="@@workspaces.overview.maps.archive">
+                      Archive map
+                    </div>
+                  </app-menu>
+                }
+              </li>
+            }
+          </ul>
+          @if (maps.hasMore() || maps.moreError()) {
+            <div class="more">
+              @if (maps.moreError()) {
+                <p class="inline-error" role="alert" i18n="@@workspaces.overview.maps.moreError">
+                  More maps could not be loaded.
+                </p>
+              }
+              <button
+                appButton
+                [size]="'sm'"
+                [loading]="maps.loadingMore()"
+                (click)="loadMoreMaps()"
+                i18n="@@workspaces.overview.maps.loadMore"
+              >
+                Show more maps
+              </button>
+            </div>
+          }
+        }
+      }
+      @default {
+        <p class="visually-hidden" role="status" i18n="@@workspaces.overview.maps.loading">
+          Loading maps…
+        </p>
+        <ul class="map-list" role="list" aria-hidden="true">
+          @for (item of skeletons; track item) {
+            <li class="map-card map-card--skeleton">
+              <span class="skeleton glyph-skeleton"></span>
+              <span class="map-body">
+                <span class="skeleton line-skeleton"></span>
+                <span class="skeleton line-skeleton line-skeleton--short"></span>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    }
   </section>
 
   <div class="side">

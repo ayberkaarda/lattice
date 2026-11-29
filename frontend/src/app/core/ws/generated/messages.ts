@@ -6,7 +6,7 @@ export interface AuthRenewMessage {
   readonly type: "auth.renew";
 }
 
-/** An accepted operation as acknowledged, broadcast and replayed by catch-up. client_id and client_seq are null for server-created operations; undo_of_seq / redo_of_seq are set on undo and redo operations. */
+/** An accepted operation as acknowledged, broadcast and replayed by catch-up. client_id and client_seq are null for server-created operations; undo_of_seq / redo_of_seq are set on undo and redo operations; created_at is the commit time (RFC 3339, UTC, microseconds). */
 export type CanonicalOperation =
   | NodeCreateOperation
   | NodeUpdateTextOperation
@@ -75,6 +75,7 @@ export interface LinkCreateOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.create";
   readonly payload: LinkCreatePayload;
   readonly redo_of_seq: number | null;
@@ -115,6 +116,7 @@ export interface LinkDeleteOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.delete";
   readonly payload: LinkDeletePayload;
   readonly redo_of_seq: number | null;
@@ -150,6 +152,7 @@ export interface LinkRestoreOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.restore";
   readonly payload: LinkRestorePayload;
   readonly redo_of_seq: number | null;
@@ -195,6 +198,7 @@ export interface LinkUpdateOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.update";
   readonly payload: LinkUpdatePayload | LinkUpdateInversePayload;
   readonly redo_of_seq: number | null;
@@ -234,6 +238,7 @@ export interface MapUpdateSettingsOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "map.update_settings";
   readonly payload: MapUpdateSettingsPayload;
   readonly redo_of_seq: number | null;
@@ -265,6 +270,7 @@ export interface NodeCreateOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.create";
   readonly payload: NodeCreatePayload;
   readonly redo_of_seq: number | null;
@@ -307,6 +313,7 @@ export interface NodeDeleteOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.delete";
   readonly payload: NodeDeletePayload;
   readonly redo_of_seq: number | null;
@@ -351,6 +358,7 @@ export interface NodeMoveOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.move";
   readonly payload: NodeMovePayload;
   readonly redo_of_seq: number | null;
@@ -399,6 +407,7 @@ export interface NodeRestoreOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.restore";
   readonly payload: NodeRestorePayload;
   readonly redo_of_seq: number | null;
@@ -442,6 +451,7 @@ export interface NodeUpdateStyleOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.update_style";
   readonly payload: NodeUpdateStylePayload;
   readonly redo_of_seq: number | null;
@@ -487,6 +497,7 @@ export interface NodeUpdateTextOperation {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.update_text";
   readonly payload: NodeUpdateTextPayload | NodeUpdateTextInversePayload;
   readonly redo_of_seq: number | null;
@@ -529,6 +540,7 @@ export interface OpBroadcastLinkCreate {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.create";
   readonly payload: LinkCreatePayload;
   readonly redo_of_seq: number | null;
@@ -543,6 +555,7 @@ export interface OpBroadcastLinkDelete {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.delete";
   readonly payload: LinkDeletePayload;
   readonly redo_of_seq: number | null;
@@ -557,6 +570,7 @@ export interface OpBroadcastLinkRestore {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.restore";
   readonly payload: LinkRestorePayload;
   readonly redo_of_seq: number | null;
@@ -571,6 +585,7 @@ export interface OpBroadcastLinkUpdate {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "link.update";
   readonly payload: LinkUpdatePayload | LinkUpdateInversePayload;
   readonly redo_of_seq: number | null;
@@ -585,6 +600,7 @@ export interface OpBroadcastMapUpdateSettings {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "map.update_settings";
   readonly payload: MapUpdateSettingsPayload;
   readonly redo_of_seq: number | null;
@@ -613,6 +629,7 @@ export interface OpBroadcastNodeCreate {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.create";
   readonly payload: NodeCreatePayload;
   readonly redo_of_seq: number | null;
@@ -627,6 +644,7 @@ export interface OpBroadcastNodeDelete {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.delete";
   readonly payload: NodeDeletePayload;
   readonly redo_of_seq: number | null;
@@ -641,6 +659,7 @@ export interface OpBroadcastNodeMove {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.move";
   readonly payload: NodeMovePayload;
   readonly redo_of_seq: number | null;
@@ -655,6 +674,7 @@ export interface OpBroadcastNodeRestore {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.restore";
   readonly payload: NodeRestorePayload;
   readonly redo_of_seq: number | null;
@@ -669,6 +689,7 @@ export interface OpBroadcastNodeUpdateStyle {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.update_style";
   readonly payload: NodeUpdateStylePayload;
   readonly redo_of_seq: number | null;
@@ -683,6 +704,7 @@ export interface OpBroadcastNodeUpdateText {
   readonly actor_id: string;
   readonly client_id: string | null;
   readonly client_seq: number | null;
+  readonly created_at: string;
   readonly kind: "node.update_text";
   readonly payload: NodeUpdateTextPayload | NodeUpdateTextInversePayload;
   readonly redo_of_seq: number | null;

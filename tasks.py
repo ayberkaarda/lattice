@@ -261,6 +261,7 @@ def test(_: argparse.Namespace, env: dict[str, str]) -> None:
         [
             lambda: run((*UV_BACKEND, "pytest"), backend_env),
             lambda: npm("test", env),
+            lambda: npm("test:browser", env),
             lambda: npm("test", env, CODEGEN),
         ]
     )

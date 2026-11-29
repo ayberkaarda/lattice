@@ -1,0 +1,183 @@
+/* The palette sits in the upper part of the screen, where the eye already is. */
+:host {
+  display: block;
+  margin-block-end: min(18vh, 10rem);
+}
+
+.palette {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-block-size: min(32rem, calc(100dvh - 4rem));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-3);
+  color: var(--color-text);
+  overflow: hidden;
+  animation: lt-palette-in var(--duration-base) var(--ease-enter);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.glass {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 3.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* The whole search row is the field; its focus is shown by the caret and the palette itself. */
+.input:focus-visible {
+  outline: none;
+}
+
+.search:has(.input:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--color-focus);
+}
+
+.results {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  min-block-size: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.results:empty {
+  display: none;
+}
+
+.option {
+  display: grid;
+  gap: var(--space-0);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--color-surface-hover);
+}
+
+.option[data-active='true'] {
+  background: var(--color-accent-soft);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.label {
+  overflow: hidden;
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+mark {
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folded {
+  flex: none;
+  color: var(--color-warning-text);
+}
+
+.empty {
+  padding: var(--space-5) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.keys {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.keys kbd + kbd {
+  margin-inline-start: calc(-1 * var(--space-0));
+}
+
+@media (max-width: 30rem) {
+  :host {
+    margin-block-end: 0;
+  }
+
+  .keys {
+    display: none;
+  }
+}
+
+@keyframes lt-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-2 * var(--motion-distance))) scale(0.99);
+  }
+}

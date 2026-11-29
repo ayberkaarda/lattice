@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -10,7 +12,7 @@ from django.utils import timezone
 
 from apps.maps.models import Node
 from apps.operations.models import Operation
-from apps.operations.schemas import OPERATION_ADAPTER
+from apps.operations.schemas import OPERATION_ADAPTER, TIMESTAMP_PATTERN, format_timestamp
 from apps.operations.selectors import CATCH_UP_LIMIT
 from apps.operations.tests.helpers import create_node, new_id
 from apps.operations.throttles import OperationThrottle
@@ -64,6 +66,25 @@ def test_submit_returns_the_canonical_operation(api_client: APIClient, ops_world
     assert operation["result"]["node"]["position"]
     assert "inverse" not in operation
     assert "preimage" not in operation
+
+
+def test_canonical_operations_carry_the_commit_time(
+    api_client: APIClient, ops_world: OpsWorld
+) -> None:
+    before = timezone.now()
+    body = _create_body(ops_world)
+
+    submitted = api_client.post(_url(ops_world), body, **auth(ops_world.editor)).json()
+    replayed = api_client.post(_url(ops_world), body, **auth(ops_world.editor)).json()
+    listed = api_client.get(_url(ops_world, "?since=0"), **auth(ops_world.viewer)).json()
+
+    stored = Operation.objects.get(map_id=ops_world.map.pk, seq=1).created_at
+    assert submitted["created_at"] == format_timestamp(stored)
+    assert re.fullmatch(TIMESTAMP_PATTERN, submitted["created_at"])
+    assert before <= datetime.fromisoformat(submitted["created_at"]) <= timezone.now()
+    # Replays, catch-up and history all serve the time of the original commit.
+    assert replayed["created_at"] == submitted["created_at"]
+    assert listed["results"][0]["created_at"] == submitted["created_at"]
 
 
 def test_resubmission_is_answered_from_the_log(api_client: APIClient, ops_world: OpsWorld) -> None:

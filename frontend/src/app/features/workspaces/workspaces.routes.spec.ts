@@ -34,6 +34,14 @@ async function flush(harness: RouterTestingHarness): Promise<void> {
   await settle();
   await harness.fixture.whenStable();
   await settle();
+  // The overview lists the workspace's maps; these route tests answer with an empty list.
+  for (const request of TestBed.inject(HttpTestingController).match((candidate) =>
+    candidate.url.endsWith('/maps/'),
+  )) {
+    request.flush(page([]));
+  }
+  await settle();
+  await harness.fixture.whenStable();
 }
 
 async function openWorkspace(role: Role, members = team(role)) {
@@ -71,11 +79,11 @@ describe('workspace routes', () => {
     expect(tabs()).toEqual(['Overview', 'Members']);
   });
 
-  it('says honestly that maps are not available yet', async () => {
+  it('offers an editor the first map when the workspace has none', async () => {
     await openWorkspace('editor');
     expect(screen.getByRole('heading', { name: 'Maps' })).toBeTruthy();
-    expect(screen.getByText('Not available yet')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /map/i })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'No maps yet' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create the first map' })).toBeTruthy();
     expect(screen.getByText(/Edits maps and sees who else/)).toBeTruthy();
     expect(screen.getByText('4 members')).toBeTruthy();
     expect(screen.getByText('Free')).toBeTruthy();

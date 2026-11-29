@@ -1,0 +1,95 @@
+<div class="palette">
+  <h2 class="visually-hidden" [id]="titleId" i18n="@@mapEditor.palette.title">Jump to a node</h2>
+
+  <div class="search">
+    <svg class="glass" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M7 2.75a4.25 4.25 0 1 0 0 8.5a4.25 4.25 0 1 0 0-8.5zM10.2 10.2l3.3 3.3" />
+    </svg>
+    <input
+      ngCombobox
+      #combobox="ngCombobox"
+      class="input"
+      type="text"
+      autocomplete="off"
+      spellcheck="false"
+      [alwaysExpanded]="true"
+      [(value)]="query"
+      placeholder="Search nodes by text"
+      i18n-placeholder="@@mapEditor.palette.placeholder"
+      aria-label="Search nodes"
+      i18n-aria-label="@@mapEditor.palette.searchLabel"
+      (keydown.escape)="close()"
+    />
+  </div>
+
+  <ng-template ngComboboxPopup [combobox]="combobox">
+    <div
+      ngComboboxWidget
+      ngListbox
+      #listbox="ngListbox"
+      class="results"
+      tabindex="-1"
+      [focusMode]="'activedescendant'"
+      [selectionMode]="'explicit'"
+      [activeDescendant]="listbox.activeDescendant()"
+      [value]="[]"
+      (valueChange)="pick($event)"
+      aria-label="Matching nodes"
+      i18n-aria-label="@@mapEditor.palette.results"
+    >
+      @for (result of results(); track result.entry.id) {
+        <div ngOption class="option" [value]="result.entry.id" [label]="result.entry.label">
+          <!-- Parts are elements, so no whitespace creeps in between them. -->
+          <span class="label">
+            @for (part of result.parts; track $index) {
+              @if (part.match) {
+                <mark>{{ part.text }}</mark>
+              } @else {
+                <span>{{ part.text }}</span>
+              }
+            }
+          </span>
+          @if (result.entry.path.length > 0 || result.entry.hidden) {
+            <span class="meta">
+              @if (result.entry.path.length > 0) {
+                <span class="path">{{ result.entry.path.slice(-3).join(' › ') }}</span>
+              }
+              @if (result.entry.hidden) {
+                <span class="folded" i18n="@@mapEditor.palette.folded">in a folded branch</span>
+              }
+            </span>
+          }
+        </div>
+      }
+    </div>
+  </ng-template>
+
+  @if (count() === 0) {
+    <p class="empty" aria-hidden="true">{{ announcement() }}</p>
+  }
+
+  <p class="visually-hidden" role="status">{{ announcement() }}</p>
+
+  <footer class="foot" aria-hidden="true">
+    <span class="count">
+      @if (count() > 0) {
+        {{ announcement() }}
+      }
+    </span>
+    <span class="keys">
+      <span
+        ><kbd i18n="@@mapEditor.palette.keys.up">↑</kbd
+        ><kbd i18n="@@mapEditor.palette.keys.down">↓</kbd>
+        <span i18n="@@mapEditor.palette.keys.move">move</span></span
+      >
+      <span
+        ><kbd i18n="@@mapEditor.palette.keys.enter">Enter</kbd>
+        <span i18n="@@mapEditor.palette.keys.jump">jump</span></span
+      >
+      <span
+        ><kbd i18n="@@mapEditor.palette.keys.esc">Esc</kbd>
+        <span i18n="@@mapEditor.palette.keys.close">close</span></span
+      >
+    </span>
+  </footer>
+</div>

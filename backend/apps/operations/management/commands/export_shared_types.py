@@ -37,7 +37,8 @@ _SUBMISSION_DOC: Final = (
 _OPERATION_DOC: Final = (
     "An accepted operation as acknowledged, broadcast and replayed by catch-up. "
     "client_id and client_seq are null for server-created operations; "
-    "undo_of_seq / redo_of_seq are set on undo and redo operations."
+    "undo_of_seq / redo_of_seq are set on undo and redo operations; "
+    "created_at is the commit time (RFC 3339, UTC, microseconds)."
 )
 _INVERSE_DOC: Final = (
     "The {kind, payload} stored in Operation.inverse; undo and redo apply it as a new operation."

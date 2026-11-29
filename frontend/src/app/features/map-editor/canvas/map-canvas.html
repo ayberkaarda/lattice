@@ -1,0 +1,224 @@
+<svg
+  #svg
+  class="surface"
+  xmlns="http://www.w3.org/2000/svg"
+  aria-hidden="true"
+  focusable="false"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp($event)"
+  (pointercancel)="onPointerUp($event)"
+  (pointerleave)="onPointerLeave($event)"
+  (wheel)="onWheel($event)"
+  (click)="onClick($event)"
+  (dblclick)="onDoubleClick($event)"
+>
+  <defs>
+    <pattern
+      [attr.id]="gridId"
+      width="24"
+      height="24"
+      [attr.patternUnits]="'userSpaceOnUse'"
+      [attr.patternTransform]="transform()"
+    >
+      <circle class="grid-dot" cx="12" cy="12" r="1.1" />
+    </pattern>
+    <marker
+      [attr.id]="arrowId"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="9"
+      markerHeight="9"
+      [attr.markerUnits]="'userSpaceOnUse'"
+      [attr.orient]="'auto-start-reverse'"
+    >
+      <path class="arrow" d="M1.5 1.25 8.5 5l-7 3.75" />
+    </marker>
+  </defs>
+
+  @if (showGrid()) {
+    <rect class="grid" width="100%" height="100%" [attr.fill]="gridFill" />
+  }
+
+  <g class="world" [attr.transform]="transform()">
+    <g class="edges">
+      @for (edge of visibleEdges(); track edge.id) {
+        <path class="edge" [attr.data-depth]="edge.depth > 2 ? 3 : edge.depth" [attr.d]="edge.d" />
+      }
+    </g>
+
+    <g class="links">
+      @for (link of visibleLinks(); track link.id) {
+        <path class="link" [attr.d]="link.d" [attr.marker-end]="arrowRef" />
+      }
+    </g>
+
+    <g class="marks">
+      @for (mark of marks(); track mark.key) {
+        <rect
+          class="mark"
+          [style.--cat]="mark.color"
+          [attr.x]="mark.node.rect.x - 5"
+          [attr.y]="mark.node.rect.y - 5"
+          [attr.width]="mark.node.rect.w + 10"
+          [attr.height]="mark.node.rect.h + 10"
+          [attr.rx]="mark.node.radius + 5"
+        />
+      }
+    </g>
+
+    @if (dropMark(); as drop) {
+      <rect
+        class="drop"
+        [class.is-invalid]="!drop.valid"
+        [attr.x]="drop.x"
+        [attr.y]="drop.y"
+        [attr.width]="drop.w"
+        [attr.height]="drop.h"
+        [attr.rx]="drop.r"
+      />
+    }
+
+    <g class="nodes">
+      @for (node of visibleNodes(); track node.id) {
+        <g
+          class="node"
+          [attr.data-node-id]="node.id"
+          [attr.data-variant]="node.variant"
+          [class.is-selected]="selection().has(node.id)"
+          [class.is-highlighted]="highlight().has(node.id)"
+          [class.is-editing]="editingNodeId() === node.id"
+          [class.is-dragging]="draggingId() === node.id"
+          [class.has-color]="node.color !== null"
+          [style.--node-color]="node.color"
+          [attr.transform]="node.transform"
+        >
+          @if (highlight().has(node.id)) {
+            <rect
+              class="halo"
+              x="-7"
+              y="-7"
+              [attr.width]="node.rect.w + 14"
+              [attr.height]="node.rect.h + 14"
+              [attr.rx]="node.radius + 7"
+            />
+          }
+          @if (selection().has(node.id)) {
+            <rect
+              class="ring"
+              x="-4"
+              y="-4"
+              [attr.width]="node.rect.w + 8"
+              [attr.height]="node.rect.h + 8"
+              [attr.rx]="node.radius + 4"
+            />
+          }
+          <rect
+            class="box"
+            [attr.width]="node.rect.w"
+            [attr.height]="node.rect.h"
+            [attr.rx]="node.radius"
+          />
+          @if (showText()) {
+            @if (node.iconPath !== null) {
+              <path class="icon" [attr.d]="node.iconPath" [attr.transform]="node.iconTransform" />
+            }
+            <text class="label">
+              @for (line of node.lines; track $index) {
+                <tspan [attr.x]="node.textX" [attr.y]="line.y">{{ line.text }}</tspan>
+              }
+            </text>
+          } @else {
+            <rect
+              class="lod"
+              x="10"
+              [attr.y]="node.rect.h / 2 - 4"
+              [attr.width]="node.rect.w > 20 ? node.rect.w - 20 : 0"
+              height="8"
+              rx="4"
+            />
+          }
+          @if (node.hasChildren && showText()) {
+            <g
+              class="toggle"
+              [class.is-collapsed]="node.collapsed"
+              [attr.data-toggle-id]="node.id"
+              [attr.transform]="'translate(' + node.toggleX + ' ' + node.toggleY + ')'"
+            >
+              @if (node.collapsed) {
+                <rect
+                  class="toggle-shape"
+                  [attr.x]="-node.toggleWidth / 2"
+                  y="-9"
+                  [attr.width]="node.toggleWidth"
+                  height="18"
+                  rx="9"
+                />
+                <text class="toggle-count">{{ node.toggleLabel }}</text>
+              } @else {
+                <circle class="toggle-shape" r="8" />
+                <path class="toggle-glyph" d="M-3.5 0h7" />
+              }
+              <circle class="toggle-hit" r="14" />
+            </g>
+          }
+        </g>
+      }
+    </g>
+
+    @if (linkLine(); as line) {
+      <path class="link link-draft" [attr.d]="line" [attr.marker-end]="arrowRef" />
+    }
+
+    <g class="link-labels">
+      @if (showText()) {
+        @for (link of visibleLinks(); track link.id) {
+          @if (link.label !== null) {
+            <g class="link-label">
+              <rect
+                [attr.x]="link.label.x"
+                [attr.y]="link.label.y"
+                [attr.width]="link.label.w"
+                [attr.height]="link.label.h"
+                rx="6"
+              />
+              <text>
+                @for (line of link.label.lines; track $index) {
+                  <tspan
+                    [attr.x]="link.label.x + link.label.w / 2"
+                    [attr.y]="link.label.y + line.y"
+                  >
+                    {{ line.text }}
+                  </tspan>
+                }
+              </text>
+            </g>
+          }
+        }
+      }
+    </g>
+  </g>
+</svg>
+
+<div class="cursors" aria-hidden="true">
+  @for (cursor of screenCursors(); track cursor.id) {
+    <div
+      class="cursor"
+      [style.--cat]="cursor.color"
+      [style.--cat-on]="cursor.onColor"
+      [style.transform]="cursor.transform"
+    >
+      <svg class="cursor-arrow" viewBox="0 0 16 16" focusable="false">
+        <path d="M2.5 1.75 13 7.4l-4.6 1.15-2.15 4.7z" />
+      </svg>
+      <span class="cursor-name">{{ cursor.name }}</span>
+    </div>
+  }
+</div>
+
+@if (ghost(); as ghost) {
+  <div class="ghost" aria-hidden="true" [style.transform]="ghost.transform">{{ ghost.text }}</div>
+}
+
+<ng-content />

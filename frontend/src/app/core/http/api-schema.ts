@@ -1,4 +1,5 @@
 import type { components, operations, paths } from './api.types';
+import type { CanonicalOperation, LinkState, NodeState, Settings } from '../ws/generated/messages';
 
 /** Every schema from the OpenAPI contract, keyed by its component name. */
 export type Schemas = components['schemas'];
@@ -67,3 +68,33 @@ type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer R
 export type PathArgs<P extends string> = [ParamNames<P>] extends [never]
   ? []
   : [params: Readonly<Record<ParamNames<P>, string>>];
+
+export type MapSummary = Schemas['Map'];
+export type MapWriteRequest = Schemas['MapWriteRequest'];
+export type MapUpdateRequest = Schemas['PatchedMapWriteRequest'];
+export type MapDuplicateRequest = Schemas['MapDuplicateRequest'];
+export type MapListQuery = QueryOf<'maps_list'>;
+export type ViewState = Schemas['ViewState'];
+export type NodeViewState = Schemas['NodeViewState'];
+export type IssuedTicket = Schemas['IssuedTicket'];
+export type UndoRedoRequest = Schemas['UndoRedoRequestRequest'];
+/** Format of `GET maps/{map_id}/export/?kind=`. */
+export type ExportKind = QueryOf<'maps_export'>['kind'];
+
+/**
+ * `GET maps/{map_id}/snapshot/` with the node, link and settings shapes of the shared
+ * realtime types, so the snapshot and the operations that follow it use one vocabulary.
+ */
+export interface MapSnapshot {
+  readonly map_id: string;
+  readonly version: number;
+  readonly settings: Settings;
+  readonly nodes: readonly NodeState[];
+  readonly links: readonly LinkState[];
+}
+
+/** One page of `GET maps/{map_id}/operations/`: `?since=` ascending or `?before=` newest first. */
+export interface OperationPage {
+  readonly next: string | null;
+  readonly results: readonly CanonicalOperation[];
+}

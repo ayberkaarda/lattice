@@ -2,7 +2,7 @@
 
 ## Current state
 
-Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions), workspaces (members, roles, invitations), and mind maps with an append-only operation log, undo and redo, exports, and realtime map collaboration, behind a REST API under `/api/v1/`, plus a WebSocket endpoint and health endpoints. The Angular app provides the screens for accounts and workspaces (sign-in, registration, email verification, password reset, account settings, workspaces, members, invitations), served in the test stack by an nginx edge; it has no map editor screens, although its generated API types and message validators cover the map and realtime contracts.
+Lattice is a monorepo containing a Django backend, an Angular frontend, service definitions, and API contract tooling. The backend implements accounts (authentication and sessions), workspaces (members, roles, invitations), and mind maps with an append-only operation log, undo and redo, exports, and realtime map collaboration, behind a REST API under `/api/v1/`, plus a WebSocket endpoint and health endpoints. The Angular app provides the screens for accounts and workspaces (sign-in, registration, email verification, password reset, account settings, workspaces, members, invitations), served in the test stack by an nginx edge; and a map editor: a workspace's maps are listed in its overview, and each opens in a realtime SVG canvas with inline editing, keyboard shortcuts, collaborators' presence, history, a command palette, an accessible outline, and PNG, Markdown, and JSON export.
 
 ## Components
 
@@ -178,7 +178,7 @@ The socket sends `hello` with its connection id, map version, role, and presence
 
 Presence is stored per connection in Redis with a 30-second field expiry refreshed by updates and pings; stale connections therefore disappear without a sweeper. Cursor state is broadcast but not stored. Per-user and per-map revocation tokens are opaque random values rewritten on each revocation. A missing token is unknown and forces a PostgreSQL re-read; every content frame, including `hello`, passes its authorization gate immediately before sending. Hello is rebuilt after an authorization re-read, and three changing re-reads close the socket with 1013. A process death between commit and token rewrite is covered only by the 60-second refresh; a frame already past its gate can still be sent. The socket measures its 150-second lease from before each acquire or refresh call, conservatively relative to Redis expiry. The watchdog closes with 1013 if confirmation arrives after the deadline; the authorization gate rechecks the lease after its awaits, and submissions and presence relays recheck before applying or forwarding. Rate-limit responses include a retry delay; refusals within one second of the first refusal do not count toward the 4429 abuse close. A refusal run ends only after no refusal for one second and after the advertised retry time has passed; admitted operations do not end or restart it. REST submit, undo, and redo re-check the live session in their transaction and return 401 after revocation or expiry. Channel-layer messages have capacity and expiry bounds; clients recover missed operation broadcasts using the map version and REST catch-up.
 
-The edge and development proxy forward `/ws` to the ASGI backend. The Angular application has no map editor UI yet. See [ADR 0015](adr/0015-realtime-tickets-and-revocation.md) for ticket and revocation decisions and [ADR 0016](adr/0016-shared-token-bucket.md) for shared operation and presence limits.
+The edge and development proxy forward `/ws` to the ASGI backend. The map editor connects through `MapSocketService` (see Frontend). See [ADR 0015](adr/0015-realtime-tickets-and-revocation.md) for ticket and revocation decisions and [ADR 0016](adr/0016-shared-token-bucket.md) for shared operation and presence limits.
 
 Every accounts and workspace transaction uses bounded lock and statement timeouts from `backend/common/db.py`; if a row stays busy or a statement times out, the request returns 503 `SERVICE_UNAVAILABLE`.
 
@@ -226,7 +226,20 @@ Source lives in `frontend/src/app`:
 - `core/auth` is the session layer (below).
 - `shared/ui` is the UI kit, `shared/theme` the theme service, `shell` the header and menus.
 - `features/auth` and `features/workspaces` hold the screens. Server state, loading, error, and paging state live in signal stores (`@ngrx/signals`); components read signals. `features/workspaces/roles.ts` mirrors the server's role/action matrix to hide or disable actions; the server stays the authority.
+- `features/map-editor` and `features/export` hold the map editor (below). `core/ws` is the realtime socket client.
 - Every page is lazy-loaded. User-visible strings use `$localize` with explicit ids; the source locale is `en`.
+
+### Map editor
+
+The editor is one lazy route. `provideMapEditor()` scopes a `MapSocketService`, the data ports, `ViewStateStore`, and `MapStore` to the page, so leaving the map closes the socket. The reasoning behind the client model and the canvas is in ADR 0017.
+
+- **Store, queue, and reducer.** `MapStore` (`@ngrx/signals`) keeps the canonical document (the last server-confirmed state) and the pending local intents. `OpsQueue` is a framework-free class that sends one submission at a time, fills in `prev_version` and `base_seq`, buffers inbound operations by `seq`, drops duplicates, and starts a catch-up when a gap lasts 500 ms or a watermark is ahead. A pure reducer applies canonical operations (`applyCanonical`) and optimistic intents (`applyIntent`); the shown document is the canonical one with the pending intents replayed on top. Rejections follow the protocol: a newer `current` is merged, transient errors resend the identical body after a delay, `FORBIDDEN` and `MAP_ARCHIVED` block writes, and `STALE_MAP` or `INCOMPATIBLE` reload the snapshot and rebase. Collapse is per-user view state, written optimistically through `ViewStateStore` and never an operation.
+- **Socket service.** `MapSocketService` fetches a single-use ticket, opens the WebSocket, validates every inbound message with the generated validators, and reconnects with backoff. It ends at `stopped` when the server refuses the map for good (4401 after a refresh, 4403, 4410). An adapter turns it into the store's `MapTransport` port, which also carries connection events; on reconnect the store catches up before it resends pending work.
+- **Canvas and layouts.** The tree and radial layouts are pure functions over measured boxes. Text is measured with a canvas, using the fonts the page loads and caches bounded per editor session. `buildScene` turns the visible tree into geometry (wrapped lines, edges as cubic curves, cross-links with label boxes). The canvas is one `<svg>` with a pan-zoom group; nodes outside the viewport (plus a margin) are culled, text is replaced by a bar at low zoom, and wheel, drag, and pinch input is applied once per animation frame. Colors and icons come from allowlists, never from raw style strings.
+- **Editing and shortcuts.** Double click or F2 opens a textarea over the node; Enter, Tab, arrows, Delete, `L` for link mode, drag and drop for moving, and Ctrl/Cmd+Z, Y for undo and redo go through store methods. Single-key shortcuts act only on key presses made on the canvas itself. There is no keyboard trap: Tab and Shift+Tab without a selection, and Shift+Tab with one, always move focus on, and Escape clears the selection first. A `?` panel lists the shortcuts and this exit.
+- **Export.** The dialog offers PNG, Markdown, and JSON. Markdown and JSON are downloaded from the export endpoint. PNG is drawn entirely in the browser: the SVG is cloned with computed styles written as presentation attributes (so the CSP is not involved), the fonts it uses are embedded as `data:` URLs, and the clone is drawn to a canvas at up to 2x, reduced to stay under browser size limits. The image works offline.
+- **Presence and history.** Other connections appear as avatar chips, remote cursors with name chips, and outlines on the nodes they select or edit, in a color derived from the user id. Presence entries expire after 30 seconds without an update. The history panel pages the operation log newest first (`operations/?before=`), groups it by person and minute using each operation's `created_at`, and highlights the nodes an entry touched. Undo and redo call the REST endpoints once the queue is idle.
+- **Accessibility.** The SVG is hidden from assistive technology. A visually hidden outline (an `@angular/aria` tree with roving focus and typeahead) mirrors the visible nodes, follows the canvas selection, and appears as a small panel while focused. The command palette (Ctrl/Cmd+K) is a combobox that selects a node and centers it, opening folded branches on the way. State changes such as saving, offline, and rejected changes are announced through a banner and toasts.
 
 ### Session in the browser
 
@@ -250,6 +263,7 @@ Guards are applied per group as `canMatch`, so a page the user may not open neve
 | `/invitations/accept` | signed in | accept an invitation (token in the fragment) |
 | `/workspaces`, `/workspaces/new` | signed in, verified email | list, create |
 | `/workspaces/:slug`, `.../members`, `.../invitations`, `.../settings` | signed in, verified email | overview, members, invitations, settings |
+| `/workspaces/:slug/maps/:mapId` | signed in, verified email | map editor (full window, outside the workspace frame) |
 | anything else | none | not-found page |
 
 Unverified users are sent to `/verify-email`; signed-out visitors to `/login` with a `returnUrl`.
@@ -276,9 +290,11 @@ In the test stack, and in the `edge` target of `frontend/Dockerfile`, nginx runs
 | --- | --- | --- |
 | Backend | `uv run tasks.py test` (needs the test services) | services, views, constraints, throttling, headers; 90% coverage gate |
 | Frontend unit | `uv run tasks.py test` | Vitest with jsdom: stores, guards, session, UI kit, pages |
+| Frontend browser mode | `npm run test:browser` (in `frontend/`; also run by `uv run tasks.py test`) | Vitest in headless Chromium for what jsdom cannot do: canvas text widths against SVG, PNG export |
+| Benchmarks | `npm run bench` (in `frontend/`) | layout timings on large trees; not part of the gates |
 | Browser, stub backend | `uv run tasks.py e2e` | headless Chromium against the development server and a stub backend |
 | Edge | `uv run tasks.py edge` | headers, CSP, routing, body limit, an account flow, no CSP violations in the app |
-| Full stack | `uv run tasks.py e2e-fullstack` | account and workspace flows through the edge with real email from Mailpit, plus axe accessibility checks in light and dark |
+| Full stack | `uv run tasks.py e2e-fullstack` | account and workspace flows through the edge with real email from Mailpit, editor flows (two-user collaboration, session handling, export, keyboard use), plus axe accessibility checks in light and dark |
 
 ## Development request routing
 
@@ -294,4 +310,4 @@ The WebSocket proxy route forwards to the implemented ASGI realtime consumer. In
 
 ## Planned components
 
-The map editor and other frontend experiences for maps and collaborative editing are planned. The backend realtime protocol, authentication tickets, operation broadcasts, and presence are implemented.
+No further components are planned at this stage.

@@ -15,6 +15,16 @@ The backend issues a short-lived access token and rotates a refresh cookie (ADR 
 - Every API response is checked by a runtime guard before use.
 - One-time tokens in email links stay in the URL fragment. The page keeps the token in memory and removes the fragment from the address bar. When a signed-out visitor must sign in first, the token is held in memory only for the same tab and never placed in the `returnUrl` query; `returnUrl` is accepted only as an in-app path.
 
+## Numbered hand-overs under the refresh lock
+
+Phase 5 found that a tab could be granted the refresh lock before the previous holder's `BroadcastChannel` message arrived, see a stale token, and rotate a second time. Every change of the refresh cookie (refresh, sign-in, password change or reset, sign-out) is therefore handed over inside the lock:
+
+- The holder numbers the change (`generation`), posts it, and takes a Web Lock named `lattice-auth-generation:<n>` (shared mode) before it releases the refresh lock. Every tab that receives the change takes the same marker, and a tab keeps only its newest one.
+- The next holder reads the held lock names first. The lock manager orders that read after the previous release, so it sees the newest generation. If the tab has not applied it, the tab asks other tabs to repeat their last hand-over (`state-request`) and waits for it, with a 2 second fallback.
+- Messages with an older generation than the one applied are dropped. A token message always carries the account; a token for another account starts a new session (epoch change) instead of replacing the token, and a password change is not sent if the session state is unknown or changed.
+- A new tab adopts a handed-over session only if its access token has not expired, and confirms it with the server before start-up ends.
+- Accepted residual: if the only tab that knew a change closes before any other tab received it, the next holder finds no marker and refreshes again. The server's grace window for a recent refresh token covers that one serialized extra refresh.
+
 ## Consequences
 
 - A script injected into the page cannot read a stored token, though it can still act while the page is open.

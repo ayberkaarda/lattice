@@ -46,7 +46,7 @@ Distinguish these counters:
 * Node/link `version`: starts at 1 and increases by one for every write to that row, including deletion, restoration and sibling rebalancing. Text/label `prev_version` checks compare the whole row version, not a text-only or label-only counter. Versions never roll back during undo.
 * `client_seq`: a client request identifier, not a server cursor or an ordering guarantee. The server does not enforce contiguous or increasing submitted values.
 
-Every canonical operation has all of `{seq, actor_id, client_id, client_seq, undo_of_seq, redo_of_seq, kind, payload, result}`. Normal submissions have null undo/redo references. Undo sets `undo_of_seq` to its target; redo sets `redo_of_seq` to the undo it reverses. The other reference is null. Server-created operations may have null `client_id` and `client_seq`; REST undo/redo preserve the identity from their request. Canonical text/label inverse payloads omit `prev_version`, so consumers must accept both payload variants. Canonical operations do not expose timestamps, the stored inverse, preimages or field stamps.
+Every canonical operation has all of `{seq, actor_id, client_id, client_seq, undo_of_seq, redo_of_seq, created_at, kind, payload, result}`. Normal submissions have null undo/redo references. Undo sets `undo_of_seq` to its target; redo sets `redo_of_seq` to the undo it reverses. The other reference is null. Server-created operations may have null `client_id` and `client_seq`; REST undo/redo preserve the identity from their request. Canonical text/label inverse payloads omit `prev_version`, so consumers must accept both payload variants. `created_at` is the commit time of the operation on the server clock, always an RFC 3339 UTC string with exactly six fractional digits (`2026-11-29T10:15:30.123456Z`); it is the same in REST, ack, broadcast and catch-up, never null, and only informational (order operations by `seq`, never by time). Canonical operations do not expose the stored inverse, preimages or field stamps.
 
 ## Validation, style and settings
 
@@ -246,6 +246,7 @@ HTTP 201:
   "client_seq": 1,
   "undo_of_seq": null,
   "redo_of_seq": null,
+  "created_at": "2026-11-29T10:15:00.000000Z",
   "kind": "node.create",
   "payload": {
     "node_id": "01900000-0000-7000-8000-000000000003",
@@ -295,6 +296,7 @@ HTTP 201 (also subsequently returned by catch-up):
   "client_seq": 1,
   "undo_of_seq": null,
   "redo_of_seq": null,
+  "created_at": "2026-11-29T10:15:04.512000Z",
   "kind": "node.update_text",
   "payload": {
     "node_id": "01900000-0000-7000-8000-000000000003",
@@ -369,6 +371,7 @@ HTTP 201:
   "client_seq": 3,
   "undo_of_seq": null,
   "redo_of_seq": null,
+  "created_at": "2026-11-29T10:15:09.031000Z",
   "kind": "node.delete",
   "payload": {
     "node_id": "01900000-0000-7000-8000-000000000003",
@@ -405,6 +408,7 @@ HTTP 201:
   "client_seq": 4,
   "undo_of_seq": 3,
   "redo_of_seq": null,
+  "created_at": "2026-11-29T10:15:12.708000Z",
   "kind": "node.restore",
   "payload": {
     "node_id": "01900000-0000-7000-8000-000000000003",
@@ -494,7 +498,7 @@ Origin rejection occurs before acceptance: the middleware emits ASGI close 1008,
 
 Each application message is one JSON object in a WebSocket text message with a string **type** discriminator; there is no batch envelope. Tables list required fields unless marked optional. UUIDs, kinds and numeric bounds use the definitions above. The socket binds map and actor; clients cannot override them. JSON ping/pong are independent of WebSocket control frames.
 
-**CanonicalOperation** means the complete canonical object defined in Client data model, including result, undo_of_seq and redo_of_seq. Ack nests it under op; broadcast flattens it alongside type. The specification's abbreviated broadcast list does not permit omission of canonical results.
+**CanonicalOperation** means the complete canonical object defined in Client data model, including result, undo_of_seq, redo_of_seq and created_at. Ack nests it under op; broadcast flattens it alongside type. The specification's abbreviated broadcast list does not permit omission of canonical results.
 
 **PresenceEntry** means <code>{connection_id, user_id, state}</code>. The connection ID is an opaque socket identifier (1–128 characters; currently 32 hexadecimal characters), distinct from operation client_id; user_id is a UUID. Tabs have separate entries. State contains optional selection/editing in rosters, plus optional cursor in live updates; presence entries carry no role.
 
@@ -601,6 +605,7 @@ A watermark above the local contiguous cursor triggers catch-up. On first load f
     "client_seq":1,
     "undo_of_seq":null,
     "redo_of_seq":null,
+    "created_at":"2026-11-29T10:20:41.250000Z",
     "kind":"map.update_settings",
     "payload":{"settings_patch":{"theme":"moss"}},
     "result":{"settings":{"theme":"moss"}}
@@ -659,6 +664,7 @@ Socket rejection has no HTTP status/Problem Details wrapper and allocates no seq
   "client_seq":1,
   "undo_of_seq":null,
   "redo_of_seq":null,
+  "created_at":"2026-11-29T10:20:41.250000Z",
   "kind":"map.update_settings",
   "payload":{"settings_patch":{"theme":"moss"}},
   "result":{"settings":{"theme":"moss"}}
@@ -672,6 +678,7 @@ Socket rejection has no HTTP status/Problem Details wrapper and allocates no seq
 | actor_id | UUID string | Responsible actor. |
 | client_id, client_seq | UUID string or null, positive integer or null | Original identity; may be null for server-created operations. |
 | undo_of_seq, redo_of_seq | positive integer or null | Canonical undo/redo references. |
+| created_at | RFC 3339 UTC string | Commit time on the server clock, six fractional digits, `Z` suffix. Informational: order by seq. |
 | kind | canonical kind | Includes restore kinds produced by undo/redo. |
 | payload | object | Canonical payload; inverse text/label payloads may omit prev_version. |
 | result | object | Full per-kind result, including rebalances, merged documents and restored rows. |
