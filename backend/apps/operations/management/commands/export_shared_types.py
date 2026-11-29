@@ -19,6 +19,7 @@ from django.core.management.base import BaseCommand, CommandError
 from pydantic import BaseModel, TypeAdapter
 
 from apps.operations import schemas
+from apps.realtime import schemas as realtime
 
 if TYPE_CHECKING:
     from argparse import ArgumentParser
@@ -40,6 +41,14 @@ _OPERATION_DOC: Final = (
 )
 _INVERSE_DOC: Final = (
     "The {kind, payload} stored in Operation.inverse; undo and redo apply it as a new operation."
+)
+_OP_SUBMIT_DOC: Final = (
+    'WebSocket op.submit: an OperationSubmission with type "op.submit" '
+    "(owners and editors; answered with op.ack or op.reject)."
+)
+_OP_BROADCAST_DOC: Final = (
+    'WebSocket op.broadcast: a CanonicalOperation with type "op.broadcast", sent to every '
+    "socket of the map for each committed operation (REST, realtime, undo and redo)."
 )
 
 
@@ -65,6 +74,26 @@ EXPORTS: Final[Mapping[str, Export]] = {
     "settings": Export("Settings", schemas.Settings),
     "reason": Export("Reason", schemas.Reason),
     "undo-conflict-reason": Export("UndoConflictReason", schemas.UndoConflictReason),
+    # Realtime messages (apps.realtime.schemas), one root per message type.
+    "close-code": Export("CloseCode", realtime.CloseCode),
+    "ping-message": Export("PingMessage", realtime.PingMessage),
+    "auth-renew-message": Export("AuthRenewMessage", realtime.AuthRenewMessage),
+    "op-submit-message": Export("OpSubmitMessage", realtime.OP_SUBMIT_ADAPTER, _OP_SUBMIT_DOC),
+    "hello-message": Export("HelloMessage", realtime.HelloMessage),
+    "op-ack-message": Export("OpAckMessage", realtime.OpAckMessage),
+    "op-reject-message": Export("OpRejectMessage", realtime.OpRejectMessage),
+    "op-broadcast-message": Export(
+        "OpBroadcastMessage", realtime.OP_BROADCAST_ADAPTER, _OP_BROADCAST_DOC
+    ),
+    "pong-message": Export("PongMessage", realtime.PongMessage),
+    "presence-update-message": Export("PresenceUpdateMessage", realtime.PresenceUpdateMessage),
+    "presence-snapshot-message": Export(
+        "PresenceSnapshotMessage", realtime.PresenceSnapshotMessage
+    ),
+    "presence-broadcast-message": Export(
+        "PresenceBroadcastMessage", realtime.PresenceBroadcastMessage
+    ),
+    "error-message": Export("ErrorMessage", realtime.ErrorMessage),
 }
 
 

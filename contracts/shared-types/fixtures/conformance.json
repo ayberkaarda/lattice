@@ -2709,6 +2709,874 @@
           "value": "VERSION_CONFLICT"
         }
       ]
+    },
+    "CloseCode": {
+      "valid": [
+        {
+          "name": "authentication failed",
+          "value": 4401
+        },
+        {
+          "name": "idle timeout",
+          "value": 1001
+        }
+      ],
+      "invalid": [
+        {
+          "name": "unknown code",
+          "value": 4000
+        },
+        {
+          "name": "string",
+          "value": "4401"
+        }
+      ]
+    },
+    "PingMessage": {
+      "valid": [
+        {
+          "name": "ping",
+          "value": {
+            "type": "ping"
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "extra member",
+          "value": {
+            "type": "ping",
+            "at": 1
+          }
+        },
+        {
+          "name": "wrong type",
+          "value": {
+            "type": "pong"
+          }
+        }
+      ]
+    },
+    "AuthRenewMessage": {
+      "valid": [
+        {
+          "name": "fresh ticket",
+          "value": {
+            "type": "auth.renew",
+            "ticket": "AAAAAAAAAAAAAAAAAAAAA_-zzzzzzzzzzzzzzzzzzzz"
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing ticket",
+          "value": {
+            "type": "auth.renew"
+          }
+        },
+        {
+          "name": "short ticket",
+          "value": {
+            "type": "auth.renew",
+            "ticket": "abc"
+          }
+        },
+        {
+          "name": "ticket with padding",
+          "value": {
+            "type": "auth.renew",
+            "ticket": "AAAAAAAAAAAAAAAAAAAAA_-zzzzzzzzzzzzzzzzzzz="
+          }
+        }
+      ]
+    },
+    "OpSubmitMessage": {
+      "valid": [
+        {
+          "name": "node.create",
+          "value": {
+            "type": "op.submit",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "without type",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        },
+        {
+          "name": "restore kinds are server-only",
+          "value": {
+            "type": "op.submit",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.restore",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "deleted_by_seq": 4
+            }
+          }
+        },
+        {
+          "name": "wrong type",
+          "value": {
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 1,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "type": "op.broadcast"
+          }
+        }
+      ]
+    },
+    "HelloMessage": {
+      "valid": [
+        {
+          "name": "editor alone on the map",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": 0,
+            "role": "editor",
+            "presence": [
+              {
+                "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {}
+              }
+            ]
+          }
+        },
+        {
+          "name": "viewer with two other tabs present",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": 42,
+            "role": "viewer",
+            "presence": [
+              {
+                "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {
+                  "selection": [
+                    "0192f1a0-0000-7000-8000-000000000003"
+                  ]
+                }
+              },
+              {
+                "connection_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {
+                  "editing": "0192f1a0-0000-7000-8000-000000000003"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing connection id",
+          "value": {
+            "type": "hello",
+            "version": 1,
+            "role": "owner",
+            "presence": []
+          }
+        },
+        {
+          "name": "unknown role",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": 1,
+            "role": "admin",
+            "presence": []
+          }
+        },
+        {
+          "name": "negative version",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": -1,
+            "role": "owner",
+            "presence": []
+          }
+        },
+        {
+          "name": "missing presence",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": 1,
+            "role": "owner"
+          }
+        },
+        {
+          "name": "presence entry without state",
+          "value": {
+            "type": "hello",
+            "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+            "version": 1,
+            "role": "owner",
+            "presence": [
+              {
+                "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "OpAckMessage": {
+      "valid": [
+        {
+          "name": "node.create",
+          "value": {
+            "type": "op.ack",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "seq": 43,
+            "op": {
+              "seq": 43,
+              "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+              "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+              "client_seq": 9,
+              "undo_of_seq": null,
+              "redo_of_seq": null,
+              "kind": "node.create",
+              "payload": {
+                "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "after_id": null,
+                "text": "",
+                "style": {}
+              },
+              "result": {
+                "node": {
+                  "id": "0192f1a0-0000-7000-9abc-000000000004",
+                  "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                  "position": "a1",
+                  "text": "",
+                  "style": {},
+                  "version": 1
+                },
+                "rebalanced": []
+              }
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing op",
+          "value": {
+            "type": "op.ack",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "seq": 43
+          }
+        },
+        {
+          "name": "seq zero",
+          "value": {
+            "type": "op.ack",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "seq": 0,
+            "op": {
+              "seq": 43,
+              "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+              "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+              "client_seq": 9,
+              "undo_of_seq": null,
+              "redo_of_seq": null,
+              "kind": "node.create",
+              "payload": {
+                "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "after_id": null,
+                "text": "",
+                "style": {}
+              },
+              "result": {
+                "node": {
+                  "id": "0192f1a0-0000-7000-9abc-000000000004",
+                  "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                  "position": "a1",
+                  "text": "",
+                  "style": {},
+                  "version": 1
+                },
+                "rebalanced": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    "OpRejectMessage": {
+      "valid": [
+        {
+          "name": "forbidden",
+          "value": {
+            "type": "op.reject",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 3,
+            "reason": "FORBIDDEN",
+            "detail": "Viewers cannot submit operations."
+          }
+        },
+        {
+          "name": "version conflict with the current node",
+          "value": {
+            "type": "op.reject",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 3,
+            "reason": "VERSION_CONFLICT",
+            "detail": "The version does not match the current version.",
+            "current": {
+              "id": "0192f1a0-0000-7000-8000-000000000001",
+              "parent_id": null,
+              "position": "a1",
+              "text": "Central topic",
+              "style": {},
+              "version": 1
+            }
+          }
+        },
+        {
+          "name": "limit exceeded",
+          "value": {
+            "type": "op.reject",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 3,
+            "reason": "LIMIT_EXCEEDED",
+            "detail": "The limit MAX_NODE_TEXT_LENGTH (2000) would be exceeded.",
+            "limit": "MAX_NODE_TEXT_LENGTH",
+            "maximum": 2000
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "unknown reason",
+          "value": {
+            "type": "op.reject",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 3,
+            "reason": "NOPE",
+            "detail": ""
+          }
+        },
+        {
+          "name": "missing detail",
+          "value": {
+            "type": "op.reject",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 3,
+            "reason": "FORBIDDEN"
+          }
+        }
+      ]
+    },
+    "OpBroadcastMessage": {
+      "valid": [
+        {
+          "name": "node.create",
+          "value": {
+            "type": "op.broadcast",
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "node.update_text",
+          "value": {
+            "type": "op.broadcast",
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.update_text",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-8000-000000000002",
+              "text": "Renamed",
+              "prev_version": 3
+            },
+            "result": {
+              "version": 4
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "without type",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "ack type",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            },
+            "type": "op.ack"
+          }
+        },
+        {
+          "name": "missing result",
+          "value": {
+            "type": "op.broadcast",
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            }
+          }
+        }
+      ]
+    },
+    "PongMessage": {
+      "valid": [
+        {
+          "name": "watermark",
+          "value": {
+            "type": "pong",
+            "version": 17
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing version",
+          "value": {
+            "type": "pong"
+          }
+        },
+        {
+          "name": "fractional version",
+          "value": {
+            "type": "pong",
+            "version": 1.5
+          }
+        }
+      ]
+    },
+    "ErrorMessage": {
+      "valid": [
+        {
+          "name": "unknown message type",
+          "value": {
+            "type": "error",
+            "reason": "INVALID_PAYLOAD",
+            "detail": "Unknown message type."
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing reason",
+          "value": {
+            "type": "error",
+            "detail": "x"
+          }
+        },
+        {
+          "name": "extra member",
+          "value": {
+            "type": "error",
+            "reason": "INVALID_PAYLOAD",
+            "detail": "x",
+            "errors": {}
+          }
+        }
+      ]
+    },
+    "PresenceUpdateMessage": {
+      "valid": [
+        {
+          "name": "cursor only",
+          "value": {
+            "type": "presence.update",
+            "state": {
+              "cursor": {
+                "x": 10.5,
+                "y": -3
+              }
+            }
+          }
+        },
+        {
+          "name": "everything",
+          "value": {
+            "type": "presence.update",
+            "state": {
+              "cursor": null,
+              "selection": [
+                "0192f1a0-0000-7000-8000-000000000003"
+              ],
+              "editing": "0192f1a0-0000-7000-8000-000000000003"
+            }
+          }
+        },
+        {
+          "name": "empty state",
+          "value": {
+            "type": "presence.update",
+            "state": {}
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "unknown state member",
+          "value": {
+            "type": "presence.update",
+            "state": {
+              "colour": "red"
+            }
+          }
+        },
+        {
+          "name": "cursor out of range",
+          "value": {
+            "type": "presence.update",
+            "state": {
+              "cursor": {
+                "x": 100000000.0,
+                "y": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "selection too long",
+          "value": {
+            "type": "presence.update",
+            "state": {
+              "selection": [
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003",
+                "0192f1a0-0000-7000-8000-000000000003"
+              ]
+            }
+          }
+        },
+        {
+          "name": "missing state",
+          "value": {
+            "type": "presence.update"
+          }
+        }
+      ]
+    },
+    "PresenceSnapshotMessage": {
+      "valid": [
+        {
+          "name": "two connections",
+          "value": {
+            "type": "presence.snapshot",
+            "presence": [
+              {
+                "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {
+                  "selection": [
+                    "0192f1a0-0000-7000-8000-000000000003"
+                  ]
+                }
+              },
+              {
+                "connection_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {}
+              }
+            ]
+          }
+        },
+        {
+          "name": "nobody left",
+          "value": {
+            "type": "presence.snapshot",
+            "presence": []
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "cursor-less entry without user",
+          "value": {
+            "type": "presence.snapshot",
+            "presence": [
+              {
+                "connection_id": "5f0c7a9e1b2d4c3e8f6a7b8c9d0e1f2a",
+                "state": {}
+              }
+            ]
+          }
+        },
+        {
+          "name": "empty connection id",
+          "value": {
+            "type": "presence.snapshot",
+            "presence": [
+              {
+                "connection_id": "",
+                "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+                "state": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "PresenceBroadcastMessage": {
+      "valid": [
+        {
+          "name": "cursor move",
+          "value": {
+            "type": "presence.update",
+            "connection_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "state": {
+              "cursor": {
+                "x": 1,
+                "y": 2
+              }
+            }
+          }
+        }
+      ],
+      "invalid": [
+        {
+          "name": "missing connection id",
+          "value": {
+            "type": "presence.update",
+            "user_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "state": {}
+          }
+        },
+        {
+          "name": "malformed user id",
+          "value": {
+            "type": "presence.update",
+            "connection_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "user_id": "someone",
+            "state": {}
+          }
+        }
+      ]
     }
   }
 }

@@ -1,0 +1,18 @@
+{
+  "$id": "urn:lattice:shared-types:ping-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Heartbeat (every 25 s); answered with ``pong`` carrying the map version.",
+  "properties": {
+    "type": {
+      "const": "ping",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type"
+  ],
+  "title": "PingMessage",
+  "type": "object"
+}

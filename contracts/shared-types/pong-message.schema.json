@@ -1,0 +1,25 @@
+{
+  "$id": "urn:lattice:shared-types:pong-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Answer to ``ping`` with the current map version (the watermark).",
+  "properties": {
+    "type": {
+      "const": "pong",
+      "title": "Type",
+      "type": "string"
+    },
+    "version": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "type",
+    "version"
+  ],
+  "title": "PongMessage",
+  "type": "object"
+}

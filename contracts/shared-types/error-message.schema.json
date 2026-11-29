@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "Reason": {
+      "description": "Machine-readable error reasons shared by REST and the realtime protocol.",
+      "enum": [
+        "VERSION_CONFLICT",
+        "SUBTREE_CHANGED",
+        "UNDO_CONFLICT",
+        "IDEMPOTENCY_MISMATCH",
+        "LAST_OWNER",
+        "ALREADY_MEMBER",
+        "NOT_FOUND",
+        "NOTHING_TO_UNDO",
+        "NODE_DELETED",
+        "PARENT_DELETED",
+        "CYCLE",
+        "INVALID_ANCHOR",
+        "ROOT_IMMUTABLE",
+        "INVALID_PAYLOAD",
+        "LIMIT_EXCEEDED",
+        "FORBIDDEN",
+        "MAP_ARCHIVED",
+        "RATE_LIMITED",
+        "STALE_MAP",
+        "MALFORMED_REQUEST",
+        "NOT_AUTHENTICATED",
+        "AUTHENTICATION_FAILED",
+        "INVALID_CREDENTIALS",
+        "INVALID_TOKEN",
+        "CSRF_FAILED",
+        "EMAIL_NOT_VERIFIED",
+        "METHOD_NOT_ALLOWED",
+        "NOT_ACCEPTABLE",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "INTERNAL_ERROR",
+        "SERVICE_UNAVAILABLE"
+      ],
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "$id": "urn:lattice:shared-types:error-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A frame could not be processed (not JSON, unknown type, invalid members).",
+  "properties": {
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    },
+    "reason": {
+      "$ref": "#/$defs/Reason"
+    },
+    "type": {
+      "const": "error",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "reason",
+    "detail"
+  ],
+  "title": "ErrorMessage",
+  "type": "object"
+}
