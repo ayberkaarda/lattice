@@ -137,3 +137,14 @@ export function toastFor(event: QueueEvent, retry: () => void): ToastOptions | n
       return null;
   }
 }
+
+/** Toast for an undo or redo whose outcome stayed unknown (the store retries it next time). */
+export function undoUnresolvedToast(action: 'undo' | 'redo'): ToastOptions {
+  return {
+    tone: 'error',
+    message:
+      action === 'undo'
+        ? $localize`:@@mapEditor.toast.undoUnresolved:Your undo could not be confirmed. It will be tried again the next time you undo or redo.`
+        : $localize`:@@mapEditor.toast.redoUnresolved:Your redo could not be confirmed. It will be tried again the next time you undo or redo.`,
+  };
+}

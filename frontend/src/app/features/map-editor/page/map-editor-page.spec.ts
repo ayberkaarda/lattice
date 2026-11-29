@@ -1,33 +1,20 @@
-import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
-import { fireEvent, render, screen } from '@testing-library/angular';
+import { fireEvent, screen } from '@testing-library/angular';
 
-import { TEST_USER, problemBody } from '../../../core/testing/auth-fixtures';
-import { FakeWebSocketServer, ManualClock } from '../../../core/testing/fake-websocket';
-import { expectRequest, provideApiTesting, settle } from '../../../core/testing/http-testing';
-import { SOCKET_CLOCK, WEB_SOCKET_FACTORY } from '../../../core/ws/map-socket-env';
-import { ToastService } from '../../../shared/ui';
-import { FakeToasts, stubPopover } from '../../workspaces/testing/workspace-testing';
-import { FRAME_SCHEDULER } from '../canvas/map-canvas';
-import type { MapSnapshot } from '../model/map-model';
-import { A, B, C, MAP_ID, ROOT, snapshot } from '../store/testing/store-fixtures';
+import { problemBody } from '../../../core/testing/auth-fixtures';
+import { expectRequest, settle } from '../../../core/testing/http-testing';
+import { stubPopover } from '../../workspaces/testing/workspace-testing';
+import { B, C, MAP_ID, ROOT, A } from '../store/testing/store-fixtures';
 import { mapSummary } from '../testing/editor-fixtures';
-import { MapEditorPage, THEME_OPTIONS } from './map-editor-page';
-
-/** The value, or a test failure when it is missing. */
-function present<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined) {
-    throw new Error('Expected a value.');
-  }
-  return value;
-}
-
-const API = '/api/v1';
-const GRACE = '01900000-0000-7000-8000-0000000000e2';
-const OWN_CONNECTION = '01900000-0000-7000-8000-0000000000f1';
-const GRACE_CONNECTION = '01900000-0000-7000-8000-0000000000f2';
+import {
+  API,
+  nodeBox,
+  present,
+  sent,
+  setupEditorPage as setup,
+} from '../testing/editor-page-harness';
+import { THEME_OPTIONS } from './map-editor-page';
 
 let restorePopover: () => void;
 beforeAll(() => {
@@ -37,151 +24,13 @@ afterAll(() => {
   restorePopover();
 });
 
-interface Options {
-  readonly summary?: object | null;
-  readonly summaryStatus?: number;
-  readonly snapshot?: MapSnapshot;
-  readonly collapsed?: string[];
-  readonly role?: 'owner' | 'editor' | 'viewer';
-  readonly skipOpen?: boolean;
-  /** Close the socket with this code right after it opened, before hello. */
-  readonly closeBeforeHello?: number;
-  readonly snapshotFails?: boolean;
-}
-
-async function setup(options: Options = {}) {
-  const server = new FakeWebSocketServer();
-  const toasts = new FakeToasts();
-  const view = await render(MapEditorPage, {
-    inputs: { slug: 'research-lab', mapId: MAP_ID },
-    providers: [
-      ...provideApiTesting(),
-      provideRouter([]),
-      { provide: WEB_SOCKET_FACTORY, useValue: server.factory },
-      { provide: SOCKET_CLOCK, useValue: new ManualClock() },
-      { provide: ToastService, useValue: toasts },
-      {
-        provide: FRAME_SCHEDULER,
-        useValue: {
-          request: (callback: () => void) => {
-            callback();
-            return 1;
-          },
-          cancel: () => undefined,
-        },
-      },
-    ],
-  });
-  const backend = TestBed.inject(HttpTestingController);
-  const page = view.fixture.componentInstance;
-
-  const summary = await expectRequest(backend, `${API}/maps/${MAP_ID}/`);
-  if (options.summaryStatus === undefined) {
-    summary.flush({
-      ...mapSummary(),
-      id: MAP_ID,
-      title: 'Launch plan',
-      ...(options.summary ?? {}),
-    });
-  } else {
-    const reason = options.summaryStatus === 404 ? 'NOT_FOUND' : 'INTERNAL_ERROR';
-    summary.flush(problemBody(reason, options.summaryStatus), {
-      status: options.summaryStatus,
-      statusText: reason,
-    });
-  }
-  backend
-    .expectOne((request) => request.url === `${API}/workspaces/research-lab/members/`)
-    .flush({
-      next: null,
-      previous: null,
-      results: [
-        {
-          user_id: GRACE,
-          display_name: 'Grace Hopper',
-          email: 'grace@example.com',
-          role: 'editor',
-          joined_at: '2026-11-01T10:00:00Z',
-          avatar_url: null,
-          invited_by: null,
-        },
-      ],
-    });
-  await settle();
-
-  if (options.skipOpen !== true) {
-    (await expectRequest(backend, `${API}/realtime/tickets/`)).flush({
-      ticket: 'A'.repeat(43),
-      expires_in: 30,
-    });
-    await settle();
-    backend
-      .expectOne(`${API}/maps/${MAP_ID}/view-state/`)
-      .flush({ collapsed: options.collapsed ?? [] });
-    for (let round = 0; round < 20 && server.sockets.length === 0; round += 1) {
-      await settle();
-    }
-    server.last.open();
-    if (options.closeBeforeHello !== undefined) {
-      server.last.serverClose(options.closeBeforeHello);
-      await settle();
-      await view.fixture.whenStable();
-      return { ...view, page, backend, server, toasts };
-    }
-    server.last.receive({
-      type: 'hello',
-      connection_id: OWN_CONNECTION,
-      role: options.role ?? 'owner',
-      version: 5,
-      presence: [
-        { connection_id: OWN_CONNECTION, user_id: TEST_USER.id, state: {} },
-        {
-          connection_id: GRACE_CONNECTION,
-          user_id: GRACE,
-          state: { selection: [A], cursor: { x: 4, y: 8 } },
-        },
-      ],
-    });
-    await settle();
-    const snapshotRequest = await expectRequest(backend, `${API}/maps/${MAP_ID}/snapshot/`);
-    if (options.snapshotFails === true) {
-      snapshotRequest.flush(problemBody('NOT_FOUND', 404), {
-        status: 404,
-        statusText: 'Not Found',
-      });
-      await settle();
-      await view.fixture.whenStable();
-      return { ...view, page, backend, server, toasts };
-    }
-    snapshotRequest.flush(options.snapshot ?? snapshot(5));
-    await settle();
-    // Undo history is rebuilt from the newest operations after each snapshot.
-    for (const request of backend.match((r) => r.url === `${API}/maps/${MAP_ID}/operations/`)) {
-      request.flush({ next: null, results: [] });
-    }
-    await settle();
-    await view.fixture.whenStable();
-  }
-  return { ...view, page, backend, server, toasts };
-}
-
-function sent(server: FakeWebSocketServer): { type: string; kind?: string; payload?: unknown }[] {
-  return server.last.sentMessages as { type: string; kind?: string; payload?: unknown }[];
-}
-
-function nodeBox(container: Element, id: string): Element {
-  const box = container.querySelector(`[data-node-id="${id}"] .box`);
-  if (box === null) throw new Error(`node ${id} not rendered`);
-  return box;
-}
-
 describe('MapEditorPage', () => {
   it('shows the map with its title, sync state, people and cursors', async () => {
     const { container, page } = await setup();
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Launch plan');
     expect(TestBed.inject(Title).getTitle()).toBe('Launch plan – Lattice');
-    expect(screen.getByRole('status').textContent).toContain('All changes saved');
+    expect(screen.getByText('All changes saved')).toBeTruthy();
     expect(page.phase()).toBe('ready');
     expect(container.querySelectorAll('.node')).toHaveLength(4);
     expect(container.querySelectorAll('.link')).toHaveLength(1);
@@ -189,9 +38,9 @@ describe('MapEditorPage', () => {
     expect(container.querySelector('.cursor-name')?.textContent).toBe('Grace Hopper');
     expect(container.querySelectorAll('.mark')).toHaveLength(1);
     expect(page.svgElement()).toBeInstanceOf(SVGSVGElement);
-    expect(screen.getByRole('link', { name: 'Back to the workspace' }).getAttribute('href')).toBe(
-      '/workspaces/research-lab',
-    );
+    expect(
+      screen.getByRole('link', { name: /^Maps.*back to the workspace$/u }).getAttribute('href'),
+    ).toBe('/workspaces/research-lab');
   });
 
   it('selects nodes, clears the selection and shares it as presence', async () => {
@@ -318,7 +167,7 @@ describe('MapEditorPage', () => {
 
   it('is read-only for viewers', async () => {
     await setup({ role: 'viewer' });
-    expect(screen.getByRole('status').textContent).toContain('View only');
+    expect(screen.getByText('View only')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Radial layout' }).hasAttribute('disabled')).toBe(
       true,
     );
@@ -401,4 +250,23 @@ describe('MapEditorPage', () => {
     const { page } = await setup({ closeBeforeHello: code });
     expect(page.phase()).toBe(phase);
   });
+
+  it.each([4403, 4410])(
+    'disables changes after a %i stop on an open map (P5-W2-02)',
+    async (code) => {
+      const { server, fixture } = await setup();
+      expect(screen.getByRole('button', { name: 'Radial layout' }).hasAttribute('disabled')).toBe(
+        false,
+      );
+      server.last.serverClose(code);
+      await settle();
+      await fixture.whenStable();
+      expect(screen.getByRole('button', { name: 'Radial layout' }).hasAttribute('disabled')).toBe(
+        true,
+      );
+      const count = sent(server).length;
+      fireEvent.click(screen.getByRole('button', { name: 'Radial layout' }));
+      expect(sent(server)).toHaveLength(count);
+    },
+  );
 });

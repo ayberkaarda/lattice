@@ -43,6 +43,7 @@
   align-items: baseline;
   gap: var(--space-3);
   min-inline-size: 0;
+  overflow: hidden;
   padding-inline-start: var(--space-3);
   border-inline-start: 1px solid var(--color-border);
 }
@@ -71,6 +72,8 @@
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  max-inline-size: 100%;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -94,6 +97,26 @@
   flex: none;
   align-items: center;
   gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-0);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.actions .lt-button {
+  color: var(--color-text-muted);
+}
+
+.actions .lt-button:hover,
+.actions .is-active {
+  color: var(--color-text);
+}
+
+.actions .is-active {
+  background: var(--color-accent-soft);
 }
 
 /* Connection banner. */
@@ -147,6 +170,56 @@
 .state app-state-panel {
   inline-size: min(32rem, 100%);
   background: var(--color-surface);
+}
+
+/* Transient editing hints (link mode, refused drops), announced politely. */
+.hint {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: var(--space-3);
+  inset-inline: var(--space-4);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.hint-text {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.hint-text[data-tone='warning'] {
+  border-color: var(--color-warning-soft);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.history {
+  position: absolute;
+  z-index: 4;
+  inset-block: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: grid;
+  inline-size: min(22rem, calc(100% - 2 * var(--space-3)));
+  box-shadow: var(--shadow-3);
+  border-radius: var(--radius-lg);
+}
+
+.stage:has(.history) .dock--zoom {
+  inset-inline-end: calc(min(22rem, 100% - 1.5rem) + var(--space-5));
+}
+
+.outline {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-3);
 }
 
 .loading {
@@ -303,6 +376,36 @@
   }
 
   .back-text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bar-end {
+    gap: var(--space-1);
+  }
+
+  .actions {
+    padding-inline-start: var(--space-1);
+  }
+
+  /* Touch screens rarely have a keyboard; the reference stays reachable with "?". */
+  .actions .help {
+    display: none;
+  }
+
+  .history {
+    inset-block: auto 0;
+    inset-inline: 0;
+    block-size: 65%;
+    inline-size: 100%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .stage:has(.history) .dock {
     display: none;
   }
 

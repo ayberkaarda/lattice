@@ -1,4 +1,9 @@
-<div class="editor" [attr.data-phase]="phase()">
+<div
+  class="editor"
+  [attr.data-phase]="phase()"
+  [attr.data-map-version]="store.canonical().version"
+  [attr.data-pending]="store.pendingCount()"
+>
   <header class="bar">
     <a
       appButton
@@ -6,12 +11,12 @@
       [variant]="'ghost'"
       [size]="'sm'"
       [routerLink]="backLink()"
-      [attr.aria-label]="backLabel"
       [appTooltip]="backLabel"
       [appTooltipPosition]="'below'"
     >
       <app-editor-icon name="back" />
-      <span class="back-text" aria-hidden="true" i18n="@@mapEditor.back">Maps</span>
+      <span class="back-text" i18n="@@mapEditor.back">Maps</span>
+      <span class="visually-hidden">{{ backSuffix }}</span>
     </a>
 
     <div class="heading">
@@ -38,7 +43,62 @@
 
     <div class="bar-end">
       <app-presence-bar [people]="collaborators()" />
-      <!-- Slot: toolbar actions of the side features (history toggle, export) go here. -->
+      @if (phase() === 'ready') {
+        <div class="actions" role="group" [attr.aria-label]="actionsLabel">
+          <button
+            appButton
+            [variant]="'ghost'"
+            [size]="'sm'"
+            iconOnly
+            [attr.aria-label]="searchLabel"
+            [appTooltip]="searchLabel + ' (Ctrl/Cmd+K)'"
+            [appTooltipPosition]="'below'"
+            (click)="openPalette()"
+          >
+            <app-editor-icon name="search" />
+          </button>
+          <button
+            appButton
+            [variant]="'ghost'"
+            [size]="'sm'"
+            iconOnly
+            class="toggle-history"
+            [class.is-active]="historyOpen()"
+            [attr.aria-pressed]="historyOpen()"
+            [attr.aria-label]="historyLabel"
+            [appTooltip]="historyLabel"
+            [appTooltipPosition]="'below'"
+            (click)="toggleHistory()"
+          >
+            <app-editor-icon name="history" />
+          </button>
+          <button
+            appButton
+            [variant]="'ghost'"
+            [size]="'sm'"
+            iconOnly
+            [attr.aria-label]="exportLabel"
+            [appTooltip]="exportLabel + ' (Ctrl/Cmd+E)'"
+            [appTooltipPosition]="'below'"
+            (click)="openExport()"
+          >
+            <app-editor-icon name="download" />
+          </button>
+          <button
+            appButton
+            [variant]="'ghost'"
+            [size]="'sm'"
+            iconOnly
+            class="help"
+            [attr.aria-label]="helpLabel"
+            [appTooltip]="helpLabel + ' (?)'"
+            [appTooltipPosition]="'below'"
+            (click)="openHelp()"
+          >
+            <app-editor-icon name="keyboard" />
+          </button>
+        </div>
+      }
     </div>
   </header>
 
@@ -96,6 +156,7 @@
       @default {
         <app-map-canvas
           class="canvas"
+          [class.with-history]="historyOpen()"
           [scene]="scene()"
           [selection]="store.selection()"
           [remoteMarks]="remoteMarks()"
@@ -104,14 +165,38 @@
           [editingNodeId]="store.editingNodeId()"
           [themeCategory]="themeCategory()"
           [label]="canvasLabel()"
+          [draggingId]="draggingId()"
+          [dropTarget]="dropTarget()"
+          [dragGhost]="dragGhost()"
+          [linkDraft]="linkDraft()"
+          [linkMode]="editing.linkSource() !== null"
+          [cullingEnabled]="!exporting()"
+          (keydown)="onCanvasKey($event)"
           (nodeClick)="onNodeClick($event)"
+          (nodeActivate)="onNodeActivate($event)"
+          (nodePointerDown)="onNodePointerDown($event)"
           (backgroundClick)="onBackground()"
           (toggleCollapse)="onToggle($event)"
           (pointerWorld)="onPointer($event)"
         >
-          <!-- Slot (wave 3): the text editor overlay, drag preview and link-mode hint render here,
-               positioned with canvas().screenRectOf(nodeId). -->
+          @for (box of editorBoxes(); track box.id) {
+            <app-node-editor
+              [rect]="box.rect"
+              [zoom]="box.zoom"
+              [variant]="box.variant"
+              [icon]="box.icon"
+              [text]="box.text"
+              (commit)="onNodeEditorCommit(box.id, $event)"
+              (cancelled)="onNodeEditorCancel()"
+            />
+          }
         </app-map-canvas>
+
+        <p class="hint" role="status">
+          @if (editing.hint(); as hint) {
+            <span class="hint-text" [attr.data-tone]="hint.tone">{{ hint.text }}</span>
+          }
+        </p>
 
         @if (phase() === 'loading') {
           <div class="loading" role="status">
@@ -134,7 +219,7 @@
                   [attr.aria-pressed]="layout() === kind"
                   [attr.aria-label]="layoutLabels[kind]"
                   [appTooltip]="layoutLabels[kind]"
-                  [disabled]="!store.canEdit()"
+                  [disabled]="!editing.canEdit()"
                   (click)="setLayout(kind)"
                 >
                   <app-editor-icon [name]="kind === 'radial' ? 'radial' : 'tree'" />
@@ -149,8 +234,8 @@
               iconOnly
               class="theme-trigger"
               [appMenuTrigger]="themeMenu.menu"
-              [appMenuTriggerDisabled]="!store.canEdit()"
-              [disabled]="!store.canEdit()"
+              [appMenuTriggerDisabled]="!editing.canEdit()"
+              [disabled]="!editing.canEdit()"
               [attr.aria-label]="themeLabel()"
               [appTooltip]="themeLabel()"
             >
@@ -221,7 +306,26 @@
         }
       }
     }
-    <!-- Slots: the history panel (aside, end edge of the stage), the visually hidden outline
-         tree, the command palette and the export dialog mount here; see the page's members. -->
+    @if (phase() === 'ready') {
+      @if (historyOpen()) {
+        <aside class="history" [attr.aria-label]="historyLabel">
+          <app-map-history
+            [people]="historyPeople()"
+            [selfId]="selfId()"
+            closable
+            (highlight)="onHistoryHighlight($event)"
+            (closed)="closeHistory()"
+          />
+        </aside>
+      }
+      <app-map-outline class="outline" [mode]="'hidden'" (activate)="onOutlineActivate($event)" />
+      <app-map-palette (jump)="onJump($event)" />
+      <app-map-export
+        [mapId]="mapId()"
+        [mapTitle]="mapTitle() === '' ? untitled : mapTitle()"
+        [pngSource]="pngSource"
+        [shortcut]="false"
+      />
+    }
   </div>
 </div>
