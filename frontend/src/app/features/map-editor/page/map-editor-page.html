@@ -1,0 +1,227 @@
+<div class="editor" [attr.data-phase]="phase()">
+  <header class="bar">
+    <a
+      appButton
+      class="back"
+      [variant]="'ghost'"
+      [size]="'sm'"
+      [routerLink]="backLink()"
+      [attr.aria-label]="backLabel"
+      [appTooltip]="backLabel"
+      [appTooltipPosition]="'below'"
+    >
+      <app-editor-icon name="back" />
+      <span class="back-text" aria-hidden="true" i18n="@@mapEditor.back">Maps</span>
+    </a>
+
+    <div class="heading">
+      <h1 class="title" [class.is-placeholder]="mapTitle() === ''">
+        {{ mapTitle() === '' ? untitled : mapTitle() }}
+      </h1>
+      @if (phase() === 'ready') {
+        <p class="sync" [attr.data-sync]="sync()" role="status">
+          @switch (sync()) {
+            @case ('saved') {
+              <app-editor-icon name="check" />
+            }
+            @case ('view-only') {
+              <app-editor-icon name="eye" />
+            }
+            @default {
+              <app-editor-icon name="sync" />
+            }
+          }
+          <span>{{ syncLabel() }}</span>
+        </p>
+      }
+    </div>
+
+    <div class="bar-end">
+      <app-presence-bar [people]="collaborators()" />
+      <!-- Slot: toolbar actions of the side features (history toggle, export) go here. -->
+    </div>
+  </header>
+
+  @if (banner(); as banner) {
+    <div class="banner" [attr.data-tone]="banner.tone" role="status">
+      <app-editor-icon [name]="banner.kind === 'offline' ? 'offline' : 'sync'" />
+      <span>{{ banner.message }}</span>
+    </div>
+  }
+
+  <div class="stage">
+    @switch (phase()) {
+      @case ('missing') {
+        <div class="state">
+          <app-state-panel
+            [tone]="'error'"
+            heading="Map not found"
+            i18n-heading="@@mapEditor.missing.heading"
+            message="It may have been deleted, or you no longer have access to this workspace."
+            i18n-message="@@mapEditor.missing.message"
+          >
+            <a appButton [routerLink]="backLink()" i18n="@@mapEditor.missing.back"
+              >Back to the workspace</a
+            >
+          </app-state-panel>
+        </div>
+      }
+      @case ('archived') {
+        <div class="state">
+          <app-state-panel
+            heading="This map is archived"
+            i18n-heading="@@mapEditor.archived.heading"
+            message="An owner archived it. Ask them to restore it from the workspace if you need it again."
+            i18n-message="@@mapEditor.archived.message"
+          >
+            <a appButton [routerLink]="backLink()" i18n="@@mapEditor.archived.back"
+              >Back to the workspace</a
+            >
+          </app-state-panel>
+        </div>
+      }
+      @case ('error') {
+        <div class="state">
+          <app-state-panel
+            [tone]="'error'"
+            heading="This map could not be opened"
+            i18n-heading="@@mapEditor.error.heading"
+            message="Check your connection and try again."
+            i18n-message="@@mapEditor.error.message"
+          >
+            <button appButton (click)="retry()" i18n="@@mapEditor.error.retry">Try again</button>
+          </app-state-panel>
+        </div>
+      }
+      @default {
+        <app-map-canvas
+          class="canvas"
+          [scene]="scene()"
+          [selection]="store.selection()"
+          [remoteMarks]="remoteMarks()"
+          [cursors]="cursors()"
+          [highlight]="highlight()"
+          [editingNodeId]="store.editingNodeId()"
+          [themeCategory]="themeCategory()"
+          [label]="canvasLabel()"
+          (nodeClick)="onNodeClick($event)"
+          (backgroundClick)="onBackground()"
+          (toggleCollapse)="onToggle($event)"
+          (pointerWorld)="onPointer($event)"
+        >
+          <!-- Slot (wave 3): the text editor overlay, drag preview and link-mode hint render here,
+               positioned with canvas().screenRectOf(nodeId). -->
+        </app-map-canvas>
+
+        @if (phase() === 'loading') {
+          <div class="loading" role="status">
+            <span class="loading-mark" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+            <span i18n="@@mapEditor.loading">Opening map…</span>
+          </div>
+        } @else {
+          <div class="dock dock--view" role="group" [attr.aria-label]="viewToolbarLabel">
+            <div class="segmented" role="group" [attr.aria-label]="layoutGroupLabel">
+              @for (kind of layoutKinds; track kind) {
+                <button
+                  appButton
+                  [variant]="'ghost'"
+                  [size]="'sm'"
+                  iconOnly
+                  class="segment"
+                  [class.is-active]="layout() === kind"
+                  [attr.aria-pressed]="layout() === kind"
+                  [attr.aria-label]="layoutLabels[kind]"
+                  [appTooltip]="layoutLabels[kind]"
+                  [disabled]="!store.canEdit()"
+                  (click)="setLayout(kind)"
+                >
+                  <app-editor-icon [name]="kind === 'radial' ? 'radial' : 'tree'" />
+                </button>
+              }
+            </div>
+            <span class="divider" aria-hidden="true"></span>
+            <button
+              appButton
+              [variant]="'ghost'"
+              [size]="'sm'"
+              iconOnly
+              class="theme-trigger"
+              [appMenuTrigger]="themeMenu.menu"
+              [appMenuTriggerDisabled]="!store.canEdit()"
+              [disabled]="!store.canEdit()"
+              [attr.aria-label]="themeLabel()"
+              [appTooltip]="themeLabel()"
+            >
+              <span class="swatch" [attr.data-cat]="themeCategory()" aria-hidden="true"></span>
+            </button>
+            <app-menu #themeMenu (itemSelected)="setTheme($event)">
+              @for (option of themeOptions; track option.value) {
+                <div
+                  appMenuItem
+                  role="menuitemradio"
+                  [value]="option.value"
+                  [aria-checked]="(theme() ?? 'default') === option.value"
+                >
+                  <span class="swatch swatch--menu" [attr.data-cat]="option.category"></span>
+                  {{ option.label }}
+                </div>
+              }
+            </app-menu>
+          </div>
+
+          <div class="dock dock--zoom" role="group" [attr.aria-label]="zoomToolbarLabel">
+            <button
+              appButton
+              [variant]="'ghost'"
+              [size]="'sm'"
+              iconOnly
+              [attr.aria-label]="zoomOutLabel"
+              [appTooltip]="zoomOutLabel"
+              (click)="zoomOut()"
+            >
+              <app-editor-icon name="minus" />
+            </button>
+            <button
+              appButton
+              [variant]="'ghost'"
+              [size]="'sm'"
+              class="zoom-value"
+              [attr.aria-label]="resetZoomLabel(canvas()?.zoomPercent() ?? 100)"
+              [appTooltip]="resetZoomHint"
+              (click)="resetZoom()"
+            >
+              {{ canvas()?.zoomPercent() ?? 100 }}%
+            </button>
+            <button
+              appButton
+              [variant]="'ghost'"
+              [size]="'sm'"
+              iconOnly
+              [attr.aria-label]="zoomInLabel"
+              [appTooltip]="zoomInLabel"
+              (click)="zoomIn()"
+            >
+              <app-editor-icon name="plus" />
+            </button>
+            <span class="divider" aria-hidden="true"></span>
+            <button
+              appButton
+              [variant]="'ghost'"
+              [size]="'sm'"
+              iconOnly
+              [attr.aria-label]="fitLabel"
+              [appTooltip]="fitLabel"
+              (click)="fit()"
+            >
+              <app-editor-icon name="fit" />
+            </button>
+          </div>
+        }
+      }
+    }
+    <!-- Slots: the history panel (aside, end edge of the stage), the visually hidden outline
+         tree, the command palette and the export dialog mount here; see the page's members. -->
+  </div>
+</div>

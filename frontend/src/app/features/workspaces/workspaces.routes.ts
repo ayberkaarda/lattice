@@ -4,7 +4,8 @@ import type { Routes } from '@angular/router';
  * Workspace pages, mounted at `/workspaces` (the signed-in home) behind the verified-user guard:
  *
  * - `` the caller's workspaces, `new` the create form,
- * - `:slug` one workspace (overview), with `members`, `invitations` and `settings`.
+ * - `:slug` one workspace (overview), with `members`, `invitations` and `settings`,
+ * - `:slug/maps/:mapId` the editor of one map.
  *
  * The `:slug` page needs router input binding (`withComponentInputBinding`).
  */
@@ -21,6 +22,12 @@ export const WORKSPACES_ROUTES: Routes = [
     title: $localize`:@@workspaces.title.new:New workspace`,
     loadComponent: () =>
       import('./pages/workspace-create/workspace-create').then((m) => m.WorkspaceCreate),
+  },
+  {
+    // The editor takes the whole window, so it is not nested in the workspace frame.
+    path: ':slug/maps/:mapId',
+    title: $localize`:@@workspaces.title.map:Map`,
+    loadComponent: () => import('../map-editor/page/map-editor-page').then((m) => m.MapEditorPage),
   },
   {
     path: ':slug',

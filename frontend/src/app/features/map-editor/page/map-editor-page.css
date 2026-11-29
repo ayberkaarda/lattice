@@ -1,0 +1,346 @@
+/*
+ * The editor fills the window below the app header, edge to edge: the shell's main column is
+ * centred and capped, so the page takes the space with a fixed frame instead.
+ */
+:host {
+  position: fixed;
+  z-index: 1;
+  inset: calc(3.5rem + 1px) 0 0;
+  display: block;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  background: var(--color-canvas);
+}
+
+/* Header: back, title with sync state, people. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 3.25rem;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.back {
+  flex: none;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.back:hover {
+  color: var(--color-text);
+}
+
+.heading {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.title {
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 560;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.title.is-placeholder {
+  color: var(--color-text-muted);
+}
+
+.sync {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.sync app-editor-icon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.sync[data-sync='saved'] app-editor-icon {
+  color: var(--color-success-text);
+}
+
+.sync[data-sync='waiting'] {
+  color: var(--color-warning-text);
+}
+
+.bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Connection banner. */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: center;
+}
+
+.banner[data-tone='danger'] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.banner[data-tone='note'] {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+
+.banner app-editor-icon {
+  flex: none;
+}
+
+/* Stage: the canvas with floating controls. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.state {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  padding: var(--space-5);
+}
+
+.state app-state-panel {
+  inline-size: min(32rem, 100%);
+  background: var(--color-surface);
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.loading-mark {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.loading-mark span {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  animation: breathe 1.2s var(--ease-standard) infinite alternate;
+}
+
+.loading-mark span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.loading-mark span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dock {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-2);
+}
+
+.dock--view {
+  inset-inline-start: var(--space-4);
+}
+
+.dock--zoom {
+  inset-inline-end: var(--space-4);
+}
+
+.dock .lt-button {
+  color: var(--color-text-muted);
+}
+
+.dock .lt-button:hover:not([data-disabled]) {
+  color: var(--color-text);
+}
+
+.divider {
+  inline-size: 1px;
+  block-size: 1.25rem;
+  margin-inline: var(--space-1);
+  background: var(--color-border);
+}
+
+.segmented {
+  display: flex;
+  gap: var(--space-0);
+}
+
+.segment.is-active,
+.segment.is-active:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.zoom-value {
+  min-inline-size: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+  --swatch: var(--color-accent);
+
+  display: inline-block;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 2px solid var(--color-surface-raised);
+  border-radius: var(--radius-pill);
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.swatch--menu {
+  margin-inline-end: var(--space-2);
+}
+
+.swatch[data-cat='1'] {
+  --swatch: var(--color-cat-1);
+}
+
+.swatch[data-cat='2'] {
+  --swatch: var(--color-cat-2);
+}
+
+.swatch[data-cat='3'] {
+  --swatch: var(--color-cat-3);
+}
+
+.swatch[data-cat='4'] {
+  --swatch: var(--color-cat-4);
+}
+
+.swatch[data-cat='5'] {
+  --swatch: var(--color-cat-5);
+}
+
+.swatch[data-cat='6'] {
+  --swatch: var(--color-cat-6);
+}
+
+.swatch[data-cat='7'] {
+  --swatch: var(--color-cat-7);
+}
+
+.swatch[data-cat='8'] {
+  --swatch: var(--color-cat-8);
+}
+
+@media (max-width: 40rem) {
+  .bar {
+    gap: var(--space-2);
+    padding-inline: var(--space-2) var(--space-3);
+  }
+
+  .back-text {
+    display: none;
+  }
+
+  .heading {
+    flex-direction: column;
+    gap: 0;
+    padding-inline-start: var(--space-2);
+  }
+
+  .title {
+    max-inline-size: 100%;
+    font-size: var(--text-lg);
+  }
+
+  .sync {
+    font-size: var(--text-xs);
+  }
+
+  .dock {
+    inset-block-end: var(--space-3);
+  }
+
+  .dock--view {
+    inset-inline-start: var(--space-3);
+  }
+
+  .dock--zoom {
+    inset-inline-end: var(--space-3);
+  }
+
+  .zoom-value {
+    min-inline-size: 3rem;
+    padding-inline: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-mark span {
+    animation: none;
+  }
+}
