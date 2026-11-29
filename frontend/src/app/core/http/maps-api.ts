@@ -14,7 +14,8 @@ import type {
 import { ApiUrl } from './api-url';
 import { type KeysetPager, createKeysetPager } from './keyset';
 import { toHttpParams } from './query-params';
-import { isMapSnapshot, isMapSummary, isMapSummaryPage, validated } from './response-guards';
+import { isMapSnapshot } from './contract-guards';
+import { isMapSummary, isMapSummaryPage, validated } from './response-guards';
 
 export type MapPage = JsonResponse<'maps_list', 200>;
 
