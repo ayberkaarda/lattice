@@ -157,12 +157,16 @@ def test_refresh_with_previous_token_after_grace_revokes_family(
         successor = refresh_cookie(_refresh(api_client, first))
         traveller.shift(timedelta(seconds=11))
         received: list[dict[str, object]] = []
-        sessions_revoked.connect(lambda **kwargs: received.append(kwargs), weak=False)
+
+        def record(**kwargs: object) -> None:
+            received.append(kwargs)
+
+        sessions_revoked.connect(record, weak=False)
         try:
             with django_capture_on_commit_callbacks(execute=True):
                 replay = _refresh(api_client, first)
         finally:
-            sessions_revoked.receivers.clear()
+            sessions_revoked.disconnect(record)
 
         assert replay.status_code == 401
         assert replay.json()["reason"] == "AUTHENTICATION_FAILED"
@@ -349,8 +353,9 @@ def test_me_and_refresh_query_counts(
     with django_assert_num_queries(1):
         assert api_client.get(ME, **bearer(login)).status_code == 200
     # Lock the user, lock the session, blacklist the old jti (select + insert),
-    # update the session, record the new jti, plus savepoint bookkeeping.
-    with django_assert_num_queries(8):
+    # update the session, record the new jti, plus savepoint bookkeeping and the
+    # transaction's lock/statement timeouts (common.db.bounded_atomic).
+    with django_assert_num_queries(9):
         assert _refresh(api_client).status_code == 200
 
 
@@ -358,6 +363,7 @@ def test_login_query_count(
     api_client: APIClient, user: User, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
     # User lookup, user lock + recheck, last_login update, session insert,
-    # outstanding token insert, plus savepoint bookkeeping.
-    with django_assert_num_queries(9):
+    # outstanding token insert, plus savepoint bookkeeping and the transaction's
+    # lock/statement timeouts (set once, also for the nested session insert).
+    with django_assert_num_queries(10):
         log_in(api_client, user.email)

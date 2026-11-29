@@ -30,7 +30,7 @@ from apps.accounts.throttles import (
     TokenConfirmThrottle,
     VerificationResendThrottle,
 )
-from common.exceptions import DomainError, problem_response
+from common.exceptions import DomainError, DomainServiceUnavailable, problem_response
 from common.openapi import DetailSerializer, problems
 
 if TYPE_CHECKING:
@@ -116,7 +116,7 @@ class RegisterView(AuthView):
         tags=TAGS,
         operation_id="auth_register",
         request=serializers.RegisterSerializer,
-        responses={202: DetailSerializer, **problems(400, 415, 422, 429)},
+        responses={202: DetailSerializer, **problems(400, 415, 422, 429, 503)},
         description=(
             "Always answers 202 with the same body, whether or not the address already "
             "has an account. A new account starts unverified and receives a verification "
@@ -140,7 +140,7 @@ class VerifyEmailView(AuthView):
         tags=TAGS,
         operation_id="auth_verify_email",
         request=serializers.TokenSerializer,
-        responses={200: serializers.UserSerializer, **problems(400, 415, 422, 429)},
+        responses={200: serializers.UserSerializer, **problems(400, 415, 422, 429, 503)},
     )
     def post(self, request: Request) -> Response:
         """Verify."""
@@ -176,7 +176,10 @@ class LoginView(AuthView):
         tags=TAGS,
         operation_id="auth_login",
         request=serializers.LoginSerializer,
-        responses={200: serializers.LoginResponseSerializer, **problems(400, 401, 415, 422, 429)},
+        responses={
+            200: serializers.LoginResponseSerializer,
+            **problems(400, 401, 415, 422, 429, 503),
+        },
         description="Sets the refresh cookie. Unverified accounts may log in.",
     )
     def post(self, request: Request) -> Response:
@@ -195,11 +198,11 @@ class RefreshView(AuthView):
         operation_id="auth_refresh",
         request=None,
         parameters=CSRF_PARAMETERS,
-        responses={200: serializers.AccessTokenSerializer, **problems(401, 403)},
+        responses={200: serializers.AccessTokenSerializer, **problems(401, 403, 503)},
         description=(
             "Cookie-authenticated; requires an allowed Origin and the X-Lattice-CSRF header. "
             "Replaying an older refresh token revokes the whole session. Any 401 clears "
-            "the cookie."
+            "the cookie; a busy database (503) keeps it."
         ),
     )
     def post(self, request: Request) -> Response:
@@ -209,7 +212,9 @@ class RefreshView(AuthView):
             issued = sessions.rotate_session(read_refresh_cookie(request))
         except DomainError as error:
             response = problem_response(error, instance=request.path)
-            clear_refresh_cookie(response)
+            # A busy database (503) is transient: keep the cookie so the client retries.
+            if not isinstance(error, DomainServiceUnavailable):
+                clear_refresh_cookie(response)
             return response
         return _token_response(issued, {})
 
@@ -222,8 +227,11 @@ class LogoutView(AuthView):
         operation_id="auth_logout",
         request=None,
         parameters=CSRF_PARAMETERS,
-        responses={204: None, **problems(403)},
-        description="Cookie-authenticated; always clears the cookie once the CSRF check passes.",
+        responses={204: None, **problems(403, 503)},
+        description=(
+            "Cookie-authenticated; clears the cookie once the CSRF check passes and the "
+            "session is ended. A busy database (503) keeps the cookie; retry."
+        ),
     )
     def post(self, request: Request) -> Response:
         """Log out."""
@@ -250,7 +258,7 @@ class MeView(AuthenticatedAuthView):
         tags=TAGS,
         operation_id="auth_me_update",
         request=serializers.UserSerializer,
-        responses={200: serializers.UserSerializer, **problems(400, 401, 415, 422)},
+        responses={200: serializers.UserSerializer, **problems(400, 401, 415, 422, 503)},
         description="Writes display_name, avatar_url and preferences only.",
     )
     def patch(self, request: Request) -> Response:
@@ -294,7 +302,7 @@ class PasswordResetConfirmView(AuthView):
         tags=TAGS,
         operation_id="auth_password_reset_confirm",
         request=serializers.PasswordResetConfirmSerializer,
-        responses={204: None, **problems(400, 415, 422, 429)},
+        responses={204: None, **problems(400, 415, 422, 429, 503)},
         description="Ends every session of the account; the user logs in again.",
     )
     def post(self, request: Request) -> Response:
@@ -314,7 +322,10 @@ class PasswordChangeView(AuthenticatedAuthView):
         tags=TAGS,
         operation_id="auth_password_change",
         request=serializers.PasswordChangeSerializer,
-        responses={200: serializers.AccessTokenSerializer, **problems(400, 401, 415, 422, 429)},
+        responses={
+            200: serializers.AccessTokenSerializer,
+            **problems(400, 401, 415, 422, 429, 503),
+        },
         description=(
             "Ends every session of the account, then starts a new one for the caller: "
             "returns a new access token and sets a new refresh cookie."

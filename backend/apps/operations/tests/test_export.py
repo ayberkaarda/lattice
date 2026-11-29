@@ -33,7 +33,7 @@ def _walk(node: object) -> list[dict[str, Any]]:
 
 
 def test_committed_shared_types_are_up_to_date() -> None:
-    assert "up to date (10 files)" in _run("--check")
+    assert f"up to date ({len(export.EXPORTS)} files)" in _run("--check")
 
 
 def test_export_is_idempotent(tmp_path: Path) -> None:
@@ -41,7 +41,7 @@ def test_export_is_idempotent(tmp_path: Path) -> None:
     snapshot = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
     second = _run("--output", str(tmp_path))
 
-    assert "10 written, 0 removed" in first
+    assert f"{len(export.EXPORTS)} written, 0 removed" in first
     assert "0 written, 0 removed" in second
     assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == snapshot
     assert sorted(snapshot) == sorted(stem + export.SUFFIX for stem in export.EXPORTS)

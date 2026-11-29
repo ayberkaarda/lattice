@@ -1,0 +1,1996 @@
+{
+  "$defs": {
+    "LinkCreateOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``link.create``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "link.create",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkCreatePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/LinkCreateResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "LinkCreateOperation",
+      "type": "object"
+    },
+    "LinkCreatePayload": {
+      "additionalProperties": false,
+      "description": "Create a cross-link between two live nodes of the map.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "source_id",
+        "target_id",
+        "label"
+      ],
+      "title": "LinkCreatePayload",
+      "type": "object"
+    },
+    "LinkCreateResult": {
+      "additionalProperties": false,
+      "description": "The created link.",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkState"
+        }
+      },
+      "required": [
+        "link"
+      ],
+      "title": "LinkCreateResult",
+      "type": "object"
+    },
+    "LinkDeleteOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``link.delete``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "link.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkDeletePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/LinkDeleteResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "LinkDeleteOperation",
+      "type": "object"
+    },
+    "LinkDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete a link.",
+      "properties": {
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "title": "LinkDeletePayload",
+      "type": "object"
+    },
+    "LinkDeleteResult": {
+      "additionalProperties": false,
+      "description": "A link deletion has no further outcome.",
+      "properties": {},
+      "title": "LinkDeleteResult",
+      "type": "object"
+    },
+    "LinkRestoreOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``link.restore`` (undo and redo only).",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "link.restore",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/LinkRestorePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/LinkRestoreResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "LinkRestoreOperation",
+      "type": "object"
+    },
+    "LinkRestorePayload": {
+      "additionalProperties": false,
+      "description": "Revive a link deleted by operation ``deleted_by_seq`` (undo and redo only).",
+      "properties": {
+        "deleted_by_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Deleted By Seq",
+          "type": "integer"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "deleted_by_seq"
+      ],
+      "title": "LinkRestorePayload",
+      "type": "object"
+    },
+    "LinkRestoreResult": {
+      "additionalProperties": false,
+      "description": "The revived link.",
+      "properties": {
+        "link": {
+          "$ref": "#/$defs/LinkState"
+        }
+      },
+      "required": [
+        "link"
+      ],
+      "title": "LinkRestoreResult",
+      "type": "object"
+    },
+    "LinkState": {
+      "additionalProperties": false,
+      "description": "Server state of a live link, as in the snapshot and in conflict rejections.",
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "source_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Target Id",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "source_id",
+        "target_id",
+        "label",
+        "version"
+      ],
+      "title": "LinkState",
+      "type": "object"
+    },
+    "LinkUpdateInversePayload": {
+      "additionalProperties": false,
+      "description": "Inverse of a label update: restore the previous label (no version precondition).",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "label"
+      ],
+      "title": "LinkUpdateInversePayload",
+      "type": "object"
+    },
+    "LinkUpdateOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``link.update``; undo and redo carry the inverse payload.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "link.update",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LinkUpdatePayload"
+            },
+            {
+              "$ref": "#/$defs/LinkUpdateInversePayload"
+            }
+          ],
+          "title": "Payload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/LinkUpdateResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "LinkUpdateOperation",
+      "type": "object"
+    },
+    "LinkUpdatePayload": {
+      "additionalProperties": false,
+      "description": "Replace the label of a link that is still at ``prev_version``.",
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "link_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "prev_version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Prev Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "link_id",
+        "label",
+        "prev_version"
+      ],
+      "title": "LinkUpdatePayload",
+      "type": "object"
+    },
+    "LinkUpdateResult": {
+      "additionalProperties": false,
+      "description": "New version of the link.",
+      "properties": {
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "LinkUpdateResult",
+      "type": "object"
+    },
+    "MapUpdateSettingsOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``map.update_settings``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "map.update_settings",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/MapUpdateSettingsPayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/MapUpdateSettingsResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "MapUpdateSettingsOperation",
+      "type": "object"
+    },
+    "MapUpdateSettingsPayload": {
+      "additionalProperties": false,
+      "description": "Merge ``settings_patch`` into the map settings (last writer wins per key).",
+      "properties": {
+        "settings_patch": {
+          "$ref": "#/$defs/SettingsPatch"
+        }
+      },
+      "required": [
+        "settings_patch"
+      ],
+      "title": "MapUpdateSettingsPayload",
+      "type": "object"
+    },
+    "MapUpdateSettingsResult": {
+      "additionalProperties": false,
+      "description": "The merged map settings.",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "title": "MapUpdateSettingsResult",
+      "type": "object"
+    },
+    "NodeCreateOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.create``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.create",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeCreatePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeCreateResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeCreateOperation",
+      "type": "object"
+    },
+    "NodeCreatePayload": {
+      "additionalProperties": false,
+      "description": "Create a node under ``parent_id``, after the sibling ``after_id`` (``null``: first).",
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After Id"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Parent Id",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/Style"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parent_id",
+        "after_id",
+        "text",
+        "style"
+      ],
+      "title": "NodeCreatePayload",
+      "type": "object"
+    },
+    "NodeCreateResult": {
+      "additionalProperties": false,
+      "description": "The created node and the siblings rebalanced to make room for it.",
+      "properties": {
+        "node": {
+          "$ref": "#/$defs/NodeState"
+        },
+        "rebalanced": {
+          "items": {
+            "$ref": "#/$defs/NodePlacement"
+          },
+          "title": "Rebalanced",
+          "type": "array"
+        }
+      },
+      "required": [
+        "node",
+        "rebalanced"
+      ],
+      "title": "NodeCreateResult",
+      "type": "object"
+    },
+    "NodeDeleteOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.delete``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.delete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeDeletePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeDeleteResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeDeleteOperation",
+      "type": "object"
+    },
+    "NodeDeletePayload": {
+      "additionalProperties": false,
+      "description": "Delete the subtree of a node unless it changed after map version ``base_seq``.\n\n``base_seq`` is the map version the client saw: ``0`` for a map without\noperations, never above the current version.",
+      "properties": {
+        "base_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Base Seq",
+          "type": "integer"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "base_seq"
+      ],
+      "title": "NodeDeletePayload",
+      "type": "object"
+    },
+    "NodeDeleteResult": {
+      "additionalProperties": false,
+      "description": "Rows this operation marked deleted (rows deleted earlier keep their marker).",
+      "properties": {
+        "link_ids": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "title": "Link Ids",
+          "type": "array"
+        },
+        "node_ids": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Node Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_ids",
+        "link_ids"
+      ],
+      "title": "NodeDeleteResult",
+      "type": "object"
+    },
+    "NodeMoveOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.move``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.move",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeMovePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeMoveResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeMoveOperation",
+      "type": "object"
+    },
+    "NodeMovePayload": {
+      "additionalProperties": false,
+      "description": "Move a node under ``parent_id``, after the sibling ``after_id`` (``null``: first).",
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After Id"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Parent Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "parent_id",
+        "after_id"
+      ],
+      "title": "NodeMovePayload",
+      "type": "object"
+    },
+    "NodeMoveResult": {
+      "additionalProperties": false,
+      "description": "New key and version of the moved node and the siblings rebalanced for it.",
+      "properties": {
+        "position": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$",
+          "title": "Position",
+          "type": "string"
+        },
+        "rebalanced": {
+          "items": {
+            "$ref": "#/$defs/NodePlacement"
+          },
+          "title": "Rebalanced",
+          "type": "array"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "position",
+        "version",
+        "rebalanced"
+      ],
+      "title": "NodeMoveResult",
+      "type": "object"
+    },
+    "NodePlacement": {
+      "additionalProperties": false,
+      "description": "New sibling key and version of a node whose position the server rewrote.",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "position": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$",
+          "title": "Position",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id",
+        "position",
+        "version"
+      ],
+      "title": "NodePlacement",
+      "type": "object"
+    },
+    "NodeRestoreOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.restore`` (undo and redo only).",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.restore",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeRestorePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeRestoreResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeRestoreOperation",
+      "type": "object"
+    },
+    "NodeRestorePayload": {
+      "additionalProperties": false,
+      "description": "Revive the rows deleted by operation ``deleted_by_seq`` (undo and redo only).",
+      "properties": {
+        "deleted_by_seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Deleted By Seq",
+          "type": "integer"
+        },
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "deleted_by_seq"
+      ],
+      "title": "NodeRestorePayload",
+      "type": "object"
+    },
+    "NodeRestoreResult": {
+      "additionalProperties": false,
+      "description": "Revived rows, links that stayed deleted, and siblings rebalanced for the subtree root.",
+      "properties": {
+        "links": {
+          "items": {
+            "$ref": "#/$defs/LinkState"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeState"
+          },
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "rebalanced": {
+          "items": {
+            "$ref": "#/$defs/NodePlacement"
+          },
+          "title": "Rebalanced",
+          "type": "array"
+        },
+        "skipped_links": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "title": "Skipped Links",
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes",
+        "links",
+        "skipped_links",
+        "rebalanced"
+      ],
+      "title": "NodeRestoreResult",
+      "type": "object"
+    },
+    "NodeState": {
+      "additionalProperties": false,
+      "description": "Server state of a live node, as in the snapshot and in conflict rejections.",
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Id"
+        },
+        "position": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$",
+          "title": "Position",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/Style"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "parent_id",
+        "position",
+        "text",
+        "style",
+        "version"
+      ],
+      "title": "NodeState",
+      "type": "object"
+    },
+    "NodeUpdateStyleOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.update_style``.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.update_style",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NodeUpdateStylePayload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeUpdateStyleResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeUpdateStyleOperation",
+      "type": "object"
+    },
+    "NodeUpdateStylePayload": {
+      "additionalProperties": false,
+      "description": "Merge ``style_patch`` into the style of a node (last writer wins per key).",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "style_patch": {
+          "$ref": "#/$defs/StylePatch"
+        }
+      },
+      "required": [
+        "node_id",
+        "style_patch"
+      ],
+      "title": "NodeUpdateStylePayload",
+      "type": "object"
+    },
+    "NodeUpdateStyleResult": {
+      "additionalProperties": false,
+      "description": "The merged style and the new version of the node.",
+      "properties": {
+        "style": {
+          "$ref": "#/$defs/Style"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "style",
+        "version"
+      ],
+      "title": "NodeUpdateStyleResult",
+      "type": "object"
+    },
+    "NodeUpdateTextInversePayload": {
+      "additionalProperties": false,
+      "description": "Inverse of a text update: restore the previous text (no version precondition).",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "text"
+      ],
+      "title": "NodeUpdateTextInversePayload",
+      "type": "object"
+    },
+    "NodeUpdateTextOperation": {
+      "additionalProperties": false,
+      "description": "Canonical ``node.update_text``; undo and redo carry the inverse payload.",
+      "properties": {
+        "actor_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Id"
+        },
+        "client_seq": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Seq"
+        },
+        "kind": {
+          "const": "node.update_text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeUpdateTextPayload"
+            },
+            {
+              "$ref": "#/$defs/NodeUpdateTextInversePayload"
+            }
+          ],
+          "title": "Payload"
+        },
+        "redo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redo Of Seq"
+        },
+        "result": {
+          "$ref": "#/$defs/NodeUpdateTextResult"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "undo_of_seq": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Of Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "actor_id",
+        "client_id",
+        "client_seq",
+        "undo_of_seq",
+        "redo_of_seq",
+        "kind",
+        "payload",
+        "result"
+      ],
+      "title": "NodeUpdateTextOperation",
+      "type": "object"
+    },
+    "NodeUpdateTextPayload": {
+      "additionalProperties": false,
+      "description": "Replace the text of a node that is still at ``prev_version``.",
+      "properties": {
+        "node_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "prev_version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Prev Version",
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "text",
+        "prev_version"
+      ],
+      "title": "NodeUpdateTextPayload",
+      "type": "object"
+    },
+    "NodeUpdateTextResult": {
+      "additionalProperties": false,
+      "description": "New version of the node.",
+      "properties": {
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "NodeUpdateTextResult",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "Map settings. Keys are optional and never ``null``.",
+      "properties": {
+        "layout": {
+          "enum": [
+            "radial",
+            "horizontal"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "theme": {
+          "enum": [
+            "clay",
+            "ochre",
+            "moss",
+            "fern",
+            "lagoon",
+            "cobalt",
+            "iris",
+            "orchid"
+          ],
+          "title": "Theme",
+          "type": "string"
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "SettingsPatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of map settings: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "radial",
+                "horizontal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layout"
+        },
+        "theme": {
+          "anyOf": [
+            {
+              "enum": [
+                "clay",
+                "ochre",
+                "moss",
+                "fern",
+                "lagoon",
+                "cobalt",
+                "iris",
+                "orchid"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Theme"
+        }
+      },
+      "title": "SettingsPatch",
+      "type": "object"
+    },
+    "Style": {
+      "additionalProperties": false,
+      "description": "Visual style of a node. Keys are optional and never ``null``.",
+      "properties": {
+        "color": {
+          "pattern": "^#[0-9a-f]{6}$",
+          "title": "Color",
+          "type": "string"
+        },
+        "icon": {
+          "enum": [
+            "star",
+            "flag",
+            "check",
+            "alert",
+            "question",
+            "idea",
+            "heart",
+            "bookmark",
+            "clock",
+            "user",
+            "link",
+            "lock"
+          ],
+          "title": "Icon",
+          "type": "string"
+        }
+      },
+      "title": "Style",
+      "type": "object"
+    },
+    "StylePatch": {
+      "additionalProperties": false,
+      "description": "RFC 7396 merge patch of a node style: ``null`` removes the key.",
+      "minProperties": 1,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Color"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "enum": [
+                "star",
+                "flag",
+                "check",
+                "alert",
+                "question",
+                "idea",
+                "heart",
+                "bookmark",
+                "clock",
+                "user",
+                "link",
+                "lock"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icon"
+        }
+      },
+      "title": "StylePatch",
+      "type": "object"
+    }
+  },
+  "$id": "urn:lattice:shared-types:op-ack-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The caller's submission was accepted (or is a replay of an accepted one).",
+  "properties": {
+    "client_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "title": "Client Id",
+      "type": "string"
+    },
+    "client_seq": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Client Seq",
+      "type": "integer"
+    },
+    "op": {
+      "discriminator": {
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/NodeCreateOperation"
+        },
+        {
+          "$ref": "#/$defs/NodeUpdateTextOperation"
+        },
+        {
+          "$ref": "#/$defs/NodeUpdateStyleOperation"
+        },
+        {
+          "$ref": "#/$defs/NodeMoveOperation"
+        },
+        {
+          "$ref": "#/$defs/NodeDeleteOperation"
+        },
+        {
+          "$ref": "#/$defs/NodeRestoreOperation"
+        },
+        {
+          "$ref": "#/$defs/LinkCreateOperation"
+        },
+        {
+          "$ref": "#/$defs/LinkUpdateOperation"
+        },
+        {
+          "$ref": "#/$defs/LinkDeleteOperation"
+        },
+        {
+          "$ref": "#/$defs/LinkRestoreOperation"
+        },
+        {
+          "$ref": "#/$defs/MapUpdateSettingsOperation"
+        }
+      ],
+      "title": "Op",
+      "type": "object"
+    },
+    "seq": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "type": {
+      "const": "op.ack",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "client_id",
+    "client_seq",
+    "seq",
+    "op"
+  ],
+  "title": "OpAckMessage",
+  "type": "object"
+}

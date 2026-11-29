@@ -9,11 +9,17 @@ and never goes back up the list)::
 
 Workspace-level locks always come before map-level locks. Map writers and
 authorized map readers take a **shared** lock on the actor's own membership
-row (``FOR SHARE``) and re-check the role there, then lock the map row. A
-removal or role change locks that membership row exclusively, so it waits
-for authorized requests in flight, and requests that start later see the
-change. Workspace deletion locks the workspace, then every membership, then
-every map (each in primary-key order) before deleting anything.
+row (``FOR SHARE``) and a key-share lock on the actor's user row
+(``FOR KEY SHARE``), re-check the role and ``is_active`` there, then lock the
+map row. A removal or role change locks that membership row exclusively and
+account deactivation locks the user row exclusively (``FOR UPDATE``), so
+either waits for authorized requests in flight, and requests that start later
+wait for it and then see the committed change (PostgreSQL re-checks the
+query against the newest version of every row it locks). Without the user
+lock a request could pass the ``is_active`` check on a row version that a
+concurrent deactivation had already replaced. Workspace deletion locks the
+workspace, then every membership, then every map (each in primary-key order)
+before deleting anything.
 
 Who takes which locks (and nothing else):
 
@@ -23,7 +29,13 @@ Who takes which locks (and nothing else):
    also locks map rows, all of W's maps, after all of W's memberships.
 2. *Map writers and authorized readers* hold no workspace lock: one
    membership share in the map's workspace, then at most that one map row,
-   then content rows of that map only.
+   then content rows of that map only. A writer acting for a realtime socket
+   also share-locks that socket's ``AuthSession`` row right after the map row
+   (``apps.accounts.locks.share_live_session``); it already holds the user
+   ``KEY SHARE`` lock, so this follows the accounts order (user -> session).
+   Session revocations lock the user row ``FOR UPDATE`` before the session
+   and never lock memberships or maps, so they only wait for such a writer
+   (or it waits for them and then finds the session revoked).
 3. *Map creation and the copy step of a duplicate* lock one destination
    workspace row (``FOR NO KEY UPDATE``), then membership shares (destination,
    then other workspaces in primary-key order), then insert new rows only.
@@ -44,11 +56,14 @@ another workspace, which never waits for the destination row of kind 3
 which kind 3 does not hold). Opposing cross-workspace copies (W1 -> W2 and
 W2 -> W1) hold different workspace rows and wait only for shares, which
 are compatible. Kind 4 takes every workspace lock before any membership or
-map lock, which is the global order. Map writers touch user rows only
-through foreign-key checks (``FOR KEY SHARE``) and accounts transactions
-never lock memberships or maps.
-Every map writer runs in :func:`bounded_atomic`: ``lock_timeout`` and
-``statement_timeout`` are set for the transaction, and lock timeouts,
+map lock, which is the global order. Map writers and readers lock user rows only
+with ``FOR KEY SHARE`` (explicitly with the membership share, and through
+foreign-key checks at commit), and accounts transactions, which lock user
+rows exclusively, never lock memberships or maps, so they never wait for a
+map request.
+Every map writer runs in :func:`bounded_atomic` (``common.db``, re-exported
+here, and shared with the accounts and workspaces services): ``lock_timeout``
+and ``statement_timeout`` are set for the transaction, and lock timeouts,
 cancelled statements, deadlocks and serialization failures surface as
 :class:`ResourceBusy` (503 ``SERVICE_UNAVAILABLE``, retry), never as a 500.
 
@@ -58,66 +73,31 @@ cannot express ``FOR SHARE``.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+__all__ = [
+    "BUSY_ERRORS",
+    "ResourceBusy",
+    "apply_timeouts",
+    "bounded_atomic",
+    "busy_as_error",
+    "lock_membership",
+    "lock_membership_for_map",
+    "lock_workspaces",
+    "transaction_isolation",
+]
+
 from typing import TYPE_CHECKING
 
-from django.conf import settings
-from django.db import OperationalError, connection, transaction
-from psycopg import errors as pg_errors
+from django.db import connection
 
 from apps.workspaces.models import Role, Workspace
-from common.exceptions import DomainNotFound, DomainServiceUnavailable
+from common.db import BUSY_ERRORS, ResourceBusy, apply_timeouts, bounded_atomic, busy_as_error
+from common.exceptions import DomainNotFound
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable
 
     from apps.accounts.models import User
-
-BUSY_ERRORS = (
-    pg_errors.LockNotAvailable,
-    pg_errors.QueryCanceled,
-    pg_errors.DeadlockDetected,
-    pg_errors.SerializationFailure,
-)
-
-
-class ResourceBusy(DomainServiceUnavailable):
-    """A lock or statement did not finish in time, or the database aborted a race."""
-
-    default_detail = "The resource is busy. Try again."
-
-
-@contextmanager
-def busy_as_error() -> Iterator[None]:
-    """Translate lock waits, timeouts, deadlocks and serialization failures."""
-    try:
-        yield
-    except OperationalError as error:
-        if isinstance(error.__cause__, BUSY_ERRORS):
-            raise ResourceBusy from error
-        raise
-
-
-def apply_timeouts() -> None:
-    """Bound lock waits and statements for the rest of the current transaction."""
-    lock_ms = int(settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS)
-    statement_ms = int(settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS)
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT set_config('lock_timeout', %s, true), "
-            "set_config('statement_timeout', %s, true)",
-            [f"{lock_ms}ms", f"{statement_ms}ms"],
-        )
-
-
-@contextmanager
-def bounded_atomic() -> Iterator[None]:
-    """``transaction.atomic()`` with bounded waits; busy outcomes become :class:`ResourceBusy`."""
-    with busy_as_error(), transaction.atomic():
-        apply_timeouts()
-        yield
-
 
 _MAP_MEMBER_SQL = """
 SELECT m.role
@@ -125,7 +105,7 @@ FROM workspaces_membership AS m
 JOIN maps_map AS p ON p.workspace_id = m.workspace_id
 JOIN accounts_user AS u ON u.id = m.user_id
 WHERE p.id = %(map_id)s AND m.user_id = %(user_id)s AND u.is_active
-FOR SHARE OF m
+FOR SHARE OF m FOR KEY SHARE OF u
 """
 
 _WORKSPACE_MEMBER_SQL = """
@@ -133,7 +113,7 @@ SELECT m.role
 FROM workspaces_membership AS m
 JOIN accounts_user AS u ON u.id = m.user_id
 WHERE m.workspace_id = %(workspace_id)s AND m.user_id = %(user_id)s AND u.is_active
-FOR SHARE OF m
+FOR SHARE OF m FOR KEY SHARE OF u
 """
 
 

@@ -1,0 +1,24 @@
+{
+  "$id": "urn:lattice:shared-types:auth-renew-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Renews the socket's authorization with a fresh ticket (at least every 15 min).",
+  "properties": {
+    "ticket": {
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "title": "Ticket",
+      "type": "string"
+    },
+    "type": {
+      "const": "auth.renew",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "ticket"
+  ],
+  "title": "AuthRenewMessage",
+  "type": "object"
+}

@@ -1,6 +1,6 @@
 # ADR 0004: Rate limit with an atomic Redis sliding window
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0016](0016-shared-token-bucket.md)
 - **Date:** 2026-11-26
 
 ## Context

@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import time_machine
@@ -17,7 +17,17 @@ from apps.accounts.models import AuthSession, TokenPurpose, User
 from apps.accounts.tests.factories import DEFAULT_PASSWORD, UserFactory
 from apps.accounts.tests.test_races import NEW_PASSWORD, SETTLE_SECONDS, Worker
 
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
 pytestmark = pytest.mark.django_db(transaction=True)
+
+
+@pytest.fixture(autouse=True)
+def _patient_locks(settings: Settings) -> None:
+    """These races hold locks on purpose and assert that the other side waits, not gives up."""
+    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 15_000
+    settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 20_000
 
 
 def _legacy_user() -> User:

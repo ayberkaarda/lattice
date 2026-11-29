@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework.utils.urls import replace_query_param
 from rest_framework.views import APIView
 
-from apps.accounts.authentication import request_user
+from apps.accounts.authentication import request_session_id, request_user
 from apps.maps import selectors as map_selectors
 from apps.operations import parsing, selectors, serializers, services
 from apps.operations.errors import StaleMap
@@ -167,7 +167,10 @@ class OperationListView(_SubmitThrottled, PrivateMixin, APIView):
         found = _map(request, map_id, Action.SUBMIT_OPS)
         submission = parsing.parse_submission(request.data)
         result = services.apply_operation(
-            map_id=found.pk, actor=request_user(request), submission=submission
+            map_id=found.pk,
+            actor=request_user(request),
+            submission=submission,
+            session_id=request_session_id(request),
         )
         return _operation_response(result)
 
@@ -199,7 +202,12 @@ class UndoView(_SubmitThrottled, PrivateMixin, APIView):
         """Undo."""
         found = _map(request, map_id, Action.SUBMIT_OPS)
         body = parsing.parse_undo_redo(request.data)
-        result = services.undo(map_id=found.pk, actor=request_user(request), request=body)
+        result = services.undo(
+            map_id=found.pk,
+            actor=request_user(request),
+            request=body,
+            session_id=request_session_id(request),
+        )
         return _operation_response(result)
 
 
@@ -221,5 +229,10 @@ class RedoView(_SubmitThrottled, PrivateMixin, APIView):
         """Redo."""
         found = _map(request, map_id, Action.SUBMIT_OPS)
         body = parsing.parse_undo_redo(request.data)
-        result = services.redo(map_id=found.pk, actor=request_user(request), request=body)
+        result = services.redo(
+            map_id=found.pk,
+            actor=request_user(request),
+            request=body,
+            session_id=request_session_id(request),
+        )
         return _operation_response(result)

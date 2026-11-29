@@ -2,9 +2,9 @@
 
 ## Scope and availability
 
-This document describes shared map operations and the client reconciliation behavior implied by the current server. REST submission, snapshot loading, catch-up, history, undo and redo exist today. WebSocket transport, presence and realtime tickets are planned and **not yet available**. Their paths, messages, authentication exchange, delivery guarantees and limits are not specified here. There is no implemented WebSocket message envelope to use.
+This document describes implemented shared map operations, REST transport and realtime WebSocket transport, including tickets, authentication, presence and recovery. The realtime contract follows `backend/apps/realtime/schemas.py` and `consumers.py`, with exported JSON Schemas in `shared-types/*-message.schema.json`.
 
-The operation service publishes committed canonical operations to an extension point, but the configured default sink discards them. Today clients discover other members' changes through REST catch-up. A successful commit remains successful if the sink fails; publication order across workers is not guaranteed. Do not treat publication as a second commit or require it to confirm a REST response.
+The realtime transport publishes committed canonical operations through the operation service extension point after transaction commit. Clients recover missing events through REST catch-up and hello/pong watermarks. A successful commit remains successful if the sink fails; publication order across workers is not guaranteed. Do not treat publication as a second commit or require it to confirm a REST response.
 
 The executable contract models are in `backend/apps/operations/schemas.py`; state transitions are in `services.py`, `applier.py`, `inverter.py` and `selectors.py` in that directory. REST paths and response schemas are also described by `openapi.yaml`. JSON Schema references below are files in `shared-types/` relative to this document:
 
@@ -170,7 +170,7 @@ This table covers every value of `reason.schema.json`. Workspace/account reasons
 | `STALE_MAP` | 410 | Replace canonical state with a fresh snapshot and rebase remaining intents. |
 | `MALFORMED_REQUEST` | 400 | Correct unparseable request syntax; do not retry the same malformed bytes. |
 | `NOT_AUTHENTICATED` | 401 | Obtain authentication before retrying. |
-| `AUTHENTICATION_FAILED` | 401 | Renew authentication or sign in, then reconcile before retrying uncertain writes. |
+| `AUTHENTICATION_FAILED` | 401 | REST submission, undo and redo recheck the session under database locks; revocation or expiry before application gives this response and commits nothing. Renew authentication or sign in, then reconcile before retrying uncertain writes. |
 | `INVALID_CREDENTIALS` | 401 for login; 422 for wrong current password | Account action: correct credentials; this is not an operation conflict. |
 | `INVALID_TOKEN` | 422 | Account/invitation action: obtain a valid link or invitation; do not interpret this as a row version conflict. |
 | `CSRF_FAILED` | 403 | Correct the request origin/CSRF proof for the affected account flow. |
@@ -179,7 +179,7 @@ This table covers every value of `reason.schema.json`. Workspace/account reasons
 | `NOT_ACCEPTABLE` | 406 | Request an available response representation. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Send a supported request content type, normally `application/json`. |
 | `INTERNAL_ERROR` | 500 | Preserve pending intent; resolve uncertain commits with identical replay/catch-up and retry with backoff. |
-| `SERVICE_UNAVAILABLE` | 503 | Retry identical requests with backoff; this includes operation lock and statement timeouts, deadlock or serialization aborts, and an unavailable throttle store. There is no distinct map-busy reason. The aborted transaction is rolled back; retry the identical request, which idempotent replay makes safe. |
+| `SERVICE_UNAVAILABLE` | 503 | Retry identical requests with backoff; this includes lock and statement timeouts, deadlock or serialization aborts on operation, auth and workspace endpoints, and an unavailable throttle store. A busy refresh or logout returns this status and keeps the refresh cookie; back off and retry without treating 503 as a sign-out. There is no distinct map-busy reason. The aborted transaction is rolled back; retry the identical request, which idempotent replay makes safe. |
 
 ## Catch-up and history paging
 
@@ -209,8 +209,8 @@ Other bounds:
 * `client_seq` and row versions: 1–2,147,483,647. Operation `seq`, `deleted_by_seq` and `expected_target_seq`: 1–9,007,199,254,740,991. `base_seq` and the snapshot or map version can also be 0. Behavior at counter exhaustion is not specified.
 * Position keys: 1–64 base-62 characters, never ending in `0`.
 * Request body size: 256 × 1,024 bytes (`DATA_UPLOAD_MAX_MEMORY_SIZE`), enforced by an ASGI layer in front of Django. A larger declared or streamed body gets 413 with a Problem Details body whose `reason` is `LIMIT_EXCEEDED` (without `limit` and `maximum`); an invalid `Content-Length` gets 400 `MALFORMED_REQUEST`.
-* POST submission, undo and redo share the per-user `operations` throttle: 50 requests per 2 seconds (a sliding window), including requests on different maps and replay attempts. Only admitted requests are counted. GET operation paging and snapshot loading have no operation-specific throttle.
-* Operation transaction settings: lock timeout 2,000 ms; statement timeout 5,000 ms. Exceeding either is 503 `SERVICE_UNAVAILABLE`.
+* POST submission, undo and redo share one Redis token bucket per user with WebSocket submissions across maps and connections: refill 20 operations/second, burst 50. WebSocket submissions additionally draw from a per-connection bucket with the same limits; admission takes from both or neither. Replays also consume tokens. Exhaustion gives HTTP 429 `RATE_LIMITED` with `Retry-After`; an unavailable limiter gives 503 `SERVICE_UNAVAILABLE`. GET operation paging and snapshot loading have no operation-specific throttle.
+* Bounded transaction settings for operations, auth and workspace writes: lock timeout 2,000 ms; statement timeout 5,000 ms. Exceeding either is 503 `SERVICE_UNAVAILABLE`.
 * Undo window: 100 normal/redo operations of the actor; catch-up gap: 2,000; operation page maximum/default: 500.
 
 ## Worked sequence: create, conflicting edit, delete, undo
@@ -442,6 +442,391 @@ The following is client implementation guidance derived from the contract; it do
 8. On reconnect or after a gap, catch up from the last contiguous canonical cursor. Reload the snapshot on `STALE_MAP`, or if a missing sequence or incompatible state/result cannot be reconciled from the log. Replace canonical state atomically with the snapshot and its cursor, then rebase pending intents. A snapshot contains no submission identities: resolve uncertain sent requests through identical replay (and catch-up/history as needed), even if their canonical result sequence is now at or below the snapshot version. Do not resend all queued creations with new keys after a reload, except a queued creation that was never accepted and whose row ID is now older than the freshness window: it must be re-minted with a new ID and request identity.
 9. Continue polling catch-up while the map is open; no polling interval is specified. Handle lost authorization/archive state before sending more mutations. A history page is for browsing/eligibility reconstruction and must not be replayed onto current canonical state in descending order.
 
+## WebSocket connection lifecycle
+
+These sections describe the implemented realtime wire contract. Validation, operation results, idempotency and REST recovery use the definitions above. Each message has a matching schema in `shared-types/`; server presence updates use `presence-broadcast-message.schema.json`, and client updates use `presence-update-message.schema.json`.
+
+1. With an in-memory access token, obtain a ticket using the bearer-authenticated POST below.
+2. Open <code>/ws/maps/{map_id}/?ticket=&lt;ticket&gt;</code> on the API origin, using wss with HTTPS or ws for local HTTP development. URL-encode the ticket. The browser supplies Origin, which must be on LATTICE_ALLOWED_ORIGINS.
+3. The handshake checks the strict Origin allowlist **before anything else**. With an allowed Origin, the consumer accepts the transport, then atomically consumes the ticket using Redis GETDEL and validates its map binding, so later failures can carry WebSocket close codes. The opaque random 256-bit ticket lasts 30 seconds and is bound to user, AuthSession and map. Only one concurrent attempt can consume it. Obtain a new ticket after any failed or uncertain attempt.
+4. The consumer joins the user/map groups, rechecks account, session, membership and archive state, and acquires a per-user socket slot. It joins presence, sends hello and publishes presence.snapshot to the other map sockets. Buffer broadcasts before fetching a snapshot.
+5. Send application ping every 25 seconds; connections silent for 60 seconds close. Renew authorization with a fresh ticket from the same AuthSession at least every 15 minutes, allowing time for issuance and delivery. Session revocation or expiry closes with 4401 independently of renewal.
+6. On disconnect retain the contiguous cursor and immutable unresolved submissions. Reconnect with a new ticket and follow the recovery procedure below.
+
+Ticket request (HTTP, not a socket message):
+
+~~~http
+POST /api/v1/realtime/tickets/
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"map_id":"01900000-0000-7000-8000-000000000001"}
+~~~
+
+Successful response: HTTP 201 with JSON:
+
+~~~json
+{"ticket":"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq","expires_in":30}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| Request map_id | UUID string | Selected map; issuance checks current account, session, membership and archive state. |
+| Response ticket | string | Opaque one-time credential, valid 30 seconds. Do not parse or reuse it. |
+| Response expires_in | integer | Unused ticket lifetime in seconds; default 30. |
+
+Example URL: <code>wss://lattice.example/ws/maps/01900000-0000-7000-8000-000000000001/?ticket=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq</code>. Tickets are 43-character unpadded base64url strings matching `^[A-Za-z0-9_-]{43}$`. Never put access or refresh tokens in the URL. Tickets and all query strings are redacted from nginx and uvicorn access logs; clients must avoid logging credentials. Ticket issuance allows any workspace member, including viewers, but rejects archived maps with HTTP 409 `MAP_ARCHIVED`; inaccessible maps give 404 `NOT_FOUND`. Issuance is throttled to 60 requests/minute/user (429 `RATE_LIMITED`), and unavailable Redis gives 503 `SERVICE_UNAVAILABLE`.
+
+| Close code | Meaning | Client response |
+| --- | --- | --- |
+| 1001 | No inbound traffic for 60 seconds | Reconnect with a new ticket and resume heartbeats. |
+| 1003 | Binary message | Send JSON text messages. |
+| 1009 | Inbound message exceeds 65,536 UTF-8 bytes | Reduce the message size before retrying. |
+| 1013 | Temporary unavailability during ticket consumption/socket admission or database authorization checks, a lease confirmation arriving after its 150-second deadline, or three hello attempts requiring authorization re-reads | Retry with backoff and a new ticket. |
+| 4401 | Authentication failed, session revoked or expired, renewal ticket from another session, or renewal deadline missed | Refresh authentication if the session remains valid, otherwise sign in; obtain a new ticket. |
+| 4403 | Not a member or access revoked | Stop map traffic and remove inaccessible content from the active view; avoid reconnect loops. |
+| 4410 | Map archived | Stop socket traffic/mutations and refresh map metadata before attempting access again. |
+| 4429 | Socket cap reached at admission or lost-lease reacquisition, or sustained refused-frame/rate-limit abuse | Reduce connections/traffic and reconnect with bounded backoff and a fresh ticket. |
+
+Origin rejection occurs before acceptance: the middleware emits ASGI close 1008, represented by the server as HTTP 403 rather than an upgraded WebSocket close frame. Missing, repeated, `null`, non-ASCII and unlisted Origins are rejected; comparison is case-insensitive against the complete allowed origin (scheme, host and port). Browsers may expose only generic failure. Within the frame budgets, malformed or deeply nested JSON, non-object JSON, missing/non-string or unrecognized message types and invalid ping/presence members receive `error` with `INVALID_PAYLOAD` and `detail`. Missing or non-string type uses detail `A frame needs a string type.`; malformed, deeply nested or non-object JSON uses `A frame must be a JSON object.`. These refusals count toward the 4429 abuse close; otherwise the socket stays open. An invalid submission identity receives an uncorrelated error; a valid identity with an invalid operation receives `op.reject`. Invalid `auth.renew` closes with 4401. Binary/oversize messages close with 1003/1009 without an error or rejection frame.
+
+## WebSocket message envelope
+
+Each application message is one JSON object in a WebSocket text message with a string **type** discriminator; there is no batch envelope. Tables list required fields unless marked optional. UUIDs, kinds and numeric bounds use the definitions above. The socket binds map and actor; clients cannot override them. JSON ping/pong are independent of WebSocket control frames.
+
+**CanonicalOperation** means the complete canonical object defined in Client data model, including result, undo_of_seq and redo_of_seq. Ack nests it under op; broadcast flattens it alongside type. The specification's abbreviated broadcast list does not permit omission of canonical results.
+
+**PresenceEntry** means <code>{connection_id, user_id, state}</code>. The connection ID is an opaque socket identifier (1–128 characters; currently 32 hexadecimal characters), distinct from operation client_id; user_id is a UUID. Tabs have separate entries. State contains optional selection/editing in rosters, plus optional cursor in live updates; presence entries carry no role.
+
+### Client to server: op.submit
+
+~~~json
+{
+  "type":"op.submit",
+  "client_id":"01900000-0000-7000-8000-000000000010",
+  "client_seq":1,
+  "kind":"map.update_settings",
+  "payload":{"settings_patch":{"theme":"moss"}}
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal op.submit | Submit one content operation. |
+| client_id | UUID string | Stable request namespace. |
+| client_seq | positive integer | Immutable logical request identity. |
+| kind | client operation kind | Directly submittable kind from Operation kinds; restores are server-only. |
+| payload | object | Exact payload for this kind. |
+
+Owners/editors may submit; viewers receive FORBIDDEN, counted toward the abuse close. An op.submit whose session is found revoked or expired is refused with close 4401 and no op.reject; the operation service checks the session under database locks before acceptance. The authenticated user supplies actor_id. REST/WS share idempotency: identical replay returns the old canonical operation without another commit or broadcast. Undo/redo use REST endpoints; their results are broadcast.
+
+### Client to server: presence.update
+
+~~~json
+{"type":"presence.update","state":{"cursor":{"x":120.5,"y":-40},"selection":[],"editing":null}}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal presence.update | Replace presence state and refresh its TTL. |
+| state | object | Required; may be empty. Unknown members are rejected. |
+| state.cursor | optional object or null | Numeric x/y, each from -10,000,000 through 10,000,000, in map canvas space before pan/zoom. Broadcast only. |
+| state.selection | optional UUID array or null | At most 100 selected node IDs. |
+| state.editing | optional UUID string or null | Node being edited. |
+
+Identity is server-derived and cannot be supplied by clients. All roles may send presence. Each update replaces state rather than merging it: omitted members are omitted from the replacement, and null explicitly clears a value. Cursors never modify nodes, view state or operation history and are never stored in Redis.
+
+### Client to server: auth.renew
+
+~~~json
+{"type":"auth.renew","ticket":"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal auth.renew | Renew this connection's authorization. |
+| ticket | string | Fresh 43-character base64url bearer-POST ticket for this connection's map, user and AuthSession. |
+
+Obtain the ticket immediately before sending: its lifetime remains 30 seconds. The server consumes it once, requires the same map, user and AuthSession as the socket, and rechecks account, session, membership and archive state. A ticket from another session closes with 4401. Refresh-token rotation preserves the AuthSession; after a new login, reconnect with a fresh ticket for that session. Success resets the 900-second renewal deadline and sends no acknowledgement; a role change during revalidation separately re-sends hello. Traffic alone does not renew authorization, and renewal does not extend the AuthSession lifetime; session revocation or expiry closes with 4401. Invalid/malformed, expired, reused or wrong-binding tickets and missed deadlines close with 4401; lost membership closes with 4403, archival with 4410. If ticket consumption cannot reach Redis, the server sends `error` with `SERVICE_UNAVAILABLE` and detail `Try auth.renew again.`, keeps the socket open and leaves the deadline unchanged.
+
+### Client to server: ping
+
+~~~json
+{"type":"ping"}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal ping | Application heartbeat every 25 seconds. |
+
+An admitted ping refreshes the connection's presence TTL and elicits pong. No timestamp, client version or correlation ID is required. Keep the 25-second heartbeat cadence; ping and auth.renew together have a per-connection budget of 1 frame/second, burst 5, in addition to the all-frame budget. Excess frames receive error RATE_LIMITED and count toward the abuse close.
+
+### Server to client: hello
+
+~~~json
+{
+  "type":"hello",
+  "connection_id":"connection-a",
+  "version":7,
+  "role":"editor",
+  "presence":[
+    {"connection_id":"connection-a","user_id":"01900000-0000-7000-8000-000000000020","state":{}},
+    {"connection_id":"connection-b","user_id":"01900000-0000-7000-8000-000000000021","state":{"selection":[],"editing":null}}
+  ]
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal hello | Connection ready; sent again when revalidation detects a changed role. |
+| connection_id | string | This connection's presence identifier. |
+| version | non-negative integer | Current committed map watermark, not a snapshot. |
+| role | owner, editor or viewer | Caller role at authorization. |
+| presence | array of PresenceEntry | Current live roster including this connection, ordered by connection ID; no cursors. Empty if the presence store is unavailable. |
+
+A watermark above the local contiguous cursor triggers catch-up. On first load finish the snapshot/socket procedure before applying buffered operations.
+
+### Server to client: op.ack
+
+~~~json
+{
+  "type":"op.ack",
+  "client_id":"01900000-0000-7000-8000-000000000010",
+  "client_seq":1,
+  "seq":8,
+  "op":{
+    "seq":8,
+    "actor_id":"01900000-0000-7000-8000-000000000020",
+    "client_id":"01900000-0000-7000-8000-000000000010",
+    "client_seq":1,
+    "undo_of_seq":null,
+    "redo_of_seq":null,
+    "kind":"map.update_settings",
+    "payload":{"settings_patch":{"theme":"moss"}},
+    "result":{"settings":{"theme":"moss"}}
+  }
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal op.ack | Acceptance or idempotent replay of a submission. |
+| client_id, client_seq | UUID string, positive integer | Submitted identity, equal to corresponding op members. |
+| seq | positive integer | Committed sequence, equal to op.seq. |
+| op | CanonicalOperation | Full accepted operation and authoritative result. |
+
+Ack may precede/follow broadcast and may report an old sequence on replay. It proves acceptance without allowing the client to skip missing sequences.
+
+### Server to client: op.reject
+
+~~~json
+{
+  "type":"op.reject",
+  "client_id":"01900000-0000-7000-8000-000000000010",
+  "client_seq":2,
+  "reason":"VERSION_CONFLICT",
+  "detail":"The node version has changed.",
+  "current":{
+    "id":"01900000-0000-7000-8000-000000000002",
+    "parent_id":null,
+    "position":"V",
+    "text":"Accepted title",
+    "style":{},
+    "version":3
+  }
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal op.reject | Definite rejection of this submission. |
+| client_id, client_seq | UUID string, positive integer | Rejected request identity. |
+| reason | shared reason string | Machine-readable reason from Rejections and recovery. |
+| detail | string | Explanation. |
+| current | optional NodeState or LinkState or null | Current conflict row. |
+| limit, maximum | optional string or null, integer or null | Configured limit name and active maximum on limit failures; omitted when unavailable. |
+
+Socket rejection has no HTTP status/Problem Details wrapper and allocates no sequence. Preserve drafts, remove the rejected optimistic effect and rebase. Use current as conflict context without advancing the cursor or overwriting newer canonical data; repair state through contiguous operations/snapshot. Revised intents need fresh identities. Limits/throttles use LIMIT_EXCEEDED/RATE_LIMITED; the operation rate-limit detail says `Too many operations; retry in <seconds> s.` (three decimal places), with no separate retry-delay field. Pause operation sends for at least that delay before retrying unchanged submissions, including idempotent replays; pace retries rather than repeatedly resending the whole queue. An unavailable Redis limiter rejects an identified submission with SERVICE_UNAVAILABLE and keeps the socket open; retry the unchanged request with backoff. After the frame budgets, operation admission follows identity validation, the authorization gate and the owner/editor check, but precedes full operation validation. Frame-budget exhaustion sends an uncorrelated error RATE_LIMITED instead of op.reject, even if the frame contains a valid submission identity.
+
+### Server to client: op.broadcast
+
+~~~json
+{
+  "type":"op.broadcast",
+  "seq":8,
+  "actor_id":"01900000-0000-7000-8000-000000000020",
+  "client_id":"01900000-0000-7000-8000-000000000010",
+  "client_seq":1,
+  "undo_of_seq":null,
+  "redo_of_seq":null,
+  "kind":"map.update_settings",
+  "payload":{"settings_patch":{"theme":"moss"}},
+  "result":{"settings":{"theme":"moss"}}
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal op.broadcast | Committed operation, including the sender's own. |
+| seq | positive integer | Map sequence and application deduplication key. |
+| actor_id | UUID string | Responsible actor. |
+| client_id, client_seq | UUID string or null, positive integer or null | Original identity; may be null for server-created operations. |
+| undo_of_seq, redo_of_seq | positive integer or null | Canonical undo/redo references. |
+| kind | canonical kind | Includes restore kinds produced by undo/redo. |
+| payload | object | Canonical payload; inverse text/label payloads may omit prev_version. |
+| result | object | Full per-kind result, including rebalances, merged documents and restored rows. |
+
+Remove type to get the canonical object carried by ack and REST. Never reconstruct results by rerunning submitted operations locally. Every path publishes from transaction.on_commit, including REST, WS, undo and redo. Broadcast confirms an existing commit, not another commit.
+
+### Server to client: presence.snapshot
+
+~~~json
+{
+  "type":"presence.snapshot",
+  "presence":[
+    {"connection_id":"connection-b","user_id":"01900000-0000-7000-8000-000000000021","state":{"selection":[],"editing":null}}
+  ]
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal presence.snapshot | Current roster snapshot. |
+| presence | array of PresenceEntry | Replace local roster, keyed by connection, not user; may be empty. |
+
+Snapshots contain no cursors. Preserve a cursor only for a still-listed connection with a fresh local cursor observation. Initial membership also arrives in hello. On join and successful presence removal at disconnect, the server sends a snapshot to the other sockets, excluding the originating connection. There is no periodic snapshot or snapshot on TTL expiry/ping.
+
+### Server to client: presence.update
+
+~~~json
+{
+  "type":"presence.update",
+  "connection_id":"connection-b",
+  "user_id":"01900000-0000-7000-8000-000000000021",
+  "state":{"cursor":{"x":120.5,"y":-40},"selection":[],"editing":null}
+}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal presence.update | Transient event outside map sequencing. |
+| connection_id | string | Affected socket's opaque identity. |
+| user_id | UUID string | Server-derived user. |
+| state | object | Replacement state, with the same optional members and bounds as the client state; cursor included when supplied. |
+
+An accepted presence.update is sent only to the other sockets, never echoed to its sender. There are no action/upsert/remove fields or role-change presence events. Joins and departures use presence.snapshot. Pings refresh Redis TTL without broadcasting. Expire remote presence locally after 30 seconds without an observation. Presence has no seq and never advances canonical state.
+
+### Server to client: pong
+
+~~~json
+{"type":"pong","version":8}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal pong | Application heartbeat response. |
+| version | non-negative integer | Current committed map version, not last delivered broadcast. |
+
+A higher watermark triggers catch-up even with an empty ordering buffer, recovering a lost final broadcast.
+
+### Server to client: error
+
+~~~json
+{"type":"error","reason":"RATE_LIMITED","detail":"Too many presence updates; retry in 0.100 s."}
+~~~
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| type | literal error | Connection/message failure without correlated submission. |
+| reason | shared reason string | The consumer emits INVALID_PAYLOAD, RATE_LIMITED or SERVICE_UNAVAILABLE. |
+| detail | string | Required explanation. |
+
+Uncorrelated errors do not establish whether an outstanding operation committed. Retain unresolved submissions until canonical evidence/identical replay settles them. For presence RATE_LIMITED, wait at least the `retry in <seconds> s` delay in detail before sending further presence updates; coalesce pending state to the latest update. RATE_LIMITED also reports exhaustion of the all-frame or shared ping/auth.renew budgets before the handler runs; reduce traffic and use bounded backoff for those errors, which carry no advertised delay. SERVICE_UNAVAILABLE can report a dropped presence update or failed renewal ticket consumption. Handle closure even without an error frame; STALE_MAP comes from REST catch-up and requires snapshot reload/rebase.
+
+## Canonical deduplication, ordering and watermarks
+
+Keep canonical state at the last **contiguous** version, a seq-keyed buffer, and immutable unresolved submissions. Feed ack, broadcast, REST mutation responses and catch-up into one canonical ingestion path. Match local requests by actor plus (client_id, client_seq) within the map; deduplicate application by seq.
+
+* At or below the cursor: do not apply again, but settle matching pending requests whose effect is already incorporated or snapshot-covered.
+* At cursor + 1: apply canonical payload/result once, advance and drain consecutive buffered operations.
+* Above cursor + 1: buffer and start a gap timer. A gap lasting **more than 500 ms** triggers GET <code>/api/v1/maps/{map_id}/operations/?since=&lt;version&gt;</code>. Later reordered arrivals do not restart that timer. Catch-up enters the same deduplicating buffer.
+* A hello/pong watermark above the cursor triggers catch-up immediately. The 500 ms delay applies to delivery gaps, not watermarks. Coalesce overlapping requests and page from the advancing contiguous cursor.
+* Never advance from a watermark, rejection current, presence or optimistic edit. Cross-worker reordering, duplicates and lost events must be tolerated.
+
+Mark a request accepted on ack or own broadcast, retaining its reconciliation record until its effect is incorporated or snapshot-covered. Then remove its optimistic effect and replay remaining intents over canonical state. This prevents double application and temporary rollback while an accepted operation waits behind a gap. Do not depend on receiving both messages or on ack arriving first.
+
+Pages hold at most 500 operations; lag above 2,000 yields STALE_MAP. Follow next using same-origin authenticated requests. Never skip to a watermark. Publication is not exactly-once or durable delivery; the database log and snapshots provide recovery.
+
+## Snapshot/socket race and reconnect
+
+For initial load or snapshot replacement, authorize/open the socket **first**, buffer broadcasts, then fetch the REST snapshot. Atomically install snapshot and version. Drop buffered operations at or below snapshot.version, reconciling local identities they carry, then ingest the rest in sequence order. Compare known hello/pong watermarks and catch up gaps. This covers commits between socket opening and snapshot reading without double application. If the socket fails during loading, reconnect/catch up; a snapshot alone does not establish a live subscription.
+
+Reconnect with a new ticket, resume buffering and catch up from the last contiguous cursor **before** resending unresolved submissions. On STALE_MAP replace the snapshot using the same open-first procedure. Resend each unacked submission with its exact original client_id, client_seq, kind and payload. Identical replay is charged against the operation buckets like new work and, once admitted, acknowledges the stored operation without another commit/publication. Honor each RATE_LIMITED detail delay before resending. An immediate reconnect resend of up to 50 unacked submissions is protected by the one-second operation/presence refusal grace below; refused requests remain unresolved and must be retried after the delay. A lost ack needs no resend if an own broadcast settled the request.
+
+Use the optimistic reconciliation algorithm above for conflicts, rebase, delete boundaries and aged creation IDs. Never assign a new request identity merely because the socket failed. Snapshots contain no submission identities: uncertain outcomes still need identical replay even when their effects may be snapshot-covered. Serialize dependent writes, keep at most 50 unacked submissions and pause new sends during recovery/lost authorization.
+
+## Revocation and in-place role downgrade
+
+Authorization governs reads and writes. Membership removal/role changes, account deactivation, logout, session revocation and map archival rewrite opaque random 128-bit revocation tokens per user/map in Redis after commit, before publishing invalidations to user.{id} or map.{id} groups. Tokens have a seven-day TTL; they are not counters. Missing tokens are established before the PostgreSQL access check and cached with its result. Every outbound message except error passes the authorization gate: hello (including initial and role-change hellos), pong, op.ack, every op.reject, op.broadcast, presence.snapshot and presence.update. The gate compares the tokens and re-reads PostgreSQL when they differ, either token is missing, Redis is unreadable or cached authorization is 60 seconds old. A missing token means unknown, never unchanged. Operation submission and valid ping/presence updates also use the gate; invalidation events and renewal force revalidation. A lost group event alone does not bypass the token check. The authorization gate rechecks the lease after its awaits; operation submissions and presence updates recheck it before applying an operation or relaying presence.
+
+Hello gathers presence before the final gate, then sends without intervening awaited work. If the gate re-reads authorization, hello is rebuilt with the current state; after three such unsuccessful attempts the socket closes with 1013. Role-change hellos use the same gate after the revalidation lock is released.
+
+There remains a window between commit and the token rewrite. A failed rewrite attempts to delete the token so the next gate must re-read PostgreSQL. If the committing process dies before rewriting, or Redis accepts reads but rejects both rewrite and deletion, the 60-second periodic re-read provides recovery. A message already past the gate can still be sent because the gate and send are not atomic with revocation. Operation writes recheck access and the socket session under database locks. REST submission, undo and redo likewise recheck the caller's session inside the transaction: a committed logout, password change/reset or session expiry before application returns 401 AUTHENTICATION_FAILED and commits no operation. A database failure during socket revalidation closes with 1013.
+
+Membership changes and operation authorization serialize on workspace/map rows: no op is accepted after committed removal. Revoked membership closes with 4403, ended session/deactivated account with 4401, archival with 4410. Previously accepted operations remain committed; recover outcomes through authorized replay/catch-up if access is restored.
+
+An editor downgraded to viewer stays connected for broadcasts, presence, ping and renewal; further op.submit is forbidden. Revalidation detects the role change and re-sends hello with the same connection_id, refreshed role, version and presence. Use that role to update editing permissions; other users' presence entries contain no role. FORBIDDEN must disable editing while permissions refresh. Preserve drafts instead of submitting them under viewer access.
+
+## Realtime limits and frame size
+
+Domain limits above apply equally to REST/socket operations: defaults are 10,000 live nodes, depth 256, 20,000 live links, 1,000 maps/workspace, 2,000 text characters, 200 label characters, style/settings JSON 4,096/8,192 bytes. Preferences JSON is capped at 8,192 bytes outside operation transport. Operation limit failures use LIMIT_EXCEEDED.
+
+| Resource | Limit and behavior |
+| --- | --- |
+| Open sockets | 10/user across maps/tabs; excess closes with 4429. A lost lease is re-taken only below this limit; otherwise the socket closes with 4429. |
+| All inbound frames | Per-connection in-memory token bucket: 40 frames/second, burst 80, checked after binary/size checks and before JSON parsing or Redis/PostgreSQL work. Exhaustion sends error RATE_LIMITED. |
+| Control messages | ping and auth.renew share an additional per-connection in-memory token bucket: 1 frame/second, burst 5, checked after type dispatch and before handler validation/work. Exhaustion sends error RATE_LIMITED. |
+| Operations | Atomic Redis token buckets: 20 ops/second, burst 50 per user shared by REST submissions/undo/redo and WS, plus the same limits per WS connection. Exhaustion is RATE_LIMITED. |
+| Presence | Token bucket: 10 updates/second/connection, burst 10; throttle cursors to at most 10 Hz. Exhaustion sends error RATE_LIMITED. |
+| Rate-limit abuse | 50 counted refusals combined in a rolling 10-second window close with 4429. Operation/presence bucket refusals within 1 second (RATE_LIMIT_GRACE_SECONDS) of the first refusal in a run do not count. A run ends only after no refusal for RATE_LIMIT_GRACE_SECONDS and the advertised retry time has passed; admitted operations do not end or restart it. In-flight frames and an immediate reconnect resend of up to 50 unacked submissions are refused without counting during that grace; refusals apply no work and consume no tokens. All-frame/control-budget refusals, malformed or deeply nested JSON, missing/non-string/unknown type, invalid ping/presence members, invalid submission identity and viewer op.submit count immediately. Operation-bucket exhaustion reaching the threshold closes before op.reject; error-based refusals and viewer rejections send their response first if still permitted. Full operation validation rejections do not themselves increment this counter. |
+| Unacked submissions | Client maximum 50; queue further intents without sending until capacity is available. |
+| WS frame | 65,536 bytes (64 KiB), enforced by uvicorn --ws-max-size 65536 and an inbound consumer UTF-8 byte check; oversize closes with 1009. One JSON object per text message; no batch or oversized-operation splitting format. |
+| REST body | 262,144 bytes (256 KiB), separate from socket cap. |
+| Heartbeat/silence | Ping every 25 seconds; silence closes after 60 seconds. |
+| Ticket/renewal | Ticket lifetime 30 seconds; renew with the same AuthSession at least every 15 minutes. Session revocation or expiry closes with 4401 independently of renewal. |
+| Ticket issuance | 60 requests/minute/user, separate from the operation buckets. |
+| Authorization/socket lease | Revalidate at least every 60 seconds; socket-count leases last 150 seconds and refresh on revalidation. The socket measures the deadline from before each acquire or refresh call, using the same millisecond lease duration it sends to Redis less 1 ms, so the local deadline never passes the Redis expiry. Presence insertion and presence announcements also require a held lease; disconnect removal notices are always sent. The watchdog enforces the lease deadline independently of the 60-second authorization re-read; a confirmation arriving after the deadline closes with 1013 (4429 if a lost slot cannot be re-taken at capacity). The authorization gate rechecks the lease after its authorization awaits and before allowing traffic. |
+| Presence TTL | 30 seconds per connection entry. |
+
+These are defaults from `backend/config/settings/base.py` (environment-backed values are defined in `backend/config/env.py`); deployments may override them. REST operation admission uses the shared user bucket with no additional sliding-window operation throttle. Retries/replays respect admission limits. There is no socket retry_after field or fixed backoff interval. The frame-size cap may close before JSON parsing without error/op.reject; frame-budget refusals send error RATE_LIMITED. Recover large server-generated results through REST if socket delivery fails; no chunked canonical format is defined. Redis limiter failures reject operations with SERVICE_UNAVAILABLE; presence-store failures are best effort (empty rosters or dropped updates), and Redis socket-lease refresh failures are logged, with close 1013 at the lease deadline unless the lease can be re-confirmed.
+
+## Presence lifecycle and expiry
+
+Successful connections join the roster represented by hello.presence and presence.snapshot. Presence updates replace selection/editing/cursor state. Disconnect removes the entry and publishes a roster snapshot when the presence store is available; abrupt departures expire without a beat sweeper or expiry notification.
+
+Redis presence:{map_id} has one hash field per connection ID with per-field expiry via HSETEX/HPEXPIRE, TTL 30 seconds. Presence updates replace stored selection/editing state and refresh expiry; pings refresh expiry or rejoin an expired entry without notifying peers. Multiple tabs have distinct entries/lifetimes. Track local last-heard time per remote connection: snapshot listings and state updates refresh it. Drop entries after 30 seconds without observation even if their Redis TTL is being refreshed silently by pings.
+
+Cursors are broadcast **without being stored**, including in Redis. Snapshots, reconnects and pings do not recover old cursors. Clear cursors after 30 seconds without a cursor observation even if roster heartbeats continue. Presence never enters history, advances map version, participates in undo or persists collapsed state.
+
+## Worked two-client realtime sequence
+
+Alice is an editor and Bob a viewer, both initially without canonical state.
+
+| Step | Traffic/event | Outcome |
+| --- | --- | --- |
+| 1 | Each POSTs a ticket, connects with that distinct ticket and receives hello version 7. | Both buffer broadcasts and have separate presence entries. |
+| 2 | Alice submits the settings example, client_seq 1; it commits as 8 while Bob's snapshot loads. | Alice receives canonical ack 8; Bob buffers broadcast 8. |
+| 3 | Bob's snapshot returns version 8/theme moss; Alice's earlier snapshot was version 7. | Bob drops buffered 8. Alice applies ack 8 once, ignores later own broadcast 8. Both reach 8. |
+| 4 | Authorized writes commit as 9 and 10; Bob receives 10 first. | He buffers 10; after a gap over 500 ms GETs operations/?since=8, applies 9 then 10, ignores late duplicate 9. |
+| 5 | Seq 11 commits but Bob misses the final broadcast. Next ping receives pong version 11. | He immediately catches up from 10 despite an empty buffer, reaching 11. |
+| 6 | Alice's client_seq 4 commits as 12; socket drops before ack/broadcast. | She keeps the exact body/identity without assuming rejection. |
+| 7 | Alice gets a fresh ticket, reconnects and catches up from 11. | Her own 12 settles the request. If unresolved, identical resend returns ack 12 without another commit/broadcast. |
+| 8 | Bob publishes a cursor then disconnects abruptly. | Alice expires Bob's entry/cursor after 30 seconds without observation; no op is created. |
+| 9 | Alice is downgraded to viewer. | Revalidation re-sends hello with role viewer; socket stays open for reads/presence. A new submission gets FORBIDDEN; its optimistic effect is removed during rebase. |
+| 10 | Alice's membership is removed. | Outbound content stops and socket closes with 4403. She stops reconnecting until access is restored. |
+
+One canonical ingestion path handles this sequence. Arrival order, presence membership and reconnection never replace the contiguous sequence cursor.
+
 ## Unspecified behavior
 
 The following is deliberately left undefined by the current implementation; do not build on it.
@@ -451,4 +836,3 @@ The following is deliberately left undefined by the current implementation; do n
 * Catch-up polling frequency.
 * Display defaults for absent style and settings keys.
 * Publication order to subscribers across workers (see the scope section).
-* Presence, tickets and every WebSocket message: planned, with no contract yet.

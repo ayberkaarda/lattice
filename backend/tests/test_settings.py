@@ -106,8 +106,9 @@ def test_asgi_application_is_django_handler() -> None:
     asgi = _fresh_import("config.asgi")
 
     assert isinstance(asgi.django_application, ASGIHandler)
-    assert asgi.application.app is asgi.django_application
-    assert asgi.application.max_body_bytes == 256 * 1024
+    assert asgi.application.application_mapping["http"] is asgi.http_application
+    assert asgi.http_application.app is asgi.django_application
+    assert asgi.http_application.max_body_bytes == 256 * 1024
 
 
 @pytest.mark.parametrize("insecure", [False, True])

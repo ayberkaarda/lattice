@@ -7,6 +7,14 @@ actor demoted a moment ago cannot act on a stale role. Locks are always taken
 in the order workspace, then invitation, then membership, then map (the global
 order is documented in `apps.maps.locking`).
 
+Every change that narrows who may read or write a map (role change, removal,
+leave, workspace deletion) publishes a revocation event to the affected users'
+realtime groups inside the same transaction (``apps.realtime.revocation``); it
+is sent only after commit, so open sockets re-read the committed state.
+
+Every transaction here runs in :func:`common.db.bounded_atomic` (bounded
+lock waits, ``ResourceBusy`` -> 503).
+
 Every writer of memberships must follow that order and lock the workspace row
 first. The database owner check (a deferred trigger, migrations 0003/0004)
 locks the workspace row at commit; a writer that changes membership rows
@@ -20,13 +28,13 @@ import secrets
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.accounts.models import User
-from apps.maps.locking import bounded_atomic
 from apps.maps.models import Map
+from apps.realtime.revocation import RevocationReason, notify_user, notify_users
 from apps.workspaces import tasks
 from apps.workspaces.models import (
     SLUG_MAX_LENGTH,
@@ -37,6 +45,7 @@ from apps.workspaces.models import (
 )
 from apps.workspaces.permissions import Action, require
 from apps.workspaces.tokens import INVITATION_LIFETIME, MAX_RAW_TOKEN_LENGTH, hash_token
+from common.db import bounded_atomic
 from common.exceptions import (
     DomainConflict,
     DomainNotFound,
@@ -117,7 +126,7 @@ def create_workspace(*, creator: User, name: str) -> Workspace:
     """
     for _ in range(SLUG_ATTEMPTS):
         try:
-            with transaction.atomic():
+            with bounded_atomic():
                 workspace = Workspace.objects.create(
                     slug=_candidate_slug(name), name=name, created_by=creator
                 )
@@ -131,7 +140,7 @@ def create_workspace(*, creator: User, name: str) -> Workspace:
 
 def rename_workspace(*, workspace_id: uuid.UUID, actor: User, name: str) -> Workspace:
     """Change the name (the slug is immutable)."""
-    with transaction.atomic():
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.RENAME)
         if workspace.name != name:
@@ -148,16 +157,17 @@ def delete_workspace(*, workspace_id: uuid.UUID, actor: User) -> None:
     only then deletes rows. Map writers hold their membership share and map
     lock until they commit, so deletion waits for them instead of deadlocking
     with them, and no map content can be written once deletion has its
-    locks. Waits are bounded (``ResourceBusy``).
+    locks. Waits are bounded (``ResourceBusy``). Every member's sockets are
+    told to re-read their authorization once the deletion commits.
     """
     with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.DELETE)
-        list(
+        member_ids = list(
             Membership.objects.select_for_update()
             .filter(workspace=workspace)
             .order_by("pk")
-            .values_list("pk", flat=True)
+            .values_list("user_id", flat=True)
         )
         list(
             Map.objects.select_for_update()
@@ -166,6 +176,7 @@ def delete_workspace(*, workspace_id: uuid.UUID, actor: User) -> None:
             .values_list("pk", flat=True)
         )
         workspace.delete()
+        notify_users(member_ids, RevocationReason.WORKSPACE_DELETED)
 
 
 # ---------------------------------------------------------------- members
@@ -195,6 +206,7 @@ def change_member_role(
             raise LastOwner
         target.role = role
         target.save(update_fields=["role"])
+        notify_user(target.user_id, RevocationReason.MEMBERSHIP_CHANGED)
     return target
 
 
@@ -224,6 +236,7 @@ def remove_member(*, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID) -
         if target.role == Role.OWNER and _owner_count(workspace) <= 1:
             raise LastOwner
         target.delete()
+        notify_user(target.user_id, RevocationReason.MEMBERSHIP_CHANGED)
 
 
 # ---------------------------------------------------------------- invitations
@@ -238,7 +251,7 @@ def invite(*, workspace_id: uuid.UUID, actor: User, email: str, role: Role) -> I
     """
     normalized = User.objects.normalize_email(email)
     now = timezone.now()
-    with transaction.atomic():
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.MANAGE_MEMBERS)
         if Membership.objects.filter(workspace=workspace, user__email=normalized).exists():
@@ -264,7 +277,7 @@ def invite(*, workspace_id: uuid.UUID, actor: User, email: str, role: Role) -> I
 def revoke_invitation(*, workspace_id: uuid.UUID, actor: User, invitation_id: uuid.UUID) -> None:
     """Revoke a pending invitation; its link stops working at once."""
     now = timezone.now()
-    with transaction.atomic():
+    with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
         _locked_role(workspace, actor, Action.MANAGE_MEMBERS)
         updated = Invitation.objects.filter(
@@ -304,7 +317,7 @@ def accept_invitation(*, user: User, token: str) -> Acceptance:
     if workspace_id is None:
         raise InvalidInvitation
     now = timezone.now()
-    with transaction.atomic():
+    with bounded_atomic():
         workspace = Workspace.objects.select_for_update().filter(pk=workspace_id).first()
         invitation = (
             Invitation.objects.select_for_update()

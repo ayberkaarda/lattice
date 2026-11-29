@@ -12,7 +12,6 @@ import smtplib
 
 import structlog
 from django.core.management import call_command
-from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts import emails, selectors
@@ -20,6 +19,7 @@ from apps.accounts.locks import lock_user
 from apps.accounts.models import AccountToken, AuthSession, TokenPurpose
 from apps.accounts.sessions import delete_expired_sessions
 from apps.accounts.tokens import issue_account_token
+from common.db import bounded_atomic
 from common.email import send_plain_email
 from common.tasks import background_task
 
@@ -80,7 +80,7 @@ def cleanup_expired_credentials() -> None:
     )
     tokens = sessions = 0
     for owner_id in sorted(owners):
-        with transaction.atomic():
+        with bounded_atomic():
             lock_user(owner_id)
             sessions += delete_expired_sessions(now, user_id=owner_id)
             deleted, _ = AccountToken.objects.filter(user_id=owner_id, expires_at__lte=now).delete()

@@ -156,6 +156,15 @@ class EnvSettings(BaseSettings):
     # Exports: largest Markdown/JSON document in bytes, exports in progress per user.
     max_export_bytes: int = Field(default=64 * 1024 * 1024, ge=1024 * 1024, le=1024**3)
     max_concurrent_exports: int = Field(default=2, ge=1, le=20)
+    # Realtime: open WebSocket connections per user (close code 4429 beyond it).
+    max_sockets_per_user: int = Field(default=10, ge=1, le=1_000)
+    # Token buckets shared by REST and realtime (refill per second, capacity).
+    rate_limit_operations_per_second: float = Field(default=20.0, gt=0, le=10_000)
+    rate_limit_operations_burst: int = Field(default=50, ge=1, le=100_000)
+    rate_limit_presence_per_second: float = Field(default=10.0, gt=0, le=10_000)
+    rate_limit_presence_burst: int = Field(default=10, ge=1, le=100_000)
+    # Presence entries without an update or ping expire after this many seconds.
+    presence_ttl_seconds: float = Field(default=30.0, gt=0, le=3_600)
 
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod

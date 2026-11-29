@@ -13,6 +13,7 @@ from django.conf import settings
 from pydantic import TypeAdapter, ValidationError
 
 from apps.operations import schemas
+from apps.realtime.tests.test_contract import ADAPTERS as REALTIME_ADAPTERS
 from common import exceptions
 
 CONFORMANCE = (
@@ -42,6 +43,7 @@ def _cases(*, valid: bool) -> list[Any]:
     return [
         pytest.param(root, case["value"], id=f"{root}: {case['name']}")
         for root, groups in document["cases"].items()
+        if root in ADAPTERS
         for case in groups[bucket]
     ]
 
@@ -56,7 +58,8 @@ class TestConformance:
 
     def test_every_root_has_cases(self) -> None:
         document = json.loads(CONFORMANCE.read_text(encoding="utf-8"))
-        assert set(document["cases"]) == set(ADAPTERS)
+        # The realtime roots are checked by apps/realtime/tests/test_contract.py.
+        assert set(document["cases"]) == set(ADAPTERS) | set(REALTIME_ADAPTERS)
         for groups in document["cases"].values():
             assert groups["valid"]
             assert groups["invalid"]

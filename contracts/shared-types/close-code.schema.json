@@ -1,0 +1,18 @@
+{
+  "$id": "urn:lattice:shared-types:close-code",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "WebSocket close codes used by the server.\n\n4401: authentication failed, the session ended or auth.renew was missed;\n4403: not a member or access revoked; 4410: the map is archived;\n4429: too many open sockets for the user (or sustained rate-limit abuse).\n1001 closes a connection that was silent for too long, 1003 a binary\nframe, 1009 a frame above 64 kB, 1013 a temporarily unavailable server.",
+  "enum": [
+    1000,
+    1001,
+    1003,
+    1009,
+    1013,
+    4401,
+    4403,
+    4410,
+    4429
+  ],
+  "title": "CloseCode",
+  "type": "integer"
+}

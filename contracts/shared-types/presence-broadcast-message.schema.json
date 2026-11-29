@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "Cursor": {
+      "additionalProperties": false,
+      "description": "Pointer position in canvas coordinates (broadcast, never stored).",
+      "properties": {
+        "x": {
+          "maximum": 10000000.0,
+          "minimum": -10000000.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 10000000.0,
+          "minimum": -10000000.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Cursor",
+      "type": "object"
+    },
+    "PresenceState": {
+      "additionalProperties": false,
+      "description": "What a connection shows the other members; every member is optional.\n\n``cursor`` is relayed to the other sockets but never stored, so it is\nabsent from ``hello`` and ``presence.snapshot`` entries.",
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "editing": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Editing"
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selection"
+        }
+      },
+      "title": "PresenceState",
+      "type": "object"
+    }
+  },
+  "$id": "urn:lattice:shared-types:presence-broadcast-message",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Another connection changed its presence state (``cursor`` included).",
+  "properties": {
+    "connection_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Connection Id",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/PresenceState"
+    },
+    "type": {
+      "const": "presence.update",
+      "title": "Type",
+      "type": "string"
+    },
+    "user_id": {
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "title": "User Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "connection_id",
+    "user_id",
+    "state"
+  ],
+  "title": "PresenceBroadcastMessage",
+  "type": "object"
+}

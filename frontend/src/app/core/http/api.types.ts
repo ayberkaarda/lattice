@@ -25,7 +25,7 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** @description Cookie-authenticated; always clears the cookie once the CSRF check passes. */
+        /** @description Cookie-authenticated; clears the cookie once the CSRF check passes and the session is ended. A busy database (503) keeps the cookie; retry. */
         readonly post: operations["auth_logout"];
         readonly delete?: never;
         readonly options?: never;
@@ -111,7 +111,7 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** @description Cookie-authenticated; requires an allowed Origin and the X-Lattice-CSRF header. Replaying an older refresh token revokes the whole session. Any 401 clears the cookie. */
+        /** @description Cookie-authenticated; requires an allowed Origin and the X-Lattice-CSRF header. Replaying an older refresh token revokes the whole session. Any 401 clears the cookie; a busy database (503) keeps it. */
         readonly post: operations["auth_refresh"];
         readonly delete?: never;
         readonly options?: never;
@@ -377,6 +377,23 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/realtime/tickets/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Any member of the map's workspace. Returns an opaque one-time ticket for ws/maps/{map_id}/?ticket=<ticket> or for auth.renew on an open socket of that map. It is bound to the caller, the caller's session and the map, expires after expires_in seconds and is consumed by its first use. MAP_ARCHIVED (409) for an archived map. */
+        readonly post: operations["realtime_tickets_create"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/workspaces/": {
         readonly parameters: {
             readonly query?: never;
@@ -558,6 +575,19 @@ export interface components {
          * @enum {string}
          */
         readonly InvitationRole: "editor" | "viewer";
+        /**
+         * IssuedTicket
+         * @description A one-time ticket for ``ws/maps/{map_id}/?ticket=<ticket>`` or ``auth.renew``.
+         */
+        readonly IssuedTicket: {
+            /**
+             * Expires In
+             * @description Seconds until the ticket expires unused.
+             */
+            readonly expires_in: number;
+            /** Ticket */
+            readonly ticket: string;
+        };
         /** @description A map exported as JSON: the snapshot format plus export metadata. */
         readonly JsonExport: {
             /**
@@ -1599,6 +1629,14 @@ export interface components {
         };
         /** @enum {string} */
         readonly ThemeEnum: "clay" | "ochre" | "moss" | "fern" | "lagoon" | "cobalt" | "iris" | "orchid";
+        /**
+         * TicketCreate
+         * @description Body of ``POST realtime/tickets/``: the map the socket will open.
+         */
+        readonly TicketCreateRequest: {
+            /** Map Id */
+            readonly map_id: string;
+        };
         /** @description A one-time token from an email link. */
         readonly TokenRequest: {
             readonly token: string;
@@ -1734,6 +1772,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly auth_logout: {
@@ -1759,6 +1805,14 @@ export interface operations {
                 content?: never;
             };
             readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -1848,6 +1902,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly auth_password_reset_confirm: {
@@ -1895,6 +1957,14 @@ export interface operations {
                 };
             };
             readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -2020,6 +2090,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly auth_refresh: {
@@ -2054,6 +2132,14 @@ export interface operations {
                 };
             };
             readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -2116,6 +2202,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly auth_verify_email: {
@@ -2164,6 +2258,14 @@ export interface operations {
                 };
             };
             readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -2286,6 +2388,14 @@ export interface operations {
                 };
             };
             readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -3329,6 +3439,93 @@ export interface operations {
             };
         };
     };
+    readonly realtime_tickets_create: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["TicketCreateRequest"];
+            };
+        };
+        readonly responses: {
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["IssuedTicket"];
+                };
+            };
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 415: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     readonly workspaces_list: {
         readonly parameters: {
             readonly query?: {
@@ -3425,6 +3622,14 @@ export interface operations {
                 };
             };
             readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -3597,6 +3802,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly invitations_list: {
@@ -3748,6 +3961,14 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     readonly invitations_destroy: {
@@ -3788,6 +4009,14 @@ export interface operations {
                 };
             };
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

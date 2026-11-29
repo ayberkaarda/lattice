@@ -168,6 +168,13 @@ def edge(args: argparse.Namespace, env: dict[str, str]) -> None:
                     env,
                 ),
                 lambda: run_browser_check(base, env),
+                # A throwaway container of the freshly built edge image whose
+                # upstream refuses connections: no query string in its logs.
+                lambda: run(
+                    (sys.executable, "deploy/nginx/check_edge_logs.py")
+                    + ("--image", "lattice-edge:test"),
+                    env,
+                ),
             ]
         )
     finally:

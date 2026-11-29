@@ -112,7 +112,7 @@ class WorkspaceListView(PrivateMixin, generics.ListAPIView["Workspace"]):
         tags=WORKSPACE_TAGS,
         operation_id="workspaces_create",
         request=serializers.WorkspaceWriteSerializer,
-        responses={201: serializers.WorkspaceSerializer, **problems(400, 401, 403, 415, 422)},
+        responses={201: serializers.WorkspaceSerializer, **problems(400, 401, 403, 415, 422, 503)},
         description="Verified users only. The slug is generated from the name and never changes.",
     )
     def post(self, request: Request) -> Response:
@@ -143,7 +143,10 @@ class WorkspaceDetailView(PrivateMixin, APIView):
         operation_id="workspaces_update",
         parameters=[SLUG_PARAMETER],
         request=serializers.WorkspaceWriteSerializer,
-        responses={200: serializers.WorkspaceSerializer, **problems(400, 401, 403, 404, 415, 422)},
+        responses={
+            200: serializers.WorkspaceSerializer,
+            **problems(400, 401, 403, 404, 415, 422, 503),
+        },
         description="Owners only. Writes name only; the slug is immutable.",
     )
     def patch(self, request: Request, slug: str) -> Response:
@@ -291,7 +294,7 @@ class InvitationListView(PrivateMixin, generics.ListAPIView["Invitation"]):
         request=serializers.InvitationCreateSerializer,
         responses={
             201: serializers.InvitationSerializer,
-            **problems(400, 401, 403, 404, 409, 415, 422, 429),
+            **problems(400, 401, 403, 404, 409, 415, 422, 429, 503),
         },
         description=(
             "Owners only. Emails a link valid for 7 days. The response is the same whether "
@@ -322,7 +325,7 @@ class InvitationDetailView(PrivateMixin, APIView):
         tags=INVITATION_TAGS,
         operation_id="invitations_destroy",
         parameters=[SLUG_PARAMETER, INVITATION_ID_PARAMETER],
-        responses={204: None, **problems(401, 403, 404)},
+        responses={204: None, **problems(401, 403, 404, 503)},
         description="Owners only. Revokes a pending invitation; its link stops working.",
     )
     def delete(self, request: Request, slug: str, invitation_id: str) -> Response:
@@ -349,7 +352,7 @@ class InvitationAcceptView(PrivateMixin, APIView):
         responses={
             200: serializers.WorkspaceSerializer,
             201: serializers.WorkspaceSerializer,
-            **problems(400, 401, 403, 409, 415, 422, 429),
+            **problems(400, 401, 403, 409, 415, 422, 429, 503),
         },
         description=(
             "Verified users whose email address the invitation was sent to. 201 when the "

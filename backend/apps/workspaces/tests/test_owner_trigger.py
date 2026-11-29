@@ -22,6 +22,7 @@ from apps.accounts.tests.factories import UserFactory
 from apps.workspaces import services
 from apps.workspaces.models import Membership, Role, Workspace
 from apps.workspaces.tests.factories import MembershipFactory, WorkspaceFactory
+from common.db import ResourceBusy
 from common.exceptions import DomainPermissionDenied
 
 if TYPE_CHECKING:
@@ -68,7 +69,13 @@ def _wait_until_blocked(pid: int) -> None:
 
 
 def _sqlstate(error: BaseException | None) -> str | None:
-    return getattr(getattr(error, "__cause__", None), "sqlstate", None)
+    """The SQLSTATE behind ``error`` (through ``ResourceBusy`` and Django's wrapper)."""
+    while error is not None:
+        state = getattr(error, "sqlstate", None)
+        if state is not None:
+            return str(state)
+        error = error.__cause__
+    return None
 
 
 def _two_owners() -> tuple[Workspace, User, User]:
@@ -259,8 +266,9 @@ def test_mixed_lock_order_deadlock_aborts_one_side_and_keeps_an_owner(
 
     The direct writer demotes an owner; the service takes the workspace row and
     waits for that membership row; the writer's owner check then waits for the
-    workspace row. PostgreSQL aborts one transaction with deadlock_detected and
-    the other commits; the workspace keeps an owner either way.
+    workspace row. PostgreSQL aborts one transaction with deadlock_detected (the
+    service reports it as ``ResourceBusy``) and the other commits; the workspace
+    keeps an owner either way.
     """
     workspace, first, _ = _two_owners()
     outcome: dict[str, BaseException | None] = {}
@@ -273,7 +281,7 @@ def test_mixed_lock_order_deadlock_aborts_one_side_and_keeps_an_owner(
             service_ready.set()
             services.rename_workspace(workspace_id=workspace.pk, actor=first, name="Renamed")
             outcome["service"] = None
-        except (DatabaseError, DomainPermissionDenied) as error:
+        except (DatabaseError, DomainPermissionDenied, ResourceBusy) as error:
             outcome["service"] = error
         finally:
             service_ready.set()

@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any, Final
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.locks import share_live_session
 from apps.maps import locking
 from apps.maps.errors import MapArchived
 from apps.maps.services import lock_map
@@ -59,7 +60,7 @@ from apps.operations.schemas import (
     UndoRedoRequest,
 )
 from apps.workspaces.permissions import Action
-from common.exceptions import DomainError, Reason
+from common.exceptions import DomainAuthenticationFailed, DomainError, Reason
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -171,15 +172,25 @@ def _execute(
 
 
 def apply_operation(
-    *, map_id: uuid.UUID, actor: User, submission: OperationSubmission
+    *,
+    map_id: uuid.UUID,
+    actor: User,
+    submission: OperationSubmission,
+    session_id: uuid.UUID | None = None,
 ) -> OperationResult:
-    """Apply a client submission to a map (owners and editors)."""
+    """Apply a client submission to a map (owners and editors).
+
+    ``session_id`` is the caller's ``AuthSession`` (the socket's, or the REST
+    request's): see :func:`_require_live_session`. ``None`` skips the check
+    (internal callers and tests only).
+    """
     payload = submission.payload
     request_hash = payload_hash(
         {"kind": submission.kind, "payload": payload.model_dump(mode="json")}
     )
     with locking.bounded_atomic():
         locked = lock_map(map_id=map_id, actor=actor, action=Action.SUBMIT_OPS, allow_archived=True)
+        _require_live_session(session_id, actor)
         existing = selectors.submission(map_id, actor, submission.client_id, submission.client_seq)
         if existing is not None:
             return _replay(existing, request_hash)
@@ -192,6 +203,20 @@ def apply_operation(
         )
         operation = _execute(locked.map, submission.kind, payload, origin)
     return OperationResult(operation=operation, created=True)
+
+
+def _require_live_session(session_id: uuid.UUID | None, actor: User) -> None:
+    """Refuse the operation unless the caller's session is still live.
+
+    Runs after :func:`lock_map` (membership share, user key share, map row):
+    the session is share-locked and must be unrevoked and unexpired, so a
+    request authenticated just before a committed logout, password change or
+    reset, or session expiry is refused (``AUTHENTICATION_FAILED``, 401) and
+    commits nothing. Revocations lock the user row before the session, so an
+    operation either commits first or waits for them and is refused.
+    """
+    if session_id is not None and not share_live_session(session_id, actor.pk):
+        raise DomainAuthenticationFailed
 
 
 def _reject_archived(locked: Map) -> None:
@@ -238,7 +263,12 @@ def apply_inverse(locked: Map, target: Operation, origin: Origin) -> dict[str, A
 
 
 def _undo_or_redo(
-    *, map_id: uuid.UUID, actor: User, request: UndoRedoRequest, redo: bool
+    *,
+    map_id: uuid.UUID,
+    actor: User,
+    request: UndoRedoRequest,
+    redo: bool,
+    session_id: uuid.UUID | None,
 ) -> OperationResult:
     action = "redo" if redo else "undo"
     request_hash = payload_hash(
@@ -246,6 +276,7 @@ def _undo_or_redo(
     )
     with locking.bounded_atomic():
         locked = lock_map(map_id=map_id, actor=actor, action=Action.SUBMIT_OPS, allow_archived=True)
+        _require_live_session(session_id, actor)
         existing = selectors.submission(map_id, actor, request.client_id, request.client_seq)
         if existing is not None:
             return _replay(existing, request_hash)
@@ -268,19 +299,37 @@ def _undo_or_redo(
     return OperationResult(operation=operation, created=True)
 
 
-def undo(*, map_id: uuid.UUID, actor: User, request: UndoRedoRequest) -> OperationResult:
+def undo(
+    *,
+    map_id: uuid.UUID,
+    actor: User,
+    request: UndoRedoRequest,
+    session_id: uuid.UUID | None = None,
+) -> OperationResult:
     """Undo the actor's latest eligible operation in a map (specification 4.5).
 
     ``request.expected_target_seq`` must name that operation
     (``UNDO_CONFLICT`` / ``TARGET_CHANGED`` otherwise); without one the
-    request fails with ``NOTHING_TO_UNDO``.
+    request fails with ``NOTHING_TO_UNDO``. ``session_id`` as for
+    :func:`apply_operation`.
     """
-    return _undo_or_redo(map_id=map_id, actor=actor, request=request, redo=False)
+    return _undo_or_redo(
+        map_id=map_id, actor=actor, request=request, redo=False, session_id=session_id
+    )
 
 
-def redo(*, map_id: uuid.UUID, actor: User, request: UndoRedoRequest) -> OperationResult:
+def redo(
+    *,
+    map_id: uuid.UUID,
+    actor: User,
+    request: UndoRedoRequest,
+    session_id: uuid.UUID | None = None,
+) -> OperationResult:
     """Redo the actor's latest undo that is still redoable (specification 4.5).
 
     ``request.expected_target_seq`` is the ``seq`` of that undo operation.
+    ``session_id`` as for :func:`apply_operation`.
     """
-    return _undo_or_redo(map_id=map_id, actor=actor, request=request, redo=True)
+    return _undo_or_redo(
+        map_id=map_id, actor=actor, request=request, redo=True, session_id=session_id
+    )
