@@ -53,3 +53,13 @@ Each backend app keeps HTTP handling in `views.py` and `serializers.py`, reads i
 ## Local services
 
 The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, and `openapi`.
+
+## Schema changes (expand/contract)
+
+Split destructive schema changes across releases. Destructive changes include dropping or renaming a column or table, adding `NOT NULL` without a default to an existing table, and narrowing a type. In the expand release, add the new shape, backfill it, and dual-read/write as needed. In a later contract release, drop the old shape only after no deployed code reads it. The destructive-migration guard in `backend/tests/security/test_raw_sql.py` must get a reviewed allowlist entry in the same change. Migrations must run from a clean database and pass `makemigrations --check`; both checks already run in CI.
+
+## Raw SQL
+
+Only parameterised constant SQL is allowed. The reviewed inventory is pinned by `backend/tests/security/test_raw_sql.py`: the recursive CTEs in `backend/apps/maps/selectors.py`; constraint DDL in migrations; row-level lock reads (`FOR SHARE` / `FOR KEY SHARE`; row locks for update go through the ORM's `select_for_update()`) in `backend/apps/maps/locking.py` and `backend/apps/accounts/locks.py`; transaction-local `set_config` timeouts in `backend/common/db.py`; the isolation-level read in `backend/apps/maps/locking.py`; and the health probe `SELECT 1` in `backend/common/health.py`. Adding raw SQL requires updating that inventory in the same reviewed change.
+
+The specification allows only the recursive CTEs and the constraint DDL. The other entries are a documented deviation pending the project owner's acceptance; see item 17 and gap P6-SEC-01 in [the security checklist](docs/security-checklist.md#17-no-raw-sql-except-the-reviewed-cte-and-constraint-ddl-ordering-fields-allowlisted--documented-deviation-pending-acceptance-p6-sec-01).
