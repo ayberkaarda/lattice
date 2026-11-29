@@ -3555,7 +3555,7 @@ export interface operations {
                 readonly cursor?: string;
                 /** @description Sort field; prefix with '-' for descending order. */
                 readonly ordering?: "created_at" | "-created_at" | "name" | "-name";
-                /** @description Results per page, at most 500. */
+                /** @description Results per page (default 50); larger values than 500 are capped at 500. */
                 readonly page_size?: number;
             };
             readonly header?: never;
@@ -3841,7 +3841,7 @@ export interface operations {
                 readonly cursor?: string;
                 /** @description Sort field; prefix with '-' for descending order. */
                 readonly ordering?: "created_at" | "-created_at" | "expires_at" | "-expires_at";
-                /** @description Results per page, at most 500. */
+                /** @description Results per page (default 50); larger values than 500 are capped at 500. */
                 readonly page_size?: number;
             };
             readonly header?: never;
@@ -4057,7 +4057,7 @@ export interface operations {
                 readonly cursor?: string;
                 /** @description Sort field; prefix with '-' for descending order. */
                 readonly ordering?: "updated_at" | "-updated_at" | "created_at" | "-created_at" | "title" | "-title";
-                /** @description Results per page, at most 500. */
+                /** @description Results per page (default 50); larger values than 500 are capped at 500. */
                 readonly page_size?: number;
                 /** @description Case-insensitive substring of the title. */
                 readonly search?: string;
@@ -4210,7 +4210,7 @@ export interface operations {
                 readonly cursor?: string;
                 /** @description Sort field; prefix with '-' for descending order. */
                 readonly ordering?: "joined_at" | "-joined_at";
-                /** @description Results per page, at most 500. */
+                /** @description Results per page (default 50); larger values than 500 are capped at 500. */
                 readonly page_size?: number;
             };
             readonly header?: never;

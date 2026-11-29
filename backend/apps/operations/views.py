@@ -46,7 +46,7 @@ MAP_ID_PARAMETER: Final = OpenApiParameter(
 )
 SINCE_PARAMETER: Final = OpenApiParameter(
     "since",
-    OpenApiTypes.INT,
+    {"type": "integer", "minimum": 0, "maximum": MAX_SAFE_INTEGER},
     OpenApiParameter.QUERY,
     description=(
         "Catch-up: operations with seq > since, ascending; since is a map version "
@@ -57,13 +57,13 @@ SINCE_PARAMETER: Final = OpenApiParameter(
 )
 BEFORE_PARAMETER: Final = OpenApiParameter(
     "before",
-    OpenApiTypes.INT,
+    {"type": "integer", "minimum": 1, "maximum": MAX_SAFE_INTEGER},
     OpenApiParameter.QUERY,
     description="History: operations with seq < before (1 to 2^53-1), newest first.",
 )
 PAGE_SIZE_PARAMETER: Final = OpenApiParameter(
     "page_size",
-    OpenApiTypes.INT,
+    {"type": "integer", "minimum": 1, "maximum": MAX_PAGE_SIZE},
     OpenApiParameter.QUERY,
     description=f"Operations per page, 1 to {MAX_PAGE_SIZE} (default {MAX_PAGE_SIZE}).",
 )

@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ImproperlyConfigured
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 MAX_PAGE_SIZE = 500
 TIEBREAKER = "id"
 INVALID_CURSOR = "Invalid cursor."
+INVALID_PAGE_SIZE = "Enter a positive integer."
+ASCII_DIGITS = re.compile(r"[0-9]+")
 # A cursor holds one ordering value and an id; anything longer is not ours.
 MAX_CURSOR_LENGTH = 1024
 MAX_CURSOR_VALUE_LENGTH = 512
@@ -69,11 +72,20 @@ class CursorPagination(BasePagination):
         return field, value.startswith("-")
 
     def get_page_size(self, request: Request) -> int:
-        """Return ``?page_size`` clamped to ``1..max_page_size`` (default otherwise)."""
-        raw = request.query_params.get(self.page_size_query_param, "")
-        if raw.isdigit() and int(raw) > 0:
-            return min(int(raw), self.max_page_size)
-        return self.page_size
+        """Return ``?page_size`` capped at ``max_page_size``, or the default when absent.
+
+        Anything but a positive ASCII integer is rejected with ``INVALID_PAYLOAD``.
+        """
+        raw = request.query_params.get(self.page_size_query_param)
+        if raw is None:
+            return self.page_size
+        digits = raw.lstrip("0")
+        if not digits or not ASCII_DIGITS.fullmatch(digits):
+            raise ValidationError({self.page_size_query_param: [INVALID_PAGE_SIZE]})
+        # Longer strings exceed any cap (and int() refuses more than 4300 digits).
+        if len(digits) > len(str(self.max_page_size)):
+            return self.max_page_size
+        return min(int(digits), self.max_page_size)
 
     # Keyset paging needs a QuerySet, not an arbitrary sequence.
     def paginate_queryset(
@@ -219,8 +231,11 @@ class CursorPagination(BasePagination):
                 "name": self.page_size_query_param,
                 "required": False,
                 "in": "query",
-                "description": f"Results per page, at most {self.max_page_size}.",
-                "schema": {"type": "integer", "minimum": 1, "maximum": self.max_page_size},
+                "description": (
+                    f"Results per page (default {self.page_size}); larger values than "
+                    f"{self.max_page_size} are capped at {self.max_page_size}."
+                ),
+                "schema": {"type": "integer", "minimum": 1},
             },
         ]
         allowed: tuple[str, ...] = tuple(getattr(view, "ordering_fields", ()))
