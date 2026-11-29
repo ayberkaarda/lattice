@@ -195,6 +195,34 @@ export async function submit(
   });
 }
 
+/**
+ * Submits one operation and, when the per-user operation bucket is empty (429 RATE_LIMITED),
+ * waits for the `Retry-After` the server names and sends the same request again. The limiter
+ * stays active; this only follows its protocol, for seeding large maps.
+ */
+export async function submitPaced(
+  session: Session,
+  mapId: string,
+  kind: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  session.clientSeq += 1;
+  const data = { client_id: session.clientId, client_seq: session.clientSeq, kind, payload };
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const response = await session.api.post(`/api/v1/maps/${mapId}/operations/`, {
+      headers: auth(session),
+      data,
+    });
+    if (response.status() !== 429) {
+      await ok(response, `${kind} operation`);
+      return;
+    }
+    const retryAfter = Number(response.headers()['retry-after'] ?? '1');
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0.05, retryAfter) * 1000));
+  }
+  throw new Error(`${kind} operation still rate limited after 50 attempts`);
+}
+
 export async function addNode(
   session: Session,
   mapId: string,
