@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Final
 from django.db.models import Exists, OuterRef
 
 from apps.operations.models import Operation
+from apps.operations.schemas import format_timestamp
 
 if TYPE_CHECKING:
     import uuid
@@ -30,6 +31,7 @@ CANONICAL_FIELDS: Final = (
     "kind",
     "payload",
     "result",
+    "created_at",
 )
 
 
@@ -49,6 +51,7 @@ def canonical(row: Operation | dict[str, Any]) -> dict[str, Any]:
         "kind": values["kind"],
         "payload": values["payload"],
         "result": values["result"],
+        "created_at": format_timestamp(values["created_at"]),
     }
 
 

@@ -23,11 +23,15 @@ Rules shared by all models:
   patch uses ``null`` for keys that were absent before.
 * Sequence numbers and versions stay within ``Number.MAX_SAFE_INTEGER`` so
   that browsers read them exactly.
+* Timestamps are RFC 3339 strings in UTC with exactly six fractional digits
+  (``2026-01-02T03:04:05.678901Z``), so equal instants have equal strings and
+  strings sort like instants.
 """
 
 import json
 import re
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Final, Literal, TypedDict
 from uuid import UUID
@@ -60,6 +64,7 @@ __all__ = [
     "SETTINGS_MAX_BYTES",
     "STYLE_MAX_BYTES",
     "SUBMISSION_ADAPTER",
+    "TIMESTAMP_PATTERN",
     "UUID7_PATTERN",
     "UUID_PATTERN",
     "CanonicalOperation",
@@ -131,6 +136,7 @@ __all__ = [
     "UndoConflictReason",
     "UndoRedoRequest",
     "encoded_size",
+    "format_timestamp",
 ]
 
 # ---------------------------------------------------------------- limits
@@ -157,6 +163,11 @@ UUID7_PATTERN: Final = r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}
 #: ``apps.maps.ordering.KEY_PATTERN`` and the database check.
 POSITION_KEY_PATTERN: Final = r"^[0-9A-Za-z]*[1-9A-Za-z]$"
 COLOR_PATTERN: Final = r"^#[0-9a-f]{6}$"
+#: RFC 3339 date-time in UTC with microseconds (see :func:`format_timestamp`).
+TIMESTAMP_PATTERN: Final = (
+    r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{6}Z$"
+)
 #: PostgreSQL text cannot hold NUL characters.
 NO_NUL_PATTERN: Final = r"^[^\x00]*$"
 
@@ -168,6 +179,14 @@ def encoded_size(value: Mapping[str, object]) -> int:
     :data:`SETTINGS_MAX_BYTES` after applying a merge patch.
     """
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def format_timestamp(value: datetime) -> str:
+    """Return an aware datetime in the canonical form of :data:`TIMESTAMP_PATTERN`."""
+    if value.utcoffset() is None:
+        msg = "Timestamps must be timezone-aware"
+        raise ValueError(msg)
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 # ---------------------------------------------------------------- scalar types
@@ -215,6 +234,13 @@ ClientSeq = Annotated[int, Field(ge=1, le=CLIENT_SEQ_MAX)]
 
 Version = Annotated[int, Field(ge=1, le=VERSION_MAX)]
 """The version of a node or link; a new row starts at 1."""
+
+Timestamp = Annotated[str, Field(pattern=TIMESTAMP_PATTERN)]
+"""An instant as an RFC 3339 UTC string with microseconds (``...T03:04:05.678901Z``).
+
+Kept as a string so that what is accepted is what is sent: a parsed datetime
+would drop the fractional part of whole seconds when serialized again.
+"""
 
 NodeText = Annotated[str, Field(max_length=NODE_TEXT_MAX_LENGTH, pattern=NO_NUL_PATTERN)]
 LinkLabel = Annotated[
@@ -729,6 +755,7 @@ class _Operation(ContractModel):
     client_seq: ClientSeq | None
     undo_of_seq: Seq | None
     redo_of_seq: Seq | None
+    created_at: Timestamp
 
 
 class NodeCreateOperation(_Operation):
@@ -837,6 +864,7 @@ CanonicalOperation = Annotated[
 
 ``client_id`` and ``client_seq`` are ``null`` for server-created operations;
 ``undo_of_seq`` / ``redo_of_seq`` are set on undo and redo operations.
+``created_at`` is the commit time of the operation (server clock, UTC).
 """
 
 OPERATION_ADAPTER: Final[TypeAdapter[CanonicalOperation]] = TypeAdapter(CanonicalOperation)

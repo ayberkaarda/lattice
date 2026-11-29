@@ -20,7 +20,7 @@ export interface Validator<T> {
 /** Renews the socket's authorization with a fresh ticket (at least every 15 min). */
 export declare const validateAuthRenewMessage: Validator<AuthRenewMessage>;
 
-/** An accepted operation as acknowledged, broadcast and replayed by catch-up. client_id and client_seq are null for server-created operations; undo_of_seq / redo_of_seq are set on undo and redo operations. */
+/** An accepted operation as acknowledged, broadcast and replayed by catch-up. client_id and client_seq are null for server-created operations; undo_of_seq / redo_of_seq are set on undo and redo operations; created_at is the commit time (RFC 3339, UTC, microseconds). */
 export declare const validateCanonicalOperation: Validator<CanonicalOperation>;
 
 /**

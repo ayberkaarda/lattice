@@ -1363,6 +1363,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -1393,6 +1394,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -1434,6 +1436,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1454,6 +1457,7 @@
             "client_seq": 9,
             "undo_of_seq": 40,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1473,6 +1477,7 @@
             "client_seq": null,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1492,6 +1497,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_style",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1517,6 +1523,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.move",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1539,6 +1546,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.delete",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1564,6 +1572,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": 44,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.restore",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1611,6 +1620,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_style",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000001",
@@ -1635,6 +1645,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.create",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005",
@@ -1662,6 +1673,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.update",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005",
@@ -1682,6 +1694,7 @@
             "client_seq": 9,
             "undo_of_seq": 12,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.update",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005",
@@ -1701,6 +1714,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1717,6 +1731,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.restore",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005",
@@ -1742,6 +1757,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "map.update_settings",
             "payload": {
               "settings_patch": {
@@ -1762,6 +1778,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "map.update_settings",
             "payload": {
               "settings_patch": {
@@ -1773,6 +1790,37 @@
                 "layout": "horizontal",
                 "theme": "moss"
               }
+            }
+          }
+        },
+        {
+          "name": "created_at at a whole second keeps six fractional digits",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-12-31T23:59:59.000000Z",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
             }
           }
         }
@@ -1787,6 +1835,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1802,6 +1851,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1824,6 +1874,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.copy",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1840,6 +1891,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1855,6 +1907,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1870,6 +1923,7 @@
             "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
             "client_seq": 9,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1886,6 +1940,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1919,6 +1974,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "link.delete",
             "payload": {
               "link_id": "0192f1a0-0000-7000-a000-000000000005"
@@ -1937,6 +1993,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1958,6 +2015,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.delete",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -1978,6 +2036,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.restore",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -2000,6 +2059,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2030,6 +2090,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2060,6 +2121,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2090,6 +2152,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2120,6 +2183,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2150,6 +2214,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -2182,6 +2247,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "map.update_settings",
             "payload": {
               "settings_patch": {
@@ -2204,6 +2270,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.move",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -2233,6 +2300,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.move",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -2247,6 +2315,253 @@
                 "position": "Zz",
                 "version": 4
               }
+            }
+          }
+        },
+        {
+          "name": "missing created_at member",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at is null",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at with a UTC offset instead of Z",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901+00:00",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at without fractional seconds",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05Z",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at with millisecond precision",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678Z",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at with a lower-case t and z",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-01-02t03:04:05.678901z",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at with month 13",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": "2026-13-02T03:04:05.678901Z",
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
+            }
+          }
+        },
+        {
+          "name": "created_at as a number",
+          "value": {
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "created_at": 1767323045,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
             }
           }
         }
@@ -2974,6 +3289,7 @@
               "client_seq": 9,
               "undo_of_seq": null,
               "redo_of_seq": null,
+              "created_at": "2026-01-02T03:04:05.678901Z",
               "kind": "node.create",
               "payload": {
                 "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3021,6 +3337,7 @@
               "client_seq": 9,
               "undo_of_seq": null,
               "redo_of_seq": null,
+              "created_at": "2026-01-02T03:04:05.678901Z",
               "kind": "node.create",
               "payload": {
                 "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3122,6 +3439,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3153,6 +3471,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.update_text",
             "payload": {
               "node_id": "0192f1a0-0000-7000-8000-000000000002",
@@ -3175,6 +3494,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3205,6 +3525,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3237,6 +3558,7 @@
             "client_seq": 9,
             "undo_of_seq": null,
             "redo_of_seq": null,
+            "created_at": "2026-01-02T03:04:05.678901Z",
             "kind": "node.create",
             "payload": {
               "node_id": "0192f1a0-0000-7000-9abc-000000000004",
@@ -3244,6 +3566,37 @@
               "after_id": null,
               "text": "",
               "style": {}
+            }
+          }
+        },
+        {
+          "name": "missing created_at",
+          "value": {
+            "type": "op.broadcast",
+            "seq": 43,
+            "actor_id": "0192f1a0-0000-7000-8000-0000000000aa",
+            "client_id": "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5",
+            "client_seq": 9,
+            "undo_of_seq": null,
+            "redo_of_seq": null,
+            "kind": "node.create",
+            "payload": {
+              "node_id": "0192f1a0-0000-7000-9abc-000000000004",
+              "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+              "after_id": null,
+              "text": "",
+              "style": {}
+            },
+            "result": {
+              "node": {
+                "id": "0192f1a0-0000-7000-9abc-000000000004",
+                "parent_id": "0192f1a0-0000-7000-8000-000000000001",
+                "position": "a1",
+                "text": "",
+                "style": {},
+                "version": 1
+              },
+              "rebalanced": []
             }
           }
         }

@@ -56,6 +56,7 @@ export function createOperation(seq = 1, clientSeq = 1): CanonicalOperation {
     client_seq: clientSeq,
     undo_of_seq: null,
     redo_of_seq: null,
+    created_at: '2026-11-29T10:00:00.000000Z',
     kind: 'node.create',
     payload: { node_id: NODE_ID, parent_id: ROOT_ID, after_id: null, text: 'Draft', style: {} },
     result: {
@@ -84,6 +85,7 @@ export function settingsOperation(
     client_seq: clientSeq,
     undo_of_seq: null,
     redo_of_seq: null,
+    created_at: '2026-11-29T10:01:00.000000Z',
     kind: 'map.update_settings',
     payload: { settings_patch: { theme: 'moss' } },
     result: { settings: { theme: 'moss' } },

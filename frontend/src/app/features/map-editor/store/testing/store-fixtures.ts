@@ -65,8 +65,11 @@ export function snapshot(version = 5, overrides: Partial<MapSnapshot> = {}): Map
 
 type Meta = Pick<
   CanonicalOperation,
-  'seq' | 'actor_id' | 'client_id' | 'client_seq' | 'undo_of_seq' | 'redo_of_seq'
+  'seq' | 'actor_id' | 'client_id' | 'client_seq' | 'undo_of_seq' | 'redo_of_seq' | 'created_at'
 >;
+
+/** Commit time of fixture operations unless a test sets its own. */
+export const OP_TIME = '2026-11-29T10:00:00.000000Z';
 
 /** Builds a canonical operation with default metadata (another actor, no identity). */
 export function op<K extends CanonicalOperation['kind']>(
@@ -83,6 +86,7 @@ export function op<K extends CanonicalOperation['kind']>(
     client_seq: seq,
     undo_of_seq: null,
     redo_of_seq: null,
+    created_at: OP_TIME,
     kind,
     payload,
     result,
