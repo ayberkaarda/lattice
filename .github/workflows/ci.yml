@@ -143,8 +143,12 @@ jobs:
       - run: npm test
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:browser
-      - run: npm run bench
-      - run: npm run build
+      - name: Layout benchmark (fails when 5 000 nodes take 50 ms or more at p95)
+        run: npm run bench
+      - name: Production build with stats
+        run: npm run build:stats
+      - name: Initial bundle budget (gzipped JavaScript below 350 kB)
+        run: npm run bundle:check
 
   contracts-diff:
     if: github.event_name != 'schedule'
@@ -290,6 +294,56 @@ jobs:
             frontend/test-results/fullstack/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color --tail 200
+      - name: Remove the stack
+        if: always()
+        run: docker compose -f compose.test.yaml down --volumes --remove-orphans
+
+  # Server budgets of docs/performance.md, measured against the test stack
+  # through the nginx edge. Enforced: the budgets leave several times the
+  # measured p95 as headroom, so runner noise does not reach them while a real
+  # regression (an N+1 query, a blocking call on the socket path) does.
+  bench:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --directory backend --locked
+      - name: Build the test stack
+        run: docker compose -f compose.test.yaml up --detach --wait --build
+      - name: Measure snapshot, submit -> ack and broadcast through the edge
+        # The benchmark seeds its map through the ORM, straight into the test
+        # stack's database; these variables only serve that seeding.
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+          LATTICE_SECRET_KEY: ci-only-bench-seeding-key-0123456789-abcdefghijklmnopqrstuvwxyz
+          LATTICE_ALLOWED_HOSTS: localhost
+          LATTICE_ALLOWED_ORIGINS: https://localhost:58443
+          LATTICE_DATABASE_URL: postgresql://lattice:lattice-test-password@127.0.0.1:55432/lattice
+          LATTICE_REDIS_URL: redis://127.0.0.1:56379/0
+        run: >-
+          uv run --directory backend --locked python scripts/bench_operations.py
+          --base-url https://localhost:58443 --insecure --origin https://localhost:58443
+          --json "$RUNNER_TEMP/bench/bench-operations.json"
+          --markdown "$GITHUB_STEP_SUMMARY"
+          --enforce-budgets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-operations
+          path: ${{ runner.temp }}/bench/bench-operations.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Show container logs
         if: failure()
         run: docker compose -f compose.test.yaml logs --no-color --tail 200
