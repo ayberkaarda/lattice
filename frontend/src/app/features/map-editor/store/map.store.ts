@@ -621,6 +621,20 @@ export const MapStore = signalStore(
           request.action === 'undo'
             ? store._data.undo(session.mapId, request.body)
             : store._data.redo(session.mapId, request.body);
+        // A success that arrives after the deadline is still canonical evidence: ingest it
+        // (the queue drops duplicates by seq) and settle this identity if it is outstanding.
+        answer.then(
+          (op) => {
+            if (current(session.mapId) !== session) {
+              return;
+            }
+            session.queue.ingest(op);
+            if (session.uncertainUndo === request) {
+              settleUndo(session);
+            }
+          },
+          () => undefined,
+        );
         const expired = new Promise<never>((_resolve, reject) => {
           deadline = store._scheduler.setTimeout(() => {
             reject(

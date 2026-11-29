@@ -867,6 +867,25 @@ describe('MapStore review round 1', () => {
     expect(data.undos).toHaveLength(2);
   });
 
+  it('P5-W3-05 ingests a successful answer that arrives after the deadline', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    void store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    scheduler.advance(10_000);
+    await flush();
+    expect(submissions(transport)).toHaveLength(1);
+    // No broadcast arrives; the late HTTP success is the only evidence.
+    data.undos[0]?.answer.resolve(undoOf6());
+    await flush();
+    expect(store.canonical().version).toBe(7);
+    expect(store.view().nodes.get(A)?.text).toBe('A');
+    expect(submissions(transport)).toHaveLength(2);
+    scheduler.advance(60_000);
+    await flush();
+    expect(data.undos).toHaveLength(1);
+  });
+
   it('P5-W3-05 settles an in-flight undo when its own operation is broadcast', async () => {
     const { store, data, transport, scheduler } = await withOwnEdit();
     const undoing = store.undo();
