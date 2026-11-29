@@ -1,0 +1,79 @@
+<section class="outline" aria-labelledby="lt-outline-title">
+  <header class="head">
+    <h2 id="lt-outline-title" class="title" i18n="@@mapEditor.outline.title">Map outline</h2>
+    <p id="lt-outline-help" class="help" i18n="@@mapEditor.outline.help">
+      Up and Down move between nodes, Right and Left open and close branches, Enter shows the node
+      on the canvas.
+    </p>
+  </header>
+
+  @if (rootId(); as root) {
+    <ul
+      ngTree
+      #tree="ngTree"
+      class="tree"
+      [multi]="true"
+      [selectionMode]="'follow'"
+      [value]="selection()"
+      (valueChange)="onSelection($event)"
+      aria-labelledby="lt-outline-title"
+      [attr.aria-describedby]="'lt-outline-help'"
+    >
+      <ng-container
+        [ngTemplateOutlet]="branch"
+        [ngTemplateOutletContext]="{ $implicit: [root], parent: tree }"
+      />
+    </ul>
+  } @else {
+    <p class="empty" role="status">
+      @if (loading()) {
+        <span i18n="@@mapEditor.outline.loading">The map is loading.</span>
+      } @else {
+        <span i18n="@@mapEditor.outline.empty">This map has no nodes.</span>
+      }
+    </p>
+  }
+</section>
+
+<ng-template #branch let-ids let-parent="parent">
+  @for (id of ids; track id) {
+    @if (entry(id); as item) {
+      <li
+        ngTreeItem
+        #treeItem="ngTreeItem"
+        class="item"
+        [parent]="parent"
+        [value]="id"
+        [label]="item.label"
+        [expanded]="!item.collapsed"
+        (expandedChange)="onExpanded(id, $event)"
+        [attr.aria-label]="item.label"
+        [attr.data-node-id]="id"
+      >
+        <span class="row">
+          @if (item.children.length > 0) {
+            <span class="twisty" aria-hidden="true" [attr.data-open]="item.collapsed ? null : ''">
+              <app-icon name="chevron-right" />
+            </span>
+          } @else {
+            <span class="twisty" aria-hidden="true"></span>
+          }
+          <span class="label">{{ item.label }}</span>
+          @if (item.collapsed) {
+            <span class="count" aria-hidden="true">{{ item.children.length }}</span>
+          }
+        </span>
+        @if (item.children.length > 0) {
+          <ul role="group" class="group">
+            <ng-template ngTreeItemGroup [ownedBy]="treeItem" #group="ngTreeItemGroup">
+              <ng-container
+                [ngTemplateOutlet]="branch"
+                [ngTemplateOutletContext]="{ $implicit: item.children, parent: group }"
+              />
+            </ng-template>
+          </ul>
+        }
+      </li>
+    }
+  }
+</ng-template>
