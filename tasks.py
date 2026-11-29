@@ -271,6 +271,42 @@ def e2e(_: argparse.Namespace, env: dict[str, str]) -> None:
     npm("e2e", env)
 
 
+def bench(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Measure the performance budgets (docs/performance.md) and fail when one is missed.
+
+    The layout benchmark and the bundle check run on this machine. The server
+    benchmark starts its own throwaway PostgreSQL and Redis containers (docker)
+    on free loopback ports outside the test stack's ports, unless the extra
+    arguments point it at a running server with --base-url.
+    """
+
+    def bundle() -> None:
+        # The check reads the stats of this build, so it only runs after a good one.
+        npm("build:stats", env)
+        npm("bundle:check", env)
+
+    steps: list[Callable[[], None]] = []
+    if not args.server_only:
+        steps += [lambda: npm("bench", env), bundle]
+    extra = list(args.bench_args)
+    if extra[:1] == ["--"]:
+        extra = extra[1:]
+    if not args.frontend_only:
+        steps.append(
+            lambda: run(
+                (
+                    *UV_BACKEND,
+                    "python",
+                    "scripts/bench_operations.py",
+                    "--enforce-budgets",
+                    *extra,
+                ),
+                env,
+            )
+        )
+    run_all(steps)
+
+
 # Schema generation only imports the code, so it needs syntactically valid
 # settings but no running services and no real secrets.
 SCHEMA_ENV = {
@@ -364,6 +400,26 @@ def build_parser() -> argparse.ArgumentParser:
         "Run backend, frontend and codegen tests (needs the test stack: compose.test.yaml).",
     )
     add("e2e", e2e, "Run the headless end-to-end smoke test.")
+    bench_parser = add(
+        "bench",
+        bench,
+        "Measure the performance budgets: layout, initial bundle and server (needs docker).",
+    )
+    only = bench_parser.add_mutually_exclusive_group()
+    only.add_argument(
+        "--frontend-only",
+        action="store_true",
+        help="only the layout benchmark and the bundle check",
+    )
+    only.add_argument(
+        "--server-only", action="store_true", help="only scripts/bench_operations.py"
+    )
+    bench_parser.add_argument(
+        "bench_args",
+        nargs=argparse.REMAINDER,
+        metavar="...",
+        help="extra arguments for bench_operations.py after -- (paths relative to backend/)",
+    )
     add(
         "openapi", openapi, "Regenerate the OpenAPI schema and the generated API types."
     )
