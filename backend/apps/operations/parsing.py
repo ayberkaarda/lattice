@@ -24,6 +24,7 @@ __all__ = ["UNDO_REDO_ADAPTER", "parse_submission", "parse_undo_redo"]
 
 UNDO_REDO_ADAPTER: Final[TypeAdapter[UndoRedoRequest]] = TypeAdapter(UndoRedoRequest)
 _TAG_ERRORS: Final = frozenset({"union_tag_invalid", "union_tag_not_found"})
+UNKNOWN_KIND: Final = "Unknown operation kind."
 #: Last path member of a too-long string -> the limit it exceeds.
 _LENGTH_LIMITS: Final = {"text": limits.MAX_NODE_TEXT_LENGTH, "label": limits.MAX_LINK_LABEL_LENGTH}
 
@@ -66,10 +67,13 @@ def _parse[T](adapter: TypeAdapter[T], data: object) -> T:
             if loc and loc[0] == kind:
                 # Tagged unions prefix the path with the tag; the client sent no such member.
                 loc = loc[1:]
+            message = item["msg"]
             if item["type"] in _TAG_ERRORS:
+                # Pydantic quotes the submitted tag; answers never echo submitted values.
                 loc = ["kind"]
+                message = UNKNOWN_KIND
             path = ".".join(str(part) for part in loc) or "non_field_errors"
-            errors.setdefault(path, []).append(item["msg"])
+            errors.setdefault(path, []).append(message)
         raise DomainValidationError(errors=errors) from None
 
 
