@@ -217,16 +217,17 @@ class Checker:
             },
         )
         response = connection.getresponse()
-        body = response.read().decode(errors="replace")
+        response.read()
         content_type = (response.getheader("Content-Type") or "").split(";")[0].strip()
         # Only the backend can produce one of these: a completed handshake (101), a
         # problem document, or uvicorn's plain-text rejection of a WebSocket
-        # request. nginx itself answers this path with HTML (the SPA fallback or
-        # its 404 page), which does not count.
+        # request (403 when the realtime router refuses an unknown path or a
+        # missing ticket). nginx itself answers this path with HTML (the SPA
+        # fallback or its error pages), which does not count.
         reached_backend = (
             response.status == 101
             or content_type == "application/problem+json"
-            or (content_type == "text/plain" and "Internal Server Error" in body)
+            or (content_type == "text/plain" and response.status in (403, 500))
         )
         self.check(
             "WebSocket upgrade request reaches the backend through /ws/",
