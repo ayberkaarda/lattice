@@ -17,6 +17,9 @@ export default defineConfig({
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
+  // One baseline for every platform: the screenshot assertions compare downscaled images with a
+  // tolerance, so they do not depend on per-platform glyph rasterisation.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
   reporter: process.env['CI']
     ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report/fullstack' }]]
     : [['list']],
