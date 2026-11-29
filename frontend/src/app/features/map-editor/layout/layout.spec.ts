@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { horizontalLayout } from './horizontal';
 import type { LayoutNode, LayoutResult, LayoutTree, TextMeasurer } from './layout-tree';
 import { radialLayout } from './radial';
+import { required } from './shared';
 
 interface BoxStyle {
   readonly w: number;
@@ -37,6 +38,20 @@ function golden(result: LayoutResult) {
     r.w,
     r.h,
   ]);
+}
+
+function expectNoOverlaps(result: LayoutResult) {
+  const boxes = [...result.values()];
+  for (let i = 0; i < boxes.length; i++) {
+    const a = required(boxes[i]);
+    for (let j = i + 1; j < boxes.length; j++) {
+      const b = required(boxes[j]);
+      // Touching edges and floating-point roundoff do not constitute overlap.
+      const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      expect(overlapX <= 1e-7 || overlapY <= 1e-7).toBe(true);
+    }
+  }
 }
 
 describe('horizontalLayout', () => {
@@ -134,14 +149,14 @@ describe('radialLayout', () => {
   it('places four equal sectors clockwise around the centered root', () => {
     const input = tree(
       node('r', null, ['a', 'b', 'c', 'd'], 0, 0),
-      ...['a', 'b', 'c', 'd'].map((id) => node(id, 'r', [], 0, 0)),
+      ...['a', 'b', 'c', 'd'].map((id) => node(id, 'r', [], 6, 8)),
     );
     expect(golden(radialLayout(input, measure, { levelGap: 100, siblingGap: 0 }))).toEqual([
       ['r', 0, 0, 0, 0],
-      ['a', 70.710678, -70.710678, 0, 0],
-      ['b', 70.710678, 70.710678, 0, 0],
-      ['c', -70.710678, 70.710678, 0, 0],
-      ['d', -70.710678, -70.710678, 0, 0],
+      ['a', 71.246212, -78.246212, 6, 8],
+      ['b', 71.246212, 70.246212, 6, 8],
+      ['c', -77.246212, 70.246212, 6, 8],
+      ['d', -77.246212, -78.246212, 6, 8],
     ]);
   });
 
@@ -171,6 +186,88 @@ describe('radialLayout', () => {
       const result = layout(input, measure);
       expect(result.size).toBe(5000);
       expect(Number.isFinite(result.get('4999')?.y)).toBe(true);
+    }
+  });
+
+  it('keeps a 23-node map with three levels compact and its first ring close', () => {
+    const branches = ['a', 'b', 'c', 'd', 'e'];
+    const nodes = [node('r', null, branches, 160, 40)];
+    for (const [i, id] of branches.entries()) {
+      const children = Array.from({ length: i < 2 ? 4 : 3 }, (_, j) => `${id}${String(j)}`);
+      nodes.push(node(id, 'r', children, 160, 40));
+      nodes.push(...children.map((child) => node(child, id, [], 160, 40)));
+    }
+    const result = radialLayout(tree(...nodes), measure);
+    const boxes = [...result.values()];
+    const width = Math.max(...boxes.map((b) => b.x + b.w)) - Math.min(...boxes.map((b) => b.x));
+    const height = Math.max(...boxes.map((b) => b.y + b.h)) - Math.min(...boxes.map((b) => b.y));
+    expect(result.size).toBe(23);
+    expect(width).toBeLessThanOrEqual(1600);
+    expect(height).toBeLessThanOrEqual(1100);
+    for (const id of branches) {
+      const box = required(result.get(id));
+      expect(Math.hypot(box.x + box.w / 2, box.y + box.h / 2)).toBeCloseTo(
+        Math.hypot(160, 40) + 80,
+        6,
+      );
+    }
+    expectNoOverlaps(result);
+  });
+
+  it('fits a crowded outer ring without moving the inner ring', () => {
+    const children = Array.from({ length: 24 }, (_, i) => `leaf${String(i)}`);
+    const input = tree(
+      node('r', null, ['a'], 6, 8),
+      node('a', 'r', children, 6, 8),
+      ...children.map((id) => node(id, 'a', [], 6, 8)),
+    );
+    const result = radialLayout(input, measure, { levelGap: 0, siblingGap: 0 });
+    expect(golden(result).slice(0, 2)).toEqual([
+      ['r', -3, -4, 6, 8],
+      ['a', -3, 6, 6, 8],
+    ]);
+    const leaf = required(result.get('leaf0'));
+    expect(Math.hypot(leaf.x + 3, leaf.y + 4)).toBeCloseTo(5 / Math.sin(Math.PI / 24), 6);
+    expectNoOverlaps(result);
+  });
+
+  it('is deterministic and separates varied boxes on seeded random trees', () => {
+    for (let seed = 1; seed <= 24; seed++) {
+      let state = seed;
+      const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+      const count = 40 + seed * 3;
+      const children: string[][] = Array.from({ length: count }, () => []);
+      const parents: (string | null)[] = [null];
+      for (let i = 1; i < count; i++) {
+        const parent = seed % 4 === 0 ? 0 : Math.floor(random() * i);
+        parents.push(String(parent));
+        required(children[parent]).push(String(i));
+      }
+      const nodes = children.map((ids, i) =>
+        node(
+          String(i),
+          required(parents[i]),
+          ids,
+          i % 11 === 0 ? 1200 : Math.floor(random() * 360),
+          i % 13 === 0 ? 800 : Math.floor(random() * 220),
+        ),
+      );
+      const input = tree(...nodes);
+      const options = { levelGap: seed % 3 === 0 ? 0 : 80, siblingGap: seed % 2 === 0 ? 0 : 24 };
+      const result = radialLayout(input, measure, options);
+      expect(result.size).toBe(count);
+      expectNoOverlaps(result);
+      expect(radialLayout(input, measure, options)).toEqual(result);
+      expect(
+        radialLayout(
+          { rootId: input.rootId, nodes: new Map([...input.nodes].reverse()) },
+          measure,
+          options,
+        ),
+      ).toEqual(result);
     }
   });
 });
