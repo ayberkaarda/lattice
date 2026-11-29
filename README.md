@@ -18,6 +18,7 @@ English | [Türkçe](README.tr.md)
 [![bench](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=bench&label=bench)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![audit](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=audit&label=audit)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <img src="docs/images/editor-radial-light.png" alt="Lattice map editor: the Product launch demo map in the radial layout, with a cross-link labelled informs" width="900">
 
@@ -398,4 +399,4 @@ This is a personal portfolio project and is not open for outside contributions a
 
 ## License
 
-A license has not been chosen yet. This section will name it once one is added.
+Released under the [MIT License](LICENSE).

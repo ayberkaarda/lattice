@@ -18,6 +18,7 @@
 [![bench](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=bench&label=bench)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![audit](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=audit&label=audit)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <img src="docs/images/editor-radial-light.png" alt="Lattice harita düzenleyicisi: Product launch demo haritası radyal yerleşimde, informs etiketli bir çapraz bağlantıyla" width="900">
 
@@ -400,4 +401,4 @@ Bu kişisel bir portfolyo projesidir ve şu an dışarıdan katkıya açık değ
 
 ## Lisans
 
-Henüz bir lisans seçilmedi. Bir lisans eklendiğinde bu bölümde adı yer alacak.
+[MIT Lisansı](LICENSE) ile yayımlanmıştır.
