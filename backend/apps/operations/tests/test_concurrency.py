@@ -259,8 +259,8 @@ def test_a_held_map_lock_times_out_as_map_busy(
     settings: Settings, lock_ms: int, statement_ms: int
 ) -> None:
     target, root, _, editor = _world()
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = lock_ms
-    settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = statement_ms
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = lock_ms
+    settings.LATTICE_DB_STATEMENT_TIMEOUT_MS = statement_ms
     _, release, holder = _hold_map_lock(target.pk)
     try:
         with pytest.raises(MapBusy) as caught:

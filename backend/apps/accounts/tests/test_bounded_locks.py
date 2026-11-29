@@ -1,7 +1,7 @@
 """Account writes wait for row locks only for a bounded time, then fail with a retryable 503.
 
 A second connection holds the user row (``FOR UPDATE``); every service that
-locks or writes that row must give up after ``LATTICE_OPERATION_LOCK_TIMEOUT_MS``
+locks or writes that row must give up after ``LATTICE_DB_LOCK_TIMEOUT_MS``
 with ``ResourceBusy`` instead of waiting for the holder. The timeouts are
 transaction-local and never stay on the connection afterwards.
 """
@@ -38,7 +38,7 @@ NEW_PASSWORD = "a different long passphrase 2026"
 
 @pytest.fixture(autouse=True)
 def _short_lock_timeout(settings: Settings) -> None:
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = LOCK_TIMEOUT_MS
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = LOCK_TIMEOUT_MS
 
 
 def _calls(user: User) -> dict[str, Callable[[], object]]:

@@ -28,8 +28,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 @pytest.fixture(autouse=True)
 def _patient_locks(settings: Settings) -> None:
     """These races hold locks on purpose and assert that the other side waits, not gives up."""
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 15_000
-    settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 20_000
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = 15_000
+    settings.LATTICE_DB_STATEMENT_TIMEOUT_MS = 20_000
 
 
 NEW_PASSWORD = "a completely different passphrase"

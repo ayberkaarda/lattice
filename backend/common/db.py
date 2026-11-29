@@ -10,8 +10,8 @@ timeouts only bound statements that run after :func:`apply_timeouts`.
 
 Nested inside an outer transaction, the timeouts last until the outer
 transaction ends (``SET LOCAL`` semantics). The limits are
-``LATTICE_OPERATION_LOCK_TIMEOUT_MS`` and
-``LATTICE_OPERATION_STATEMENT_TIMEOUT_MS``.
+``LATTICE_DB_LOCK_TIMEOUT_MS`` and
+``LATTICE_DB_STATEMENT_TIMEOUT_MS``.
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ def busy_as_error() -> Iterator[None]:
 
 def apply_timeouts() -> None:
     """Bound lock waits and statements for the rest of the current transaction."""
-    lock_ms = int(settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS)
-    statement_ms = int(settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS)
+    lock_ms = int(settings.LATTICE_DB_LOCK_TIMEOUT_MS)
+    statement_ms = int(settings.LATTICE_DB_STATEMENT_TIMEOUT_MS)
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT set_config('lock_timeout', %s, true), "

@@ -34,7 +34,7 @@ LOCK_TIMEOUT_MS = 200
 
 @pytest.fixture(autouse=True)
 def _short_lock_timeout(settings: Settings) -> None:
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = LOCK_TIMEOUT_MS
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = LOCK_TIMEOUT_MS
 
 
 def _workspace_calls(owner: User, workspace: Workspace) -> dict[str, Callable[[], object]]:

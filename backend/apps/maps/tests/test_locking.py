@@ -128,7 +128,7 @@ def _hold(statement: str, *params: uuid.UUID) -> tuple[Worker, threading.Event]:
 
 
 def _busy(settings: Settings) -> None:
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 200
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = 200
 
 
 def test_workspace_deletion_gives_up_with_busy(api_client: APIClient, settings: Settings) -> None:

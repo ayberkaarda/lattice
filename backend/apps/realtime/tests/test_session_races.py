@@ -35,8 +35,8 @@ HOLD_SECONDS = 10
 
 @pytest.fixture(autouse=True)
 def _patient_locks(settings: Settings) -> None:
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 15_000
-    settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 20_000
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = 15_000
+    settings.LATTICE_DB_STATEMENT_TIMEOUT_MS = 20_000
 
 
 def _submit(world: RealtimeWorld, session_id: uuid.UUID) -> Callable[[], object]:

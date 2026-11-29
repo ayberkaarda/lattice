@@ -120,10 +120,10 @@ LATTICE_LIMITS = {
     "MAX_SETTINGS_BYTES": ENV.max_settings_bytes,
 }
 
-# Operation engine (apps.operations): transaction timeouts (specification 4.1)
-# and the receiver of committed operations (apps.operations.broadcast).
-LATTICE_OPERATION_LOCK_TIMEOUT_MS = 2_000
-LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 5_000
+# lock_timeout and statement_timeout of every bounded transaction
+# (common.db.bounded_atomic): accounts, workspaces, maps and operations.
+LATTICE_DB_LOCK_TIMEOUT_MS = 2_000
+LATTICE_DB_STATEMENT_TIMEOUT_MS = 5_000
 # Exports (apps.exports): largest document in bytes, exports in progress per
 # user, and how long an unreleased export slot lives.
 LATTICE_EXPORT_MAX_BYTES = ENV.max_export_bytes
