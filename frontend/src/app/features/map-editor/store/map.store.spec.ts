@@ -838,4 +838,49 @@ describe('MapStore review round 1', () => {
     data.undos[6]?.answer.resolve(undoOf6());
     expect(await again).toEqual({ ok: true, seq: 7 });
   });
+
+  it('P5-W3-05 gives an unanswered undo a deadline, then replays it identically', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    let outcome: unknown = null;
+    void store.undo().then((result) => {
+      outcome = result;
+    });
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    scheduler.advance(9_999);
+    await flush();
+    expect(outcome).toBeNull();
+    scheduler.advance(1);
+    await flush();
+    expect(outcome).toMatchObject({ ok: false, reason: 'TIMEOUT' });
+    expect(submissions(transport)).toHaveLength(1);
+    scheduler.advance(1000);
+    await flush();
+    expect(data.undos[1]?.body).toEqual(data.undos[0]?.body);
+    // The first request answering late changes nothing; the replay settles it.
+    data.undos[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    data.undos[1]?.answer.resolve(undoOf6());
+    await flush();
+    expect(submissions(transport)).toHaveLength(2);
+    scheduler.advance(60_000);
+    await flush();
+    expect(data.undos).toHaveLength(2);
+  });
+
+  it('P5-W3-05 settles an in-flight undo when its own operation is broadcast', async () => {
+    const { store, data, transport, scheduler } = await withOwnEdit();
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    transport.emit({ type: 'op.broadcast', ...undoOf6() } as never);
+    expect(store.view().nodes.get(A)?.text).toBe('A');
+    expect(submissions(transport)).toHaveLength(2);
+    // The late HTTP answer is harmless, and nothing is replayed.
+    data.undos[0]?.answer.resolve(undoOf6());
+    expect(await undoing).toEqual({ ok: true, seq: 7 });
+    scheduler.advance(60_000);
+    await flush();
+    expect(data.undos).toHaveLength(1);
+    expect(submissions(transport)).toHaveLength(2);
+  });
 });
