@@ -31,14 +31,30 @@ export function rasterSize(width: number, height: number, scale = EXPORT_SCALE):
   };
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+/** Longest wait for the browser to decode the SVG image. */
+export const IMAGE_TIMEOUT_MS = 20_000;
+
+export interface RasterizeOptions {
+  /** Longest wait for decoding; defaults to {@link IMAGE_TIMEOUT_MS}. */
+  readonly timeoutMs?: number;
+}
+
+function loadImage(url: string, timeoutMs: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    const timer = setTimeout(() => {
+      image.onload = null;
+      image.onerror = null;
+      image.removeAttribute('src');
+      reject(new Error('The map image took too long to draw.'));
+    }, timeoutMs);
     image.decoding = 'async';
     image.onload = () => {
+      clearTimeout(timer);
       resolve(image);
     };
     image.onerror = () => {
+      clearTimeout(timer);
       reject(new Error('The map image could not be drawn.'));
     };
     image.src = url;
@@ -66,11 +82,12 @@ export async function rasterizeSvg(
   width: number,
   height: number,
   scale = EXPORT_SCALE,
+  options: RasterizeOptions = {},
 ): Promise<Blob> {
   const size = rasterSize(width, height, scale);
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
   try {
-    const image = await loadImage(url);
+    const image = await loadImage(url, options.timeoutMs ?? IMAGE_TIMEOUT_MS);
     const canvas = document.createElement('canvas');
     canvas.width = size.width;
     canvas.height = size.height;

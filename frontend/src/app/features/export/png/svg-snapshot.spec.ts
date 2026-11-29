@@ -1,4 +1,4 @@
-import { rasterSize } from './rasterize';
+import { rasterizeSvg, rasterSize } from './rasterize';
 import {
   backgroundBehind,
   clearFontCache,
@@ -112,6 +112,23 @@ describe('snapshotSvg', () => {
     expect(world.getAttribute('transform')).toBe('translate(200 150) scale(2)');
   });
 
+  it('keeps local href references and drops external ones', async () => {
+    const svg = el('svg', { width: '40', height: '40' }, host);
+    const defs = el('defs', {}, svg);
+    el('circle', { id: 'dot', r: '2' }, defs);
+    el('use', { href: `${document.baseURI.split('#')[0] ?? ''}#dot` }, svg);
+    el('use', { href: 'https://elsewhere.example.test/sprite.svg#dot' }, svg);
+    el('image', { href: 'data:image/png;base64,AAAA', width: '1', height: '1' }, svg);
+    el('use', { href: '#missing' }, svg);
+
+    const doc = parse((await snapshotSvg({ svg })).markup);
+    const uses = doc.querySelectorAll('use');
+    expect(uses[0]?.getAttribute('href')).toBe('#dot');
+    expect(uses[1]?.hasAttribute('href')).toBe(false);
+    expect(uses[2]?.hasAttribute('href')).toBe(false);
+    expect(doc.querySelector('image')?.getAttribute('href')).toBe('data:image/png;base64,AAAA');
+  });
+
   it('falls back to the viewBox size and the default padding', async () => {
     const svg = el('svg', { viewBox: '0 0 50 40' }, host);
     const world = el('g', {}, svg);
@@ -177,6 +194,34 @@ describe('snapshotSvg', () => {
     expect(snapshot.markup).toContain('data:font/woff2;base64,');
   });
 
+  it('gives up on a stalled font read, aborts it and tries again next time', async () => {
+    const svg = el('svg', { width: '100', height: '20' }, host);
+    el('text', { class: 'label' }, svg).textContent = 'Hi';
+    const signals: (AbortSignal | undefined)[] = [];
+    const stalled = (_url: string, signal?: AbortSignal): Promise<Blob> => {
+      signals.push(signal);
+      return new Promise<Blob>(() => undefined);
+    };
+    // A plain object, so the options compile against any version of SnapshotOptions.
+    const slow = { loadFont: stalled, fontTimeoutMs: 20 };
+
+    // A warm-up that never answers must not hold the export.
+    void preloadExportFonts(document, stalled);
+    const first = await snapshotSvg({ svg }, slow);
+    expect(parse(first.markup).querySelector('style')).toBeNull();
+    // The warm-up read both faces; the export waited on (and aborted) the one its text uses.
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // The stalled read was evicted, so a working loader is asked again.
+    const second = await snapshotSvg(
+      { svg },
+      { loadFont: () => Promise.resolve(new Blob(['x'], { type: 'font/woff2' })) },
+    );
+    expect(second.markup).toContain('data:font/woff2;base64,');
+  });
+
   it('exports without a font block when no font can be read', async () => {
     const svg = el('svg', { width: '100', height: '20' }, host);
     el('text', { class: 'label' }, svg).textContent = 'Hi';
@@ -200,6 +245,38 @@ describe('snapshot helpers', () => {
     expect(backgroundBehind(inner)).toBe('rgb(245, 243, 238)');
     const detached = document.createElement('span');
     expect(backgroundBehind(detached)).toBe('#ffffff');
+  });
+
+  it('stops waiting for an image that never decodes', async () => {
+    const created = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const revoked = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const revoke = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: () => 'blob:x' });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // jsdom never loads images, like a decode that hangs.
+      const result = rasterizeSvg('<svg xmlns="http://www.w3.org/2000/svg"/>', 10, 10);
+      const settled = result.then(
+        () => 'resolved',
+        (error: unknown) => (error instanceof Error ? error.message : 'rejected'),
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await settled).toBe('The map image took too long to draw.');
+      expect(revoke).toHaveBeenCalledWith('blob:x');
+    } finally {
+      vi.useRealTimers();
+      for (const [name, descriptor] of [
+        ['createObjectURL', created],
+        ['revokeObjectURL', revoked],
+      ] as const) {
+        if (descriptor) {
+          Object.defineProperty(URL, name, descriptor);
+        } else {
+          Reflect.deleteProperty(URL, name);
+        }
+      }
+    }
   });
 
   it('keeps canvas sizes inside browser limits', () => {

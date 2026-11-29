@@ -40,10 +40,15 @@ export interface SvgSnapshot {
 }
 
 /** Loads a font file; injectable so tests and offline caches can supply the bytes. */
-export type FontLoader = (url: string) => Promise<Blob>;
+export type FontLoader = (url: string, signal?: AbortSignal) => Promise<Blob>;
+
+/** Longest wait for one font file; the export then goes on with system fonts. */
+export const FONT_TIMEOUT_MS = 8_000;
 
 export interface SnapshotOptions {
   readonly loadFont?: FontLoader;
+  /** Longest wait for each font file. Defaults to {@link FONT_TIMEOUT_MS}. */
+  readonly fontTimeoutMs?: number;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -249,6 +254,92 @@ function follow(root: Element, path: readonly number[]): Element | null {
   return current;
 }
 
+/** Presentation attributes whose value can hold `url(...)` references. */
+const REFERENCE_ATTRIBUTES = [
+  'fill',
+  'stroke',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'clip-path',
+  'mask',
+  'filter',
+] as const;
+const URL_REFERENCE = /url\(\s*(['"]?)([^'")]*)\1\s*\)/g;
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+function withoutHash(url: string): string {
+  const hash = url.indexOf('#');
+  return hash < 0 ? url : url.slice(0, hash);
+}
+
+function fragmentOf(reference: string): string | null {
+  const hash = reference.indexOf('#');
+  if (hash < 0) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(reference.slice(hash + 1));
+  } catch {
+    return reference.slice(hash + 1);
+  }
+}
+
+/**
+ * Computed values name definitions by absolute document URL (`url("https://host/page#id")`),
+ * which inside the exported image would point at the page, not at the copy. References to
+ * definitions inside the SVG become fragment URLs (`url(#id)`); references to anything else
+ * are dropped, keeping a paint fallback colour when there is one.
+ */
+function localizeReferences(clone: Element, doc: Document): void {
+  const elements = [clone, ...Array.from(clone.querySelectorAll('*'))];
+  const ids = new Set(elements.map((element) => element.id).filter((id) => id !== ''));
+  const here = withoutHash(doc.URL);
+  /** True for `#id` and for URLs of this document (what the canvas writes); false elsewhere. */
+  const sameDocument = (reference: string): boolean => {
+    const before = reference.slice(0, reference.indexOf('#'));
+    if (before === '') {
+      return true;
+    }
+    try {
+      return withoutHash(new URL(before, doc.baseURI).href) === here;
+    } catch {
+      return false;
+    }
+  };
+  const local = (reference: string): string | null => {
+    const id = fragmentOf(reference);
+    return id !== null && ids.has(id) && sameDocument(reference) ? id : null;
+  };
+  for (const element of elements) {
+    for (const name of REFERENCE_ATTRIBUTES) {
+      const value = element.getAttribute(name);
+      if (value?.includes('url(') !== true) {
+        continue;
+      }
+      const next = value
+        .replace(URL_REFERENCE, (_match: string, _quote: string, reference: string) => {
+          const id = local(reference);
+          return id === null ? '' : `url(#${id})`;
+        })
+        .trim();
+      element.setAttribute(name, next === '' ? 'none' : next);
+    }
+    for (const namespace of [null, XLINK_NS]) {
+      const href = element.getAttributeNS(namespace, 'href');
+      if (href === null || href.startsWith('data:')) {
+        continue;
+      }
+      const id = local(href);
+      if (id !== null) {
+        element.setAttributeNS(namespace, namespace === null ? 'href' : 'xlink:href', `#${id}`);
+      } else if (element.localName === 'use' || element.localName === 'image') {
+        element.removeAttributeNS(namespace, 'href');
+      }
+    }
+  }
+}
+
 interface FontFaceSource {
   readonly family: string;
   readonly style: string;
@@ -319,10 +410,15 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const fontCache = new Map<string, Promise<string | null>>();
+interface CachedFont {
+  readonly result: Promise<string | null>;
+  readonly controller: AbortController;
+}
 
-async function defaultLoadFont(url: string): Promise<Blob> {
-  const response = await fetch(url, { credentials: 'same-origin' });
+const fontCache = new Map<string, CachedFont>();
+
+async function defaultLoadFont(url: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(url, { credentials: 'same-origin', ...(signal ? { signal } : {}) });
   if (!response.ok) {
     throw new Error(`Font request failed with ${String(response.status)}.`);
   }
@@ -331,20 +427,39 @@ async function defaultLoadFont(url: string): Promise<Blob> {
 
 /**
  * The font file at `url` as a `data:` URL, cached for the page's lifetime so an export made
- * after the connection dropped still embeds fonts that were read earlier. Null when unreadable.
+ * after the connection dropped still embeds fonts that were read earlier. Null when the file
+ * cannot be read within `timeoutMs`: a stalled read is aborted and evicted, so it never holds
+ * an export and the next export asks again.
  */
-function fontDataUrl(url: string, load: FontLoader): Promise<string | null> {
-  let cached = fontCache.get(url);
-  if (cached === undefined) {
-    cached = load(url)
+function fontDataUrl(url: string, load: FontLoader, timeoutMs: number): Promise<string | null> {
+  let entry = fontCache.get(url);
+  if (entry === undefined) {
+    const controller = new AbortController();
+    const result = load(url, controller.signal)
       .then(blobToDataUrl)
       .catch(() => {
-        fontCache.delete(url);
+        if (fontCache.get(url)?.controller === controller) {
+          fontCache.delete(url);
+        }
         return null;
       });
-    fontCache.set(url, cached);
+    entry = { result, controller };
+    fontCache.set(url, entry);
   }
-  return cached;
+  const current = entry;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (fontCache.get(url) === current) {
+        fontCache.delete(url);
+      }
+      current.controller.abort();
+      resolve(null);
+    }, timeoutMs);
+    void current.result.then((value) => {
+      clearTimeout(timer);
+      resolve(value);
+    });
+  });
 }
 
 /** Forgets cached font files (tests). */
@@ -359,8 +474,9 @@ export function clearFontCache(): void {
 export async function preloadExportFonts(
   doc: Document = document,
   load: FontLoader = defaultLoadFont,
+  timeoutMs: number = FONT_TIMEOUT_MS,
 ): Promise<void> {
-  await Promise.all(fontFaceRules(doc).map((face) => fontDataUrl(face.url, load)));
+  await Promise.all(fontFaceRules(doc).map((face) => fontDataUrl(face.url, load, timeoutMs)));
 }
 
 function quoteCss(value: string): string {
@@ -371,11 +487,12 @@ async function embeddedFontCss(
   doc: Document,
   used: ReadonlyMap<string, ReadonlySet<string>>,
   load: FontLoader,
+  timeoutMs: number,
 ): Promise<string> {
   const faces = fontFaceRules(doc).filter((face) => used.get(face.family)?.has(face.style));
   const rules = await Promise.all(
     faces.map(async (face) => {
-      const data = await fontDataUrl(face.url, load);
+      const data = await fontDataUrl(face.url, load, timeoutMs);
       if (data === null) {
         return '';
       }
@@ -411,6 +528,7 @@ export async function snapshotSvg(
   const clone = svg.cloneNode(true) as SVGSVGElement;
   const fonts = new Map<string, Set<string>>();
   inlineStyles(svg, clone, null, win, fonts);
+  localizeReferences(clone, doc);
 
   let width: number;
   let height: number;
@@ -450,7 +568,12 @@ export async function snapshotSvg(
   backdrop.setAttribute('fill', source.background ?? backgroundBehind(svg));
   clone.insertBefore(backdrop, clone.firstChild);
 
-  const css = await embeddedFontCss(doc, fonts, options.loadFont ?? defaultLoadFont);
+  const css = await embeddedFontCss(
+    doc,
+    fonts,
+    options.loadFont ?? defaultLoadFont,
+    options.fontTimeoutMs ?? FONT_TIMEOUT_MS,
+  );
   if (css !== '') {
     const style = doc.createElementNS(SVG_NS, 'style');
     style.textContent = css;

@@ -185,6 +185,73 @@ describe('PNG export pipeline', () => {
     expect(requests).toBe(1);
   });
 
+  it('points absolute paint references at the cloned definitions', async () => {
+    // The canvas refers to its pattern and marker by document URL (`url('<page>#id')`).
+    const base = location.href.split('#')[0] ?? '';
+    const svg = svgElement('svg', { width: '100', height: '100' }, fixture);
+    const defs = svgElement('defs', {}, svg);
+    const grid = svgElement(
+      'pattern',
+      { id: 'lt-test-grid', width: '10', height: '10', patternUnits: 'userSpaceOnUse' },
+      defs,
+    );
+    svgElement('rect', { width: '10', height: '10', fill: '#2f5db8' }, grid);
+    const arrow = svgElement(
+      'marker',
+      {
+        id: 'lt-test-arrow',
+        viewBox: '0 0 10 10',
+        refX: '10',
+        refY: '5',
+        markerWidth: '20',
+        markerHeight: '20',
+        markerUnits: 'userSpaceOnUse',
+        orient: 'auto',
+      },
+      defs,
+    );
+    svgElement('path', { d: 'M0 0 L10 5 L0 10 z', fill: '#b42a1f' }, arrow);
+    svgElement(
+      'rect',
+      { x: '0', y: '0', width: '40', height: '40', fill: `url('${base}#lt-test-grid')` },
+      svg,
+    );
+    svgElement(
+      'path',
+      {
+        d: 'M10 80 H90',
+        stroke: '#1e1c19',
+        'stroke-width': '2',
+        'marker-end': `url('${base}#lt-test-arrow')`,
+      },
+      svg,
+    );
+
+    const snapshot = await snapshotSvg({ svg, background: '#ffffff' });
+    expect(snapshot.markup).not.toContain(base);
+    expect(snapshot.markup).toContain('url(#lt-test-grid)');
+    expect(snapshot.markup).toContain('url(#lt-test-arrow)');
+
+    const image = await decode(await exportPng({ svg, background: '#ffffff' }));
+    // Grid pattern fill inside the rect.
+    expectColour(image.pixel(40, 40), [0x2f, 0x5d, 0xb8, 255]);
+    // Arrowhead drawn at the end of the edge (marker point (5, 3) maps to (80, 76)).
+    expectColour(image.pixel(160, 152), [0xb4, 0x2a, 0x1f, 255]);
+  });
+
+  it('drops references to definitions outside the SVG', async () => {
+    const svg = svgElement('svg', { width: '20', height: '20' }, fixture);
+    // Same id as a local definition, but another document: still not ours.
+    svgElement('pattern', { id: 'p', width: '4', height: '4' }, svgElement('defs', {}, svg));
+    svgElement(
+      'rect',
+      { width: '20', height: '20', fill: `url('https://elsewhere.example.test/x.svg#p')` },
+      svg,
+    );
+    const snapshot = await snapshotSvg({ svg, background: '#ffffff' });
+    expect(snapshot.markup).not.toContain('elsewhere.example.test');
+  });
+
   it('lowers the ratio so huge maps stay within canvas limits', () => {
     expect(rasterSize(800, 600)).toEqual({ width: 1600, height: 1200, scale: 2 });
     const wide = rasterSize(20_000, 100);
