@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 
-import { DialogService, ToastService } from '../../../shared/ui';
+import { DialogService, type ToastOptions, ToastService } from '../../../shared/ui';
 import type { Point } from '../canvas/viewport';
 import type { Rect } from '../layout/layout-tree';
 import type { NodeVM } from '../model/map-model';
@@ -52,6 +52,8 @@ export interface EditSession {
   readonly baseText: string;
   readonly draft: string;
   readonly rev: number;
+  /** The signed-in account that started the edit; the draft belongs to it alone. */
+  readonly account: string | null;
 }
 
 function quote(text: string): string {
@@ -105,6 +107,10 @@ export class MapEditing {
   private readonly clipboard = inject(DOCUMENT).defaultView?.navigator.clipboard ?? null;
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private revision = 0;
+  /** Bumped on every account change; recovery actions from an older epoch do nothing. */
+  private accountEpoch = 0;
+  private account: string | null | undefined = undefined;
+  private readonly recoveryToasts = new Set<number>();
 
   private readonly hintSignal = signal<EditorHint | null>(null);
   private readonly linkSourceSignal = signal<string | null>(null);
@@ -149,6 +155,15 @@ export class MapEditing {
             this.keepUnsaved(session.draft, 'removed');
           }
         }
+      });
+    });
+    effect(() => {
+      const id = this.auth.user()?.id ?? null;
+      untracked(() => {
+        if (this.account !== undefined && this.account !== id) {
+          this.onAccountChange();
+        }
+        this.account = id;
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -219,6 +234,7 @@ export class MapEditing {
       baseText: node.text,
       draft: draft ?? node.text,
       rev: ++this.revision,
+      account: this.userId(),
     });
     this.store.startEditing(nodeId);
     return this.store.editingNodeId() === nodeId;
@@ -239,6 +255,11 @@ export class MapEditing {
    */
   commitText(nodeId: string, text: string): void {
     const session = this.sessionSignal();
+    if (session !== null && session.account !== this.userId()) {
+      // Written under another account: never sent or kept as the current one.
+      this.endSession();
+      return;
+    }
     const baseText = session?.nodeId === nodeId ? session.baseText : null;
     const node = this.store.nodes().get(nodeId);
     if (!this.canEdit()) {
@@ -254,7 +275,13 @@ export class MapEditing {
       return;
     }
     if (baseText !== null && node.text !== baseText && node.text !== text) {
-      this.sessionSignal.set({ nodeId, baseText: node.text, draft: text, rev: ++this.revision });
+      this.sessionSignal.set({
+        nodeId,
+        baseText: node.text,
+        draft: text,
+        rev: ++this.revision,
+        account: session?.account ?? this.userId(),
+      });
       this.showHint(
         $localize`:@@mapEditor.hint.textConflict:Someone changed this text to “${quote(node.text)}:theirs:” while you were editing. Your text is kept: Enter saves it over theirs, Esc keeps theirs.`,
         'warning',
@@ -283,12 +310,16 @@ export class MapEditing {
     if (mapId === null || session === null || session.draft === session.baseText) {
       return;
     }
+    if (session.account !== this.userId()) {
+      this.endSession();
+      return;
+    }
     const kept: KeptDraft = {
       nodeId: session.nodeId,
       text: session.draft,
       baseText: session.baseText,
     };
-    this.keeper.keep(this.userId(), mapId, kept);
+    this.keeper.keep(session.account, mapId, kept);
     // Best effort: also send it while the socket is still open. If it arrives, the kept copy
     // matches the node next time and is dropped silently.
     const node = this.store.nodes().get(session.nodeId);
@@ -314,7 +345,7 @@ export class MapEditing {
       return;
     }
     const label = quote(node?.text ?? draft.baseText);
-    this.toasts.show({
+    this.showRecovery({
       tone: 'info',
       duration: null,
       message: $localize`:@@mapEditor.toast.keptDraft:You have unsaved text for “${label}:node:” from your last visit.`,
@@ -649,7 +680,7 @@ export class MapEditing {
         this.keepUnsaved(text, 'removed');
         return;
       }
-      this.toasts.show({
+      this.showRecovery({
         tone: 'error',
         message: $localize`:@@mapEditor.toast.textKept:Your text for “${quote(node.text)}:node:” was not saved because someone changed it at the same time. Your text was kept.`,
         actionLabel: $localize`:@@mapEditor.toast.editAgain:Edit again`,
@@ -664,7 +695,7 @@ export class MapEditing {
 
   /** Tells the user their text could not be saved and lets them copy it. */
   private keepUnsaved(text: string, cause: 'stopped' | 'removed'): void {
-    this.toasts.show({
+    this.showRecovery({
       tone: 'error',
       message:
         cause === 'stopped'
@@ -675,6 +706,44 @@ export class MapEditing {
         void this.clipboard?.writeText(text).catch(() => undefined);
       },
     });
+  }
+
+  /**
+   * Shows a toast whose action holds a draft. It is dismissed, and its action disarmed, when the
+   * signed-in account changes, so the text never reaches another account.
+   */
+  private showRecovery(options: ToastOptions): void {
+    const epoch = this.accountEpoch;
+    const action = options.action;
+    const id = this.toasts.show({
+      ...options,
+      ...(action === undefined
+        ? {}
+        : {
+            action: () => {
+              if (epoch === this.accountEpoch) {
+                action();
+              }
+            },
+          }),
+    });
+    this.recoveryToasts.add(id);
+  }
+
+  /** Another account signed in, or the user signed out: drop everything written before. */
+  private onAccountChange(): void {
+    this.accountEpoch += 1;
+    for (const id of this.recoveryToasts) {
+      this.toasts.dismiss(id);
+    }
+    this.recoveryToasts.clear();
+    if (this.sessionSignal() !== null) {
+      this.sessionSignal.set(null);
+      this.store.stopEditing();
+    }
+    this.leaveLinkMode();
+    this.dragSignal.set(null);
+    this.clearHint();
   }
 
   private forgetDraft(mapId: string): void {
