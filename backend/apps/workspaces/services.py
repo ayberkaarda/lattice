@@ -64,10 +64,10 @@ SLUG_ATTEMPTS = 5
 
 
 class LastOwner(DomainConflict):
-    """The change would leave the workspace without an owner."""
+    """The change would leave the workspace without an active owner."""
 
     default_reason = Reason.LAST_OWNER
-    default_detail = "A workspace must keep at least one owner."
+    default_detail = "A workspace must keep at least one active owner."
 
 
 class AlreadyMember(DomainConflict):
@@ -106,8 +106,20 @@ def _locked_role(workspace: Workspace, user: User, action: Action) -> Membership
     return membership
 
 
-def _owner_count(workspace: Workspace) -> int:
-    return Membership.objects.filter(workspace=workspace, role=Role.OWNER).count()
+def has_other_active_owner(workspace: Workspace | uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Whether an active owner other than ``user_id`` belongs to the workspace.
+
+    Inactive owners do not count: they cannot act, so a workspace whose only
+    other owner is deactivated has nobody left to manage it. Callers hold the
+    workspace lock; every owner's deactivation takes that lock as well
+    (``apps.accounts.services.deactivate_user``), so the answer stays true
+    until the caller commits.
+    """
+    return (
+        Membership.objects.filter(workspace=workspace, role=Role.OWNER, user__is_active=True)
+        .exclude(user_id=user_id)
+        .exists()
+    )
 
 
 # slugify keeps "_", which the slug format (lowercase alphanumerics and single hyphens) refuses.
@@ -191,7 +203,9 @@ def delete_workspace(*, workspace_id: uuid.UUID, actor: User) -> None:
 def change_member_role(
     *, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID, role: Role
 ) -> Membership:
-    """Give a member another role; the last owner cannot be demoted.
+    """Give a member another role; the last active owner cannot be demoted.
+
+    An inactive owner may be demoted by an active one.
 
     Waits (bounded) for map requests that hold the member's membership share.
     """
@@ -208,7 +222,7 @@ def change_member_role(
             raise DomainNotFound
         if target.role == role:
             return target
-        if target.role == Role.OWNER and _owner_count(workspace) <= 1:
+        if target.role == Role.OWNER and not has_other_active_owner(workspace, target.user_id):
             raise LastOwner
         target.role = role
         target.save(update_fields=["role"])
@@ -219,8 +233,9 @@ def change_member_role(
 def remove_member(*, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID) -> None:
     """Remove a member (owners) or leave the workspace (anyone, for themselves).
 
-    The last owner can neither be removed nor leave. Waits (bounded) for map
-    requests that hold the member's membership share.
+    The last active owner can neither be removed nor leave; an inactive owner
+    may be removed by an active one. Waits (bounded) for map requests that
+    hold the member's membership share.
     """
     with bounded_atomic():
         workspace = _lock_workspace(workspace_id)
@@ -239,7 +254,7 @@ def remove_member(*, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID) -
             if target_or_none is None:
                 raise DomainNotFound
             target = target_or_none
-        if target.role == Role.OWNER and _owner_count(workspace) <= 1:
+        if target.role == Role.OWNER and not has_other_active_owner(workspace, target.user_id):
             raise LastOwner
         target.delete()
         notify_user(target.user_id, RevocationReason.MEMBERSHIP_CHANGED)
