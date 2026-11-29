@@ -14,6 +14,7 @@ Run nginx as an unprivileged edge that serves the production Angular build and p
 ## Consequences
 
 - No cross-origin requests or CORS configuration are needed for the app.
+- Proxied locations log errors at `emerg` only. Upstream diagnostics use the query-free `edge_upstream` access-log format, so ticket values cannot reach nginx logs; refused or timed-out upstreams appear only as 502/504 responses with upstream timings.
 - Policy violations are caught in CI by loading the app through the edge in a headless browser.
 - A production deployment must supply its own certificate and trusted-proxy settings.
 - Adding any inline script or external origin requires changing the CSP deliberately.

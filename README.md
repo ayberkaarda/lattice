@@ -4,7 +4,7 @@ Lattice is a real-time collaborative mind-mapping app, with a Django backend and
 
 ## Status
 
-**Phase 3: maps and the operation log on top of the Phase 2 frontend.** The backend provides email-and-password accounts, workspaces with members, roles, and email invitations, background email delivery, and now mind maps: a map belongs to a workspace and holds a tree of nodes plus cross-links between nodes. Map content changes only through an append-only, per-map operation log (create, edit, move, delete, links, settings) with optimistic concurrency, idempotent submission, per-user undo and redo, catch-up and history, and snapshot loading. Maps can be created, renamed, archived, duplicated, and downloaded as Markdown or JSON, and each member keeps a private collapsed-state per node. The Angular app has screens for accounts and workspaces only, on an in-house UI kit with light and dark themes, behind a production-style nginx edge; it has no screen for maps yet, and its generated API types and message validators cover the map contract. The REST API is described by `contracts/openapi.yaml` and the operation protocol by `contracts/ws-protocol.md`, with JSON Schemas in `contracts/shared-types/`. The map editor, collaboration, WebSocket transport, presence, and realtime tickets are planned and not implemented: the `/ws` route is proxied infrastructure only, and clients learn about other members' changes through REST catch-up.
+**Phase 4: realtime backend on top of the Phase 3 map and operation log.** The backend provides email-and-password accounts, workspaces with members, roles, and email invitations, background email delivery, and mind maps: a map belongs to a workspace and holds a tree of nodes plus cross-links between nodes. Map content changes only through an append-only, per-map operation log (create, edit, move, delete, links, settings) with optimistic concurrency, idempotent submission, per-user undo and redo, catch-up and history, and snapshot loading. Maps can be created, renamed, archived, duplicated, and downloaded as Markdown or JSON, and each member keeps a private collapsed-state per node. The realtime backend provides authenticated WebSocket map collaboration, operation broadcasts, and presence; the Angular app has screens for accounts and workspaces only and no map editor yet. The REST API is described by `contracts/openapi.yaml` and the operation protocol by `contracts/ws-protocol.md`, with JSON Schemas in `contracts/shared-types/`.
 
 ### API at a glance
 
@@ -22,6 +22,9 @@ All paths are under `/api/v1/` and need a bearer access token (see `docs/archite
 | `POST maps/{map_id}/undo/`, `POST maps/{map_id}/redo/` | Undo or redo the caller's latest operation |
 | `GET maps/{map_id}/export/?kind=markdown` or `?kind=json` | Download the map |
 | `GET maps/{map_id}/view-state/`, `PUT`, `DELETE maps/{map_id}/view-state/nodes/{node_id}/` | The caller's private collapsed nodes |
+| `POST realtime/tickets/` | Issue a short-lived ticket for a member's map WebSocket |
+
+The WebSocket endpoint is `/ws/maps/{map_id}/?ticket=...`; it carries operation submissions, acknowledgements, broadcasts, presence, and authorization renewal. See `contracts/ws-protocol.md` for its message contract.
 
 ## Prerequisites
 
@@ -69,6 +72,8 @@ The first command starts them and the second stops them. The test stack has its 
 
 Both need Docker and, in `frontend/`, the browser installed once with `npx playwright install chromium`.
 
+**Benchmark.** Run the operation and realtime benchmark from `backend/` with `uv run python scripts/bench_operations.py --json bench.json`. By default it starts temporary PostgreSQL and Redis containers, migrates a local database, measures snapshot requests and WebSocket submit/ack/broadcast latency, then removes the containers. In one development-machine run (Windows host with Docker Desktop, not CI), p95 was 30.17 ms for snapshot round trips, 18.55 ms for server-side WebSocket submit-to-ack, and 19.77 ms for delivery to a second client; operation pacing achieved 13.02/s against a requested 15/s. These are local measurements and depend on the development environment. Use `--help` for workload options or `--base-url` to measure an existing server.
+
 ## Ports
 
 | Service | Default host port | Override |
@@ -101,6 +106,8 @@ Settings are validated at startup; invalid values stop the process with a messag
 The `lint`, `typecheck`, and `test` targets run the backend with a fixed configuration that points at the test stack, so `.env` and exported `LATTICE_*` values (other than `LATTICE_TEST_*`) do not affect them.
 
 The example credentials are for local development only. Do not use them for a deployed environment.
+
+Realtime settings shown in `.env.example` are optional: `LATTICE_MAX_SOCKETS_PER_USER` (10 open sockets per user), `LATTICE_RATE_LIMIT_OPERATIONS_PER_SECOND` (20), `LATTICE_RATE_LIMIT_OPERATIONS_BURST` (50), `LATTICE_RATE_LIMIT_PRESENCE_PER_SECOND` (10), `LATTICE_RATE_LIMIT_PRESENCE_BURST` (10), and `LATTICE_PRESENCE_TTL_SECONDS` (30). The operation bucket is shared by REST submissions, undo, redo, and WebSocket submissions; socket submissions also use a per-connection bucket.
 
 ### Demo data (local use only)
 
