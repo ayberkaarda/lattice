@@ -20,8 +20,8 @@ import {
 
 describe('parseSessionMessage', () => {
   it('accepts well-formed messages', () => {
-    const token = { kind: 'token', access: 'a', accessExpiresAt: 'later' };
-    const signedIn = { ...token, kind: 'signed-in', user: TEST_USER };
+    const token = { kind: 'token', access: 'a', accessExpiresAt: 'later', user: TEST_USER };
+    const signedIn = { ...token, kind: 'signed-in' };
 
     expect(parseSessionMessage(token)).toEqual(token);
     expect(parseSessionMessage(signedIn)).toEqual(signedIn);
@@ -39,6 +39,8 @@ describe('parseSessionMessage', () => {
     [],
     { kind: 'token', access: '', accessExpiresAt: 'later' },
     { kind: 'token', access: 'a' },
+    { kind: 'token', access: 'a', accessExpiresAt: 'later' },
+    { kind: 'state-request', generation: 1 },
     { kind: 'signed-in', access: 'a', accessExpiresAt: 'later', user: { id: 'u' } },
     { kind: 'signed-in', access: 'a', accessExpiresAt: 'later', user: null },
     { kind: 'other', access: 'a', accessExpiresAt: 'later' },
@@ -109,7 +111,12 @@ describe('SessionSync hand-over', () => {
     return { injector, sync, received };
   }
 
-  const token = { kind: 'token', access: 'token-2', accessExpiresAt: 'later' } as const;
+  const token = {
+    kind: 'token',
+    access: 'token-2',
+    accessExpiresAt: 'later',
+    user: TEST_USER,
+  } as const;
 
   async function generationLocks(locks: FakeLockManager): Promise<string[]> {
     return (await locks.held()).filter((name) => name.startsWith(SESSION_GENERATION_LOCK_PREFIX));
@@ -135,7 +142,8 @@ describe('SessionSync hand-over', () => {
 
     hub.resume();
     await expect(turn).resolves.toEqual([token]);
-    expect(hub.sent).toEqual([{ ...token, generation: 1 }]);
+    expect(hub.sent[0]).toEqual({ ...token, generation: 1 });
+    expect(hub.sent).toContainEqual({ kind: 'state-request', generation: 1 });
     first.injector.destroy();
     second.injector.destroy();
   });
@@ -158,21 +166,7 @@ describe('SessionSync hand-over', () => {
     second.injector.destroy();
   });
 
-  it('never waits for hand-overs made before the tab opened', async () => {
-    const locks = new FakeLockManager();
-    const hub = new FakeChannelHub();
-    const first = openTab(locks, hub);
-    await first.sync.exclusive(() => first.sync.handOver(token));
-    const late = openTab(locks, hub);
-
-    await late.sync.exclusive(() => late.sync.catchUp());
-
-    expect(late.received).toEqual([]);
-    first.injector.destroy();
-    late.injector.destroy();
-  });
-
-  it('stops waiting after the timeout when a hand-over never arrives', async () => {
+  it('reports an unknown state after the timeout when a hand-over never arrives', async () => {
     const locks = new FakeLockManager();
     const hub = new FakeChannelHub();
     const first = openTab(locks, hub);
@@ -181,14 +175,14 @@ describe('SessionSync hand-over', () => {
 
     hub.pause();
     await first.sync.exclusive(() => first.sync.handOver(token));
-    await second.sync.exclusive(() => second.sync.catchUp());
+    await expect(second.sync.exclusive(() => second.sync.catchUp())).resolves.toBe('unknown');
 
     expect(second.received).toEqual([]);
     first.injector.destroy();
     second.injector.destroy();
   });
 
-  it('keeps only the newest generation lock and releases it when the tab closes', async () => {
+  it('keeps only the newest generation lock and releases it when the tabs close', async () => {
     const locks = new FakeLockManager();
     const hub = new FakeChannelHub();
     const first = openTab(locks, hub);
@@ -206,10 +200,60 @@ describe('SessionSync hand-over', () => {
     expect(await generationLocks(locks)).toEqual([`${SESSION_GENERATION_LOCK_PREFIX}3`]);
     expect(first.received).toEqual([{ kind: 'signed-out' }]);
 
+    // Every tab that knows the newest generation keeps its marker alive.
     second.injector.destroy();
     await settle();
-    expect(await generationLocks(locks)).toEqual([]);
+    expect(await generationLocks(locks)).toEqual([`${SESSION_GENERATION_LOCK_PREFIX}3`]);
     first.injector.destroy();
+    await settle();
+    expect(await generationLocks(locks)).toEqual([]);
+  });
+
+  it('a tab that opened after a hand-over gets it repeated on request', async () => {
+    const locks = new FakeLockManager();
+    const hub = new FakeChannelHub();
+    const first = openTab(locks, hub);
+    await first.sync.exclusive(() => first.sync.handOver(token));
+    const late = openTab(locks, hub);
+
+    await expect(late.sync.exclusive(() => late.sync.catchUp())).resolves.toBe('current');
+
+    expect(late.received).toEqual([token]);
+    first.injector.destroy();
+    late.injector.destroy();
+  });
+
+  it('reports an unknown state when a newer hand-over exists but there is no channel', async () => {
+    const locks = new FakeLockManager();
+    const hub = new FakeChannelHub();
+    const first = openTab(locks, hub);
+    await first.sync.exclusive(() => first.sync.handOver(token));
+    const injector = createEnvironmentInjector(
+      [
+        SessionSync,
+        { provide: SESSION_LOCK_MANAGER, useValue: locks },
+        { provide: SESSION_CHANNEL_FACTORY, useValue: () => null },
+      ],
+      TestBed.inject(EnvironmentInjector),
+    );
+
+    await expect(injector.get(SessionSync).catchUp()).resolves.toBe('unknown');
+    injector.destroy();
+    first.injector.destroy();
+  });
+
+  it('drops a hand-over older than one it already applied', async () => {
+    const hub = new FakeChannelHub();
+    const tab = openTab(new FakeLockManager(), hub);
+    const newer = { kind: 'signed-out' } as const;
+
+    hub.inject({ ...newer, generation: 3 });
+    hub.inject({ ...token, generation: 2 });
+    hub.inject({ ...token, generation: 3 });
+    await settle();
+
+    expect(tab.received).toEqual([newer]);
+    tab.injector.destroy();
   });
 
   it('works from its own state when the lock snapshot fails', async () => {

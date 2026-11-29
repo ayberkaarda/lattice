@@ -13,7 +13,7 @@ import {
   problemBody,
   signIn,
 } from '../testing/auth-fixtures';
-import { provideApiTesting, settle } from '../testing/http-testing';
+import { expectRequest, provideApiTesting, settle } from '../testing/http-testing';
 import { FakeChannelHub, FakeLockManager } from '../testing/session-fakes';
 import { AuthStore, type SessionEndCause } from './auth.store';
 import { SESSION_LOCK_NAME, SessionSync } from './session-sync';
@@ -152,7 +152,9 @@ describe('AuthStore', () => {
     await restored;
     await signIn(store, backend, 'secret-login');
     const changed = store.changePassword({ current_password: 'old', new_password: 'new' });
-    backend.expectOne('/api/v1/auth/password/change/').flush(accessToken('secret-change'));
+    (await expectRequest(backend, '/api/v1/auth/password/change/')).flush(
+      accessToken('secret-change'),
+    );
     await changed;
     const rotated = store.refreshAccessToken('secret-change');
     await settle();
@@ -310,7 +312,7 @@ describe('AuthStore', () => {
     await signIn(store, backend);
 
     const changed = store.changePassword({ current_password: 'old', new_password: 'new' });
-    backend.expectOne('/api/v1/auth/password/change/').flush(accessToken('token-2'));
+    (await expectRequest(backend, '/api/v1/auth/password/change/')).flush(accessToken('token-2'));
     await changed;
 
     expect(store.accessToken()).toBe('token-2');
@@ -318,6 +320,7 @@ describe('AuthStore', () => {
       kind: 'token',
       access: 'token-2',
       accessExpiresAt: '2026-11-26T12:15:00Z',
+      user: TEST_USER,
       generation: 2,
     });
   });
@@ -360,7 +363,7 @@ describe('AuthStore', () => {
     backend.expectOne('/api/v1/auth/verify-email/').flush({ ...TEST_USER, is_email_verified: 1 });
     await expect(verified).rejects.toMatchObject({ reason: 'UNEXPECTED_RESPONSE' });
     const changed = store.changePassword({ current_password: 'o', new_password: 'n' });
-    backend.expectOne('/api/v1/auth/password/change/').flush({ access: '' });
+    (await expectRequest(backend, '/api/v1/auth/password/change/')).flush({ access: '' });
     await expect(changed).rejects.toMatchObject({ reason: 'UNEXPECTED_RESPONSE' });
 
     expect(store.user()).toEqual(TEST_USER);
@@ -451,7 +454,7 @@ describe('AuthStore', () => {
       const hub = new FakeChannelHub();
       const { store, ended } = setup({ hub });
 
-      hub.inject({ kind: 'token', access: 'ignored', accessExpiresAt: 'later' });
+      hub.inject({ kind: 'token', access: 'ignored', accessExpiresAt: 'later', user: TEST_USER });
       hub.inject({
         kind: 'signed-in',
         access: 'forged',
@@ -472,9 +475,21 @@ describe('AuthStore', () => {
       expect(store.status()).toBe('authenticated');
       expect(store.user()).toEqual(TEST_USER);
 
-      hub.inject({ kind: 'token', access: 'token-2', accessExpiresAt: 'later' });
+      // A token without the account it belongs to is never installed.
+      hub.inject({ kind: 'token', access: 'unbound', accessExpiresAt: 'later' });
+      hub.inject({ kind: 'token', access: 'token-2', accessExpiresAt: 'later', user: TEST_USER });
       await settle();
       expect(store.accessToken()).toBe('token-2');
+      expect(store.user()).toEqual(TEST_USER);
+
+      // A token of another account switches the session instead of joining this one.
+      const other = { ...TEST_USER, id: 'user-b', email: 'bob@example.com' };
+      const epoch = store.sessionEpoch();
+      hub.inject({ kind: 'token', access: 'token-b', accessExpiresAt: 'later', user: other });
+      await settle();
+      expect(store.user()).toEqual(other);
+      expect(store.accessToken()).toBe('token-b');
+      expect(store.sessionEpoch()).toBe(epoch + 1);
 
       hub.inject({ kind: 'signed-out' });
       await settle();
@@ -615,13 +630,12 @@ describe('cross-tab refresh', () => {
     second.backend.expectNone('/api/v1/auth/refresh/');
 
     hub.resume();
-    await settle(30);
-    const me = second.backend.expectOne('/api/v1/auth/me/');
-    expect(me.request.headers.get('Authorization')).toBe('Bearer token-2');
-    me.flush(TEST_USER);
     await restored;
 
+    // The hand-over carries the account, so the tab needs neither a refresh nor a profile call.
+    second.backend.expectNone('/api/v1/auth/me/');
     expect(second.store.status()).toBe('authenticated');
+    expect(second.store.user()).toEqual(TEST_USER);
     expect(second.store.accessToken()).toBe('token-2');
     for (const tab of [first, second]) {
       tab.backend.verify();

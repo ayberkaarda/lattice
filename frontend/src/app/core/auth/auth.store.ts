@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { computed, inject } from '@angular/core';
 import {
   patchState,
@@ -8,10 +9,12 @@ import {
   withProps,
   withState,
 } from '@ngrx/signals';
-import { Subject, firstValueFrom } from 'rxjs';
+import { type Observable, Subject, firstValueFrom } from 'rxjs';
 
+import { bearerWithoutRefresh } from '../http/api-context';
 import { type ApiError, sessionChanged, toApiError } from '../http/api-error';
 import type {
+  AccessToken,
   EmailRequest,
   LoginRequest,
   PasswordChangeRequest,
@@ -20,7 +23,9 @@ import type {
   User,
   UserUpdateRequest,
 } from '../http/api-schema';
+import { ApiUrl } from '../http/api-url';
 import { AuthApi } from '../http/auth-api';
+import { isUser, validated } from '../http/response-guards';
 import { type SessionMessage, SessionSync } from './session-sync';
 
 /**
@@ -63,6 +68,8 @@ interface Rotation {
   readonly handedOver: Promise<void> | null;
 }
 
+const NO_ROTATION: Rotation = { token: null, handedOver: null };
+
 /**
  * Session state of the app: the signed-in user and the in-memory access token. The refresh
  * token stays in the HttpOnly cookie; the session is restored on start by a silent refresh.
@@ -78,6 +85,8 @@ export const AuthStore = signalStore(
     const sessionEnded = new Subject<SessionEndCause>();
     return {
       _api: inject(AuthApi),
+      _http: inject(HttpClient),
+      _url: inject(ApiUrl),
       _sync: inject(SessionSync),
       _sessionEnded: sessionEnded,
       /** Emits when an authenticated session ends, so the app can leave protected pages. */
@@ -123,37 +132,41 @@ export const AuthStore = signalStore(
      * Runs inside the cross-tab lock. Resolves to the token for the callers and the hand-over
      * the lock must stay held for, so callers need not wait for the hand-over itself.
      */
+    /**
+     * The signed-in user as the server sees the current token. Sent while the refresh lock is
+     * held, so it must not wait for (or start) a refresh itself.
+     */
+    function profileUnderLock(): Observable<User> {
+      return store._http
+        .get<unknown>(store._url.to('/auth/me/'), { context: bearerWithoutRefresh() })
+        .pipe(validated(isUser, 'user'));
+    }
+
+    /**
+     * Runs inside the cross-tab lock. Resolves to the token for the callers and the hand-over
+     * the lock must stay held for, so callers need not wait for the hand-over itself.
+     */
     async function rotate(stale: string | null, startedIn: number): Promise<Rotation> {
       if (epoch() !== startedIn) {
-        return { token: null, handedOver: null };
+        return NO_ROTATION;
       }
       // The lock can be granted before the previous holder's message arrives; wait for it.
-      await store._sync.catchUp();
+      const state = await store._sync.catchUp();
       if (epoch() !== startedIn) {
-        return { token: null, handedOver: null };
+        return NO_ROTATION;
       }
       const current = store.accessToken();
-      if (current !== null && current !== stale) {
+      if (state === 'current' && current !== null && current !== stale) {
         // Another tab rotated while this one waited for the lock.
         return { token: current, handedOver: null };
       }
+      let token: AccessToken;
       try {
-        const token = await firstValueFrom(store._api.refresh());
-        if (epoch() !== startedIn) {
-          // The session ended or changed while the cookie was rotating; drop the result.
-          return { token: null, handedOver: null };
-        }
-        setToken(token.access, token.access_expires_at);
-        const handedOver = store._sync.handOver({
-          kind: 'token',
-          access: token.access,
-          accessExpiresAt: token.access_expires_at,
-        });
-        return { token: token.access, handedOver };
+        token = await firstValueFrom(store._api.refresh());
       } catch (caught: unknown) {
         const error = toApiError(caught);
         if (epoch() !== startedIn) {
-          return { token: null, handedOver: null };
+          return NO_ROTATION;
         }
         if (!isSessionRejected(error)) {
           throw error;
@@ -161,6 +174,49 @@ export const AuthStore = signalStore(
         endSession('expired');
         return { token: null, handedOver: store._sync.handOver({ kind: 'signed-out' }) };
       }
+      if (epoch() !== startedIn) {
+        // The session ended or changed while the cookie was rotating; drop the result.
+        return NO_ROTATION;
+      }
+      const known = store.status() === 'authenticated' ? store.user() : null;
+      let user: User;
+      if (state === 'current' && known !== null) {
+        user = known;
+      } else {
+        // Which account the cookie belongs to is not known here (start-up, or a hand-over that
+        // never arrived): ask the server before the token serves any request of this tab.
+        // Other requests wait for this refresh, so only this call carries the new token.
+        setToken(token.access, token.access_expires_at);
+        try {
+          user = await firstValueFrom(profileUnderLock());
+        } catch (caught: unknown) {
+          if (epoch() === startedIn) {
+            endSession('expired');
+          }
+          throw toApiError(caught);
+        }
+        if (epoch() !== startedIn) {
+          return NO_ROTATION;
+        }
+      }
+      const sameSession = known?.id === user.id;
+      if (sameSession) {
+        patchState(store, {
+          user,
+          accessToken: token.access,
+          accessExpiresAt: token.access_expires_at,
+        });
+      } else {
+        // A different account (or none before): requests of the old session are not replayed.
+        startSession(token.access, token.access_expires_at, user);
+      }
+      const handedOver = store._sync.handOver({
+        kind: 'token',
+        access: token.access,
+        accessExpiresAt: token.access_expires_at,
+        user,
+      });
+      return { token: sameSession ? token.access : null, handedOver };
     }
 
     /**
@@ -198,8 +254,11 @@ export const AuthStore = signalStore(
     function receive(message: SessionMessage): void {
       switch (message.kind) {
         case 'token':
-          if (store.status() === 'authenticated' || store.status() === 'restoring') {
+          // A token is only ever installed with the account it belongs to.
+          if (store.status() === 'authenticated' && store.user()?.id === message.user.id) {
             setToken(message.access, message.accessExpiresAt);
+          } else if (store.status() === 'authenticated' || store.status() === 'restoring') {
+            startSession(message.access, message.accessExpiresAt, message.user);
           }
           return;
         case 'signed-in':
@@ -260,28 +319,29 @@ export const AuthStore = signalStore(
         }
         patchState(store, { status: 'restoring' });
         const startedIn = epoch();
+        const signedOut = (): void => {
+          // Without a usable session the app starts signed out; the user can sign in again.
+          patchState(store, {
+            status: 'anonymous',
+            user: null,
+            accessToken: null,
+            accessExpiresAt: null,
+          });
+        };
         const done = (async () => {
           try {
-            const token = await refreshAccessToken(null, startedIn);
-            if (token === null) {
-              return;
-            }
-            const user = await firstValueFrom(store._api.me());
-            if (epoch() === startedIn) {
-              patchState(store, { status: 'authenticated', user });
-            }
+            // The rotation also loads the profile and starts the session (or adopts the one
+            // another tab handed over meanwhile).
+            await refreshAccessToken(null, startedIn);
           } catch {
-            if (epoch() !== startedIn) {
-              // Another tab started or ended a session meanwhile; keep that state.
-              return;
+            if (epoch() === startedIn) {
+              signedOut();
             }
-            // Without a usable session the app starts signed out; the user can sign in again.
-            patchState(store, {
-              status: 'anonymous',
-              user: null,
-              accessToken: null,
-              accessExpiresAt: null,
-            });
+            // Otherwise another tab started or ended a session meanwhile; keep that state.
+            return;
+          }
+          if (store.status() === 'restoring') {
+            signedOut();
           }
         })();
         store._restore.done = done;
@@ -345,6 +405,13 @@ export const AuthStore = signalStore(
       async changePassword(body: PasswordChangeRequest): Promise<void> {
         const startedIn = epoch();
         await store._sync.exclusive(async () => {
+          // Another tab may have switched or ended the session before this turn; never send
+          // the password change of one account while the cookie belongs to another.
+          await store._sync.catchUp();
+          const user = store.user();
+          if (epoch() !== startedIn || user === null) {
+            throw sessionChanged();
+          }
           const token = await firstValueFrom(store._api.changePassword(body));
           if (epoch() !== startedIn) {
             throw sessionChanged();
@@ -354,6 +421,7 @@ export const AuthStore = signalStore(
             kind: 'token',
             access: token.access,
             accessExpiresAt: token.access_expires_at,
+            user,
           });
         });
       },
