@@ -242,6 +242,8 @@ jobs:
         run: python3 deploy/nginx/check_edge.py --base https://localhost:58443 --mailpit http://127.0.0.1:58025
       - name: Check that the app renders without CSP violations
         run: node deploy/nginx/check-csp.mjs https://localhost:58443
+      - name: Check that query strings never reach the edge logs (upstream refused)
+        run: python3 deploy/nginx/check_edge_logs.py --image lattice-edge:test
       - name: Show container logs
         if: failure()
         run: docker compose -f compose.test.yaml logs --no-color --tail 200
