@@ -1,0 +1,71 @@
+<app-dialog [title]="title" [description]="description">
+  <form id="lt-export-form" class="form" (submit)="$event.preventDefault(); run()">
+    <fieldset class="formats" [disabled]="busy()">
+      <legend class="visually-hidden" i18n="@@export.dialog.legend">Format</legend>
+      @for (option of options; track option.format) {
+        <label
+          class="option"
+          [attr.data-checked]="format() === option.format ? '' : null"
+          [attr.data-unavailable]="unavailable(option) ? '' : null"
+        >
+          <input
+            class="radio"
+            type="radio"
+            name="lt-export-format"
+            [value]="option.format"
+            [checked]="format() === option.format"
+            [attr.cdkFocusInitial]="format() === option.format ? '' : null"
+            [attr.aria-labelledby]="'lt-export-name-' + option.format"
+            [attr.aria-describedby]="'lt-export-hint-' + option.format"
+            (change)="choose(option.format)"
+          />
+          <span class="text">
+            <span class="name" [id]="'lt-export-name-' + option.format">
+              {{ option.title }}
+              <span class="ext">{{ option.extension }}</span>
+            </span>
+            <span class="hint" [id]="'lt-export-hint-' + option.format">
+              {{ option.hint }}
+              @if (unavailable(option)) {
+                <span class="needs" i18n="@@export.dialog.needsNetwork">Needs a connection.</span>
+              }
+            </span>
+          </span>
+          <span class="scope" aria-hidden="true">{{ option.scope }}</span>
+        </label>
+      }
+    </fieldset>
+  </form>
+
+  @if (!online()) {
+    <p class="note" role="status">
+      <app-icon name="alert" />
+      <span i18n="@@export.dialog.offline"
+        >You are offline. The image is drawn from the map already on screen; Markdown and JSON come
+        from the server.</span
+      >
+    </p>
+  }
+
+  @if (error(); as message) {
+    <p class="error" role="alert">
+      <app-icon name="alert" />
+      <span>{{ message }}</span>
+    </p>
+  }
+
+  <div appDialogActions>
+    <button appButton (click)="ref.close()" i18n="@@export.dialog.cancel">Cancel</button>
+    <button
+      appButton
+      type="submit"
+      [attr.form]="'lt-export-form'"
+      [variant]="'primary'"
+      [loading]="busy()"
+      [disabled]="blocked()"
+      i18n="@@export.dialog.submit"
+    >
+      Export
+    </button>
+  </div>
+</app-dialog>
