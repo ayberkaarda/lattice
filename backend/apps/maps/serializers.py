@@ -14,6 +14,7 @@ from rest_framework import serializers
 from apps.maps.models import TITLE_MAX_LENGTH, Map
 from apps.workspaces.models import SLUG_MAX_LENGTH
 from apps.workspaces.serializers import clean_name
+from common.serializer_fields import StrictCharField
 
 SEARCH_MAX_LENGTH = TITLE_MAX_LENGTH
 
@@ -48,7 +49,7 @@ class MapSerializer(serializers.ModelSerializer[Map]):
 class MapWriteSerializer(serializers.Serializer[Any]):
     """Writable map fields: ``title`` only."""
 
-    title = serializers.CharField(max_length=TITLE_MAX_LENGTH)
+    title = StrictCharField(max_length=TITLE_MAX_LENGTH)
 
     def validate_title(self, value: str) -> str:
         """Reject control characters."""
@@ -118,12 +119,12 @@ class NodeViewStateSerializer(serializers.Serializer[Any]):
 class MapDuplicateSerializer(serializers.Serializer[Any]):
     """Writable fields of a duplicate request: an optional title and destination."""
 
-    title = serializers.CharField(
+    title = StrictCharField(
         max_length=TITLE_MAX_LENGTH,
         required=False,
         help_text='Title of the copy; defaults to the source title plus " (copy)".',
     )
-    workspace = serializers.CharField(
+    workspace = StrictCharField(
         max_length=SLUG_MAX_LENGTH,
         required=False,
         help_text="Slug of the destination workspace; defaults to the source's workspace.",

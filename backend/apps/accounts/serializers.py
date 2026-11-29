@@ -15,6 +15,7 @@ from apps.accounts.models import (
     User,
     validate_avatar_url,
 )
+from common.serializer_fields import StrictCharField, StrictEmailField
 
 EMAIL_MAX_LENGTH = 254
 # Long enough for any passphrase, short enough to bound hashing work.
@@ -30,7 +31,18 @@ def clean_display_name(value: str) -> str:
     return value
 
 
-class PasswordField(serializers.CharField):
+def _contains_nul(value: object) -> bool:
+    """Return whether any key or string inside a JSON value holds U+0000."""
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_contains_nul(key) or _contains_nul(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_contains_nul(item) for item in value)
+    return False
+
+
+class PasswordField(StrictCharField):
     """Write-only password input, never trimmed."""
 
     def __init__(self, **kwargs: Any) -> None:  # noqa: ANN401
@@ -45,8 +57,8 @@ class PasswordField(serializers.CharField):
 class RegisterSerializer(serializers.Serializer[Any]):
     """New account: address, display name and password."""
 
-    email = serializers.EmailField(max_length=EMAIL_MAX_LENGTH)
-    display_name = serializers.CharField(max_length=DISPLAY_NAME_MAX_LENGTH)
+    email = StrictEmailField(max_length=EMAIL_MAX_LENGTH)
+    display_name = StrictCharField(max_length=DISPLAY_NAME_MAX_LENGTH)
     password = PasswordField()
 
     def validate_display_name(self, value: str) -> str:
@@ -57,26 +69,26 @@ class RegisterSerializer(serializers.Serializer[Any]):
 class LoginSerializer(serializers.Serializer[Any]):
     """Credentials."""
 
-    email = serializers.EmailField(max_length=EMAIL_MAX_LENGTH)
+    email = StrictEmailField(max_length=EMAIL_MAX_LENGTH)
     password = PasswordField(max_length=PASSWORD_MAX_LENGTH)
 
 
 class TokenSerializer(serializers.Serializer[Any]):
     """A one-time token from an email link."""
 
-    token = serializers.CharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)
+    token = StrictCharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)
 
 
 class EmailSerializer(serializers.Serializer[Any]):
     """An email address."""
 
-    email = serializers.EmailField(max_length=EMAIL_MAX_LENGTH)
+    email = StrictEmailField(max_length=EMAIL_MAX_LENGTH)
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer[Any]):
     """Reset token and the new password."""
 
-    token = serializers.CharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)
+    token = StrictCharField(max_length=TOKEN_MAX_LENGTH, trim_whitespace=True)
     new_password = PasswordField()
 
 
@@ -90,8 +102,8 @@ class PasswordChangeSerializer(serializers.Serializer[Any]):
 class UserSerializer(serializers.ModelSerializer[User]):
     """The caller's own account; only profile fields are writable."""
 
-    display_name = serializers.CharField(max_length=DISPLAY_NAME_MAX_LENGTH)
-    avatar_url = serializers.CharField(
+    display_name = StrictCharField(max_length=DISPLAY_NAME_MAX_LENGTH)
+    avatar_url = StrictCharField(
         max_length=AVATAR_URL_MAX_LENGTH,
         allow_null=True,
         required=False,
@@ -120,7 +132,10 @@ class UserSerializer(serializers.ModelSerializer[User]):
         return clean_display_name(value)
 
     def validate_preferences(self, value: dict[str, Any]) -> dict[str, Any]:
-        """Cap the serialised size."""
+        """Refuse U+0000 (PostgreSQL jsonb cannot store it) and cap the serialised size."""
+        if _contains_nul(value):
+            msg = "Preferences must not contain the character U+0000."
+            raise serializers.ValidationError(msg)
         size = len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode())
         if size > PREFERENCES_MAX_BYTES:
             msg = f"Preferences must not exceed {PREFERENCES_MAX_BYTES} bytes of JSON."
