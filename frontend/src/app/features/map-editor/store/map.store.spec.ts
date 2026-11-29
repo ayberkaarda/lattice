@@ -567,3 +567,182 @@ describe('MapStore undo and redo', () => {
     expect(store.undoTarget()).toBe(6);
   });
 });
+
+describe('MapStore review round 1', () => {
+  function mine(seq: number, meta: { undo_of_seq?: number; redo_of_seq?: number } = {}) {
+    return settingsOp(seq, { actor_id: ME, ...meta });
+  }
+
+  async function withOwnEdit() {
+    const context = await opened({ actorId: ME });
+    context.data.history[0]?.answer.resolve({ results: [], hasMore: false });
+    context.store.updateText(A, 'mine');
+    context.transport.emit({
+      type: 'op.broadcast',
+      ...op(
+        6,
+        'node.update_text',
+        { node_id: A, text: 'mine', prev_version: 1 },
+        { version: 2 },
+        {
+          actor_id: ME,
+          client_id: CLIENT,
+          client_seq: 1,
+        },
+      ),
+    } as never);
+    await flush();
+    return context;
+  }
+
+  it('P5-W1-03 rebuilds undo eligibility from history on load', async () => {
+    const { store, data } = await opened({ actorId: ME });
+    expect(data.history.map((page) => page.before)).toEqual([6]);
+    data.history[0]?.answer.resolve({
+      results: [settingsOp(5, { actor_id: OTHER }), mine(4), mine(3, { undo_of_seq: 2 }), mine(2)],
+      hasMore: false,
+    });
+    await flush();
+    expect(store.undoTarget()).toBe(4);
+    expect(store.redoTarget()).toBeNull();
+    // History rows are never applied to canonical state.
+    expect(store.canonical().version).toBe(5);
+  });
+
+  it('P5-W1-03 keeps live operations that arrive while history loads', async () => {
+    const { store, data, transport } = await opened({ actorId: ME });
+    transport.emit({ type: 'op.broadcast', ...mine(6, { undo_of_seq: 4 }) } as never);
+    expect(store.redoTarget()).toBe(6);
+    data.history[0]?.answer.resolve({ results: [mine(4)], hasMore: false });
+    await flush();
+    expect(store.undoTarget()).toBeNull();
+    expect(store.redoTarget()).toBe(6);
+  });
+
+  it('P5-W1-03 pages back until the actor has a full undo window or history ends', async () => {
+    const { store, data } = await opened({ actorId: ME });
+    data.history[0]?.answer.resolve({ results: [mine(5)], hasMore: true });
+    await flush();
+    expect(data.history.map((page) => page.before)).toEqual([6, 5]);
+    data.history[1]?.answer.resolve({
+      results: [mine(4, { undo_of_seq: 3 }), mine(3)],
+      hasMore: false,
+    });
+    await flush();
+    expect(store.undoTarget()).toBe(5);
+  });
+
+  it('P5-W1-03 rebuilds eligibility after a snapshot replacement', async () => {
+    const { store, data } = await opened({ actorId: ME });
+    data.history[0]?.answer.resolve({ results: [mine(4)], hasMore: false });
+    await flush();
+    const reloading = store.reload();
+    data.snapshots[1]?.resolve(snapshot(20));
+    await reloading;
+    expect(data.history.map((page) => page.before)).toEqual([6, 21]);
+    data.history[1]?.answer.resolve({
+      results: [mine(18), mine(17, { undo_of_seq: 4 })],
+      hasMore: false,
+    });
+    await flush();
+    expect(store.undoTarget()).toBe(18);
+  });
+
+  it('P5-W1-03 keeps the live history when the history read fails', async () => {
+    const { store, data, transport } = await opened({ actorId: ME });
+    transport.emit({ type: 'op.broadcast', ...mine(6) } as never);
+    data.history[0]?.answer.reject(apiError('SERVICE_UNAVAILABLE'));
+    await flush();
+    expect(store.undoTarget()).toBe(6);
+  });
+
+  it('P5-W1-04 replays an uncertain undo identically', async () => {
+    const { store, data } = await withOwnEdit();
+    const first = store.undo();
+    await flush();
+    data.undos[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    expect(await first).toMatchObject({ ok: false, reason: 'NETWORK_ERROR' });
+    const second = store.undo();
+    await flush();
+    expect(data.undos[1]?.body).toEqual(data.undos[0]?.body);
+    data.undos[1]?.answer.resolve(
+      op(
+        7,
+        'node.update_text',
+        { node_id: A, text: 'A' },
+        { version: 3 },
+        {
+          actor_id: ME,
+          client_id: CLIENT,
+          client_seq: 2,
+          undo_of_seq: 6,
+        },
+      ),
+    );
+    expect(await second).toEqual({ ok: true, seq: 7 });
+    // Resolved: the next request is a new one.
+    const redo = store.redo();
+    await flush();
+    expect(data.redos[0]?.body).toMatchObject({ client_seq: 3, expected_target_seq: 7 });
+    data.redos[0]?.answer.reject(apiError('UNDO_CONFLICT'));
+    await redo;
+  });
+
+  it('P5-W1-04 forgets a request after a definite answer', async () => {
+    const { store, data } = await withOwnEdit();
+    const first = store.undo();
+    await flush();
+    data.undos[0]?.answer.reject(apiError('UNDO_CONFLICT'));
+    await first;
+    const second = store.undo();
+    await flush();
+    expect(data.undos[1]?.body).toMatchObject({ client_seq: 3 });
+    data.undos[1]?.answer.reject(apiError('UNDO_CONFLICT'));
+    await second;
+  });
+
+  it('P5-W1-04 holds operation sends while an undo is in flight', async () => {
+    const { store, data, transport } = await withOwnEdit();
+    const undoing = store.undo();
+    await flush();
+    store.updateSettings({ theme: 'iris' });
+    expect(submissions(transport)).toHaveLength(1);
+    data.undos[0]?.answer.resolve(
+      op(
+        7,
+        'node.update_text',
+        { node_id: A, text: 'A' },
+        { version: 3 },
+        {
+          actor_id: ME,
+          undo_of_seq: 6,
+        },
+      ),
+    );
+    await undoing;
+    await flush();
+    expect(submissions(transport)).toHaveLength(2);
+  });
+
+  it('P5-W1-04 serializes concurrent undo calls', async () => {
+    const { store, data } = await withOwnEdit();
+    const first = store.undo();
+    const second = store.undo();
+    await flush();
+    expect(data.undos).toHaveLength(1);
+    data.undos[0]?.answer.resolve(
+      op(
+        7,
+        'node.update_text',
+        { node_id: A, text: 'A' },
+        { version: 3 },
+        {
+          actor_id: ME,
+          undo_of_seq: 6,
+        },
+      ),
+    );
+    expect(await first).toEqual({ ok: true, seq: 7 });
+    expect(await second).toEqual({ ok: false, reason: 'NOTHING_TO_UNDO', error: null });
+  });
+});

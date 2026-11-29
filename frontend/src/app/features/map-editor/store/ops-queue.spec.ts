@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   CanonicalOperation,
   OpRejectMessage,
   OpSubmitMessage,
@@ -57,8 +57,8 @@ function setup(overrides: Partial<OpsQueueOptions> = {}) {
   return { queue, scheduler, data, sent, events, applied, socket, changes: () => changes };
 }
 
-async function ready(version = 5) {
-  const context = setup();
+async function ready(version = 5, overrides: Partial<OpsQueueOptions> = {}) {
+  const context = setup(overrides);
   const opened = context.queue.connectionOpened(version);
   context.data.snapshots[0]?.resolve(snapshot(version));
   await opened;
@@ -419,7 +419,7 @@ describe('OpsQueue ordering', () => {
 });
 
 describe('OpsQueue rejections and rebase', () => {
-  it('removes a rejected intent, merges newer current state and drops a dependent edit', async () => {
+  it('removes a rejected intent, keeps current as context only and drops a dependent edit', async () => {
     const { queue, sent, events, data } = await ready();
     queue.submit({ kind: 'node.update_text', payload: { node_id: A, text: 'x' } });
     queue.submit({ kind: 'node.update_text', payload: { node_id: A, text: 'y' } });
@@ -436,9 +436,11 @@ describe('OpsQueue rejections and rebase', () => {
     expect(eventsOf(events, 'dropped')).toEqual([
       expect.objectContaining({ clientSeq: 2, reason: 'TEXT_CHANGED' }),
     ]);
-    expect(queue.canonical.nodes.get(A)).toMatchObject({ text: 'Other', version: 2 });
+    // Canonical rows change only through contiguous operations or a snapshot.
+    expect(queue.canonical.nodes.get(A)).toMatchObject({ text: 'A', version: 1 });
+    expect(eventsOf(events, 'rejected')[0]?.current).toMatchObject({ text: 'Other' });
     expect(queue.cursor).toBe(5);
-    expect(queue.view.nodes.get(A)?.text).toBe('Other');
+    expect(queue.view.nodes.get(A)?.text).toBe('A');
     expect(queue.pendingCount).toBe(0);
     expect(sent).toHaveLength(1);
     expect(data.pages).toHaveLength(1);
@@ -462,15 +464,17 @@ describe('OpsQueue rejections and rebase', () => {
     expect(queue.canonical.nodes.get(A)?.text).toBe('newest');
   });
 
-  it('merges a newer link state from current', async () => {
-    const { queue } = await ready();
+  it('does not write a newer link state from current into canonical state', async () => {
+    const { queue, data } = await ready();
     queue.submit({ kind: 'link.update', payload: { link_id: L1, label: 'mine' } });
     queue.reject(
       reject(1, {
         current: { id: L1, source_id: B, target_id: C, label: 'theirs', version: 4 },
       }),
     );
-    expect(queue.canonical.links.get(L1)).toMatchObject({ label: 'theirs', version: 4 });
+    expect(queue.canonical.links.get(L1)).toMatchObject({ label: null, version: 1 });
+    // The conflict is repaired through catch-up instead.
+    expect(data.pages.map((page) => page.since)).toEqual([5]);
     queue.reject(reject(1));
   });
 
@@ -725,6 +729,171 @@ describe('OpsQueue reconnect', () => {
     queue.submit({ kind: 'node.move', payload: { node_id: C, parent_id: ROOT, after_id: A } });
     expect(buildChildrenIndex(queue.view.nodes).get(ROOT)).toEqual([A, C, B]);
     expect(buildChildrenIndex(queue.canonical.nodes).get(ROOT)).toEqual([A, B]);
+  });
+});
+
+describe('OpsQueue review round 1', () => {
+  function createUnderA(seq: number, clientSeq?: number): CanonicalOperation {
+    const created = op(
+      seq,
+      'node.create',
+      { node_id: D, parent_id: A, after_id: C, text: 'child', style: {} },
+      { node: node(D, A, 'k', { text: 'child' }), rebalanced: [] },
+    );
+    return clientSeq === undefined ? created : own(created, clientSeq);
+  }
+
+  it('P5-W1-01 keeps the observed base_seq when another actor changed the subtree', async () => {
+    const { queue, sent } = await ready();
+    queue.submit({ kind: 'node.update_text', payload: { node_id: B, text: 'B2' } });
+    queue.submit({ kind: 'node.delete', payload: { node_id: A } });
+    // Another actor adds a child under A that this user never saw.
+    queue.ingest(createUnderA(6));
+    queue.ingest(textOp(7, B, 'B2', 2, 1));
+    expect(sent[1]).toMatchObject({ kind: 'node.delete', payload: { node_id: A, base_seq: 5 } });
+  });
+
+  it('P5-W1-01 keeps the boundary when another actor relinked into the subtree', async () => {
+    const { queue, sent } = await ready();
+    queue.submit({
+      kind: 'node.update_style',
+      payload: { node_id: A, style_patch: { icon: 'idea' } },
+    });
+    queue.submit({ kind: 'node.delete', payload: { node_id: A } });
+    queue.ingest(
+      op(
+        6,
+        'link.create',
+        { link_id: L2, source_id: B, target_id: A, label: null },
+        { link: { id: L2, source_id: B, target_id: A, label: null, version: 1 } },
+      ),
+    );
+    queue.ingest(
+      own(
+        op(
+          7,
+          'node.update_style',
+          { node_id: A, style_patch: { icon: 'idea' } },
+          { style: { icon: 'idea' }, version: 2 },
+        ),
+        1,
+      ),
+    );
+    expect(sent[1]).toMatchObject({ payload: { node_id: A, base_seq: 5 } });
+  });
+
+  it('P5-W1-01 still covers own earlier changes when no foreign op touched the subtree', async () => {
+    const { queue, sent } = await ready();
+    queue.submit({
+      kind: 'node.create',
+      payload: { node_id: D, parent_id: A, after_id: C, text: 'child', style: {} },
+    });
+    queue.submit({ kind: 'node.delete', payload: { node_id: A } });
+    // An unrelated foreign change outside the subtree.
+    queue.ingest(
+      op(
+        6,
+        'node.update_style',
+        { node_id: B, style_patch: { color: '#000000' } },
+        { style: { color: '#000000' }, version: 2 },
+      ),
+    );
+    queue.ingest(createUnderA(7, 1));
+    expect(sent[1]).toMatchObject({ payload: { node_id: A, base_seq: 7 } });
+  });
+
+  it('P5-W1-01 does not raise base_seq across a snapshot with unknown history', async () => {
+    const { queue, sent, data } = await ready();
+    queue.submit({
+      kind: 'node.create',
+      payload: { node_id: D, parent_id: A, after_id: C, text: 'child', style: {} },
+    });
+    queue.submit({ kind: 'node.delete', payload: { node_id: A } });
+    const reloading = queue.reload();
+    data.snapshots[1]?.resolve(
+      snapshot(8, { nodes: [...snapshot().nodes, node(D, A, 'k', { text: 'child' })] }),
+    );
+    await reloading;
+    // The identical replay answers with the original operation, covered by the snapshot.
+    queue.ingest(createUnderA(6, 1));
+    expect(sent.at(-1)).toMatchObject({ kind: 'node.delete', payload: { base_seq: 5 } });
+  });
+
+  it('P5-W1-06 resumes sending after overlapping pauses', async () => {
+    const { queue, sent, scheduler } = await ready();
+    queue.submit({ kind: 'link.delete', payload: { link_id: L1 } });
+    queue.reject(
+      reject(1, { reason: 'RATE_LIMITED', detail: 'Too many operations; retry in 1.000 s.' }),
+    );
+    scheduler.advance(100);
+    queue.transientError('RATE_LIMITED', 'Too many frames; retry in 0.100 s.');
+    scheduler.advance(899);
+    expect(sent).toHaveLength(1);
+    scheduler.advance(1);
+    expect(sent).toEqual([sent[0], sent[0]]);
+  });
+
+  it('P5-W1-07 holds resends until the recovery catch-up succeeds', async () => {
+    const { queue, sent, data, scheduler } = await ready();
+    queue.submit({ kind: 'link.delete', payload: { link_id: L1 } });
+    queue.connectionLost();
+    queue.submit({ kind: 'node.update_text', payload: { node_id: A, text: 'offline' } });
+    const reopened = queue.connectionOpened(6);
+    data.pages[0]?.answer.reject(apiError('NETWORK_ERROR'));
+    await reopened;
+    expect(sent).toHaveLength(1);
+    scheduler.advance(2000);
+    expect(data.pages).toHaveLength(2);
+    data.pages[1]?.answer.resolve({ results: [settingsOp(6)], hasMore: false });
+    await flush();
+    expect(sent).toEqual([sent[0], sent[0]]);
+  });
+
+  it('P5-W1-07 holds sends while a reconnect falls back to a snapshot', async () => {
+    const { queue, sent, data } = await ready();
+    queue.submit({ kind: 'link.delete', payload: { link_id: L1 } });
+    queue.connectionLost();
+    const reopened = queue.connectionOpened(9000);
+    data.pages[0]?.answer.reject(apiError('STALE_MAP'));
+    await reopened;
+    await flush();
+    expect(sent).toHaveLength(1);
+    data.snapshots[1]?.resolve(snapshot(9000));
+    await flush();
+    expect(sent).toEqual([sent[0], sent[0]]);
+  });
+
+  it('P5-W1-09 bounds the reorder buffer and recovers through catch-up', async () => {
+    const { queue, data } = await ready(5, { maxBuffered: 3 });
+    queue.ingest(settingsOp(7));
+    queue.ingest(settingsOp(8));
+    queue.ingest(settingsOp(9));
+    expect(queue.bufferedSeqs).toEqual([7, 8, 9]);
+    queue.ingest(settingsOp(10));
+    expect(queue.bufferedSeqs).toEqual([]);
+    expect(data.pages.map((page) => page.since)).toEqual([5]);
+    data.pages[0]?.answer.resolve({
+      results: [6, 7, 8, 9, 10].map((seq) => settingsOp(seq)),
+      hasMore: false,
+    });
+    await flush();
+    expect(queue.cursor).toBe(10);
+  });
+
+  it('P5-W1-09 bounds the buffer while no snapshot is installed', async () => {
+    const { queue, data } = setup({ maxBuffered: 2 });
+    const opened = queue.connectionOpened(5);
+    data.snapshots[0]?.reject(apiError('SERVICE_UNAVAILABLE'));
+    await opened;
+    for (const seq of [6, 7, 8]) {
+      queue.ingest(settingsOp(seq));
+    }
+    expect(queue.bufferedSeqs.length).toBeLessThanOrEqual(2);
+    const reloading = queue.reload();
+    data.snapshots[1]?.resolve(snapshot(5));
+    await reloading;
+    // Dropped operations are recovered from the log up to the highest sequence seen.
+    expect(data.pages.map((page) => page.since)).toEqual([5]);
   });
 });
 

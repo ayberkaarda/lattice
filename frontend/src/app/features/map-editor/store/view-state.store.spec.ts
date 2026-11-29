@@ -93,16 +93,70 @@ describe('ViewStateStore', () => {
     expect(store.isCollapsed(A)).toBe(false);
   });
 
-  it('does not roll back a failure superseded by a newer toggle of the same node', async () => {
+  it('P5-W1-05 sends one write per node at a time and coalesces to the latest value', async () => {
     const { store, data } = await loaded();
     const first = store.toggle(A);
     const second = store.toggle(A);
     const third = store.toggle(A);
-    data.writes[0]?.answer.reject(apiError('SERVICE_UNAVAILABLE'));
-    data.writes[1]?.answer.resolve(undefined);
-    data.writes[2]?.answer.resolve(undefined);
-    await Promise.all([first, second, third]);
+    expect(data.writes).toHaveLength(1);
+    data.writes[0]?.answer.resolve(undefined);
+    await flush();
+    // The desired value (collapsed) equals the confirmed one: nothing more to send.
+    expect(data.writes).toHaveLength(1);
+    expect(await Promise.all([first, second, third])).toEqual([null, null, null]);
     expect(store.isCollapsed(A)).toBe(true);
+  });
+
+  it('P5-W1-05 sends the expand only after the collapse was confirmed', async () => {
+    const { store, data } = await loaded();
+    void store.toggle(A);
+    const expand = store.toggle(A);
+    void store.toggle(B);
+    expect(data.writes.map((write) => [write.nodeId, write.collapsed])).toEqual([
+      [A, true],
+      [B, true],
+    ]);
+    data.writes[0]?.answer.resolve(undefined);
+    await flush();
+    expect(data.writes[2]).toMatchObject({ nodeId: A, collapsed: false });
+    data.writes[2]?.answer.resolve(undefined);
+    expect(await expand).toBeNull();
+    expect(store.isCollapsed(A)).toBe(false);
+  });
+
+  it('P5-W1-05 rolls back to the confirmed value when a later write fails', async () => {
+    const { store, data } = await loaded();
+    void store.toggle(A);
+    data.writes[0]?.answer.resolve(undefined);
+    await flush();
+    const expand = store.toggle(A);
+    const collapse = store.toggle(A);
+    const expandAgain = store.toggle(A);
+    data.writes[1]?.answer.reject(apiError('SERVICE_UNAVAILABLE'));
+    expect(await expand).toMatchObject({ reason: 'SERVICE_UNAVAILABLE' });
+    await Promise.all([collapse, expandAgain]);
+    // The server still has the confirmed collapse.
+    expect(store.isCollapsed(A)).toBe(true);
+    expect(data.writes).toHaveLength(2);
+  });
+
+  it('P5-W1-10 lets toggles made while loading override the loaded answer', async () => {
+    const { store, data } = setup();
+    const done = store.load(MAP_ID);
+    void store.toggle(A);
+    data.writes[0]?.answer.resolve(undefined);
+    await flush();
+    void store.toggle(A);
+    data.writes[1]?.answer.resolve(undefined);
+    await flush();
+    // The GET was read before the writes: it still lists A.
+    data.collapsedCalls[0]?.resolve([A, B]);
+    await done;
+    expect(store.isCollapsed(A)).toBe(false);
+    expect(store.isCollapsed(B)).toBe(true);
+    // The confirmed state is now known: collapsing A again writes it.
+    void store.toggle(A);
+    expect(data.writes[2]).toMatchObject({ nodeId: A, collapsed: true });
   });
 
   it('does not touch another map after the editor switched', async () => {

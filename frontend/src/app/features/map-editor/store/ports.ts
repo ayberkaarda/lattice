@@ -76,6 +76,12 @@ export interface OperationsPage {
 export interface MapDataSource {
   snapshot(mapId: string): Promise<MapSnapshot>;
   operationsSince(mapId: string, since: number): Promise<OperationsPage>;
+  /**
+   * One descending page of `operations/?before=` (history). Used only to rebuild undo/redo
+   * eligibility after a snapshot load; rows are never applied to canonical state. Optional:
+   * without it, undo starts from the operations seen in this session.
+   */
+  operationsBefore?(mapId: string, before: number): Promise<OperationsPage>;
   undo(mapId: string, body: UndoRedoRequest): Promise<CanonicalOperation>;
   redo(mapId: string, body: UndoRedoRequest): Promise<CanonicalOperation>;
 }

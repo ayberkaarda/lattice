@@ -353,6 +353,38 @@ export function applyCanonical(doc: MapDoc, op: CanonicalOperation): CanonicalRe
   return { ok: true, doc: draft.toDoc() };
 }
 
+/**
+ * Ids of the live rows whose row write (`last_seq`) an accepted operation advanced: created,
+ * edited, moved, restored and rebalanced nodes, and created, edited and restored links.
+ * Deleted rows are not listed; they are no longer live.
+ */
+export function writtenRows(op: CanonicalOperation): readonly string[] {
+  switch (op.kind) {
+    case 'node.create':
+      return [op.result.node.id, ...op.result.rebalanced.map((placement) => placement.node_id)];
+    case 'node.update_text':
+    case 'node.update_style':
+      return [op.payload.node_id];
+    case 'node.move':
+      return [op.payload.node_id, ...op.result.rebalanced.map((placement) => placement.node_id)];
+    case 'node.restore':
+      return [
+        ...op.result.nodes.map((row) => row.id),
+        ...op.result.links.map((row) => row.id),
+        ...op.result.rebalanced.map((placement) => placement.node_id),
+      ];
+    case 'link.create':
+    case 'link.restore':
+      return [op.result.link.id];
+    case 'link.update':
+      return [op.payload.link_id];
+    case 'node.delete':
+    case 'link.delete':
+    case 'map.update_settings':
+      return [];
+  }
+}
+
 /** Live sibling ids of `parentId` in order, excluding `excludeId`. */
 function siblingsOf(
   nodes: ReadonlyMap<string, NodeVM>,

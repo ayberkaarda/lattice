@@ -9,6 +9,7 @@ import {
   mergePatch,
   type OperationIntent,
   subtreeIds,
+  writtenRows,
 } from './ops-reducer';
 import { A, B, C, D, L1, L2, link, node, op, ROOT, snapshot } from './testing/store-fixtures';
 
@@ -677,5 +678,32 @@ describe('helpers', () => {
   it('lists a subtree depth-first and ignores unknown roots', () => {
     expect(subtreeIds(base().nodes, ROOT)).toEqual([ROOT, A, C, B]);
     expect(subtreeIds(base().nodes, D)).toEqual([]);
+  });
+});
+
+describe('writtenRows', () => {
+  it('lists the live rows each kind writes', () => {
+    expect(INVERSE_CASES.map((testCase) => writtenRows(testCase.forward))).toEqual([
+      [D, B],
+      [A],
+      [A],
+      [C],
+      [],
+      [L2],
+      [L1],
+      [],
+      [],
+    ]);
+    expect(INVERSE_CASES.map((testCase) => writtenRows(testCase.inverse))).toEqual([
+      [],
+      [A],
+      [A],
+      [C],
+      [A, C, L1],
+      [],
+      [L1],
+      [L1],
+      [],
+    ]);
   });
 });

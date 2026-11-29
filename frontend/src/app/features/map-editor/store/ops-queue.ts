@@ -12,19 +12,14 @@ import type {
   OpSubmitMessage,
   Reason,
 } from '../../../core/ws/generated/messages';
-import {
-  docFromSnapshot,
-  EMPTY_DOC,
-  linkFromState,
-  type MapDoc,
-  type MapSnapshot,
-  nodeFromState,
-} from '../model/map-model';
+import { docFromSnapshot, EMPTY_DOC, type MapDoc, type MapSnapshot } from '../model/map-model';
 import {
   applyCanonical,
   applyIntent,
   type NotApplicableReason,
   type OperationIntent,
+  subtreeIds,
+  writtenRows,
 } from './ops-reducer';
 import { type MapDataSource, reasonOf, type Scheduler } from './ports';
 
@@ -81,7 +76,10 @@ export type QueueEvent =
       readonly limit: string | null;
       readonly maximum: number | null;
     }
-  | { readonly type: 'resync'; readonly cause: 'STALE_MAP' | 'INCOMPATIBLE' }
+  | {
+      readonly type: 'resync';
+      readonly cause: 'STALE_MAP' | 'INCOMPATIBLE' | 'BUFFER_OVERFLOW';
+    }
   | { readonly type: 'catch-up-failed'; readonly error: unknown }
   | { readonly type: 'snapshot-failed'; readonly error: unknown }
   | { readonly type: 'writes-blocked'; readonly reason: 'FORBIDDEN' | 'MAP_ARCHIVED' };
@@ -101,10 +99,17 @@ export interface OpsQueueOptions {
   readonly onEvent?: (event: QueueEvent) => void;
   /** Called once for every canonical operation applied, in sequence order. */
   readonly onApplied?: (op: CanonicalOperation) => void;
+  /**
+   * Called when a snapshot replaces canonical state, before buffered operations above its
+   * version are applied (history covered by the snapshot was not seen operation by operation).
+   */
+  readonly onSnapshot?: (version: number) => void;
   /** Delay before a delivery gap triggers catch-up (protocol: more than 500 ms). */
   readonly gapDelayMs?: number;
   /** Delay before a failed catch-up is retried. */
   readonly retryDelayMs?: number;
+  /** Most operations held in the reorder buffer before it is dropped and recovered. */
+  readonly maxBuffered?: number;
 }
 
 type EntryStatus = 'queued' | 'sent' | 'accepted';
@@ -138,6 +143,8 @@ const CATCH_UP_REASONS: ReadonlySet<Reason> = new Set<Reason>([
 
 const RETRY_PATTERN = /retry in (\d+(?:\.\d+)?) s/;
 const DEFAULT_RETRY_MS = 1000;
+/** The server answers STALE_MAP beyond a 2,000-operation gap; buffering more is pointless. */
+const DEFAULT_MAX_BUFFERED = 2000;
 const MAX_CLIENT_SEQ = 2_147_483_647;
 
 /** Delay advertised by a rate-limit detail (`retry in 0.250 s`), in milliseconds. */
@@ -168,8 +175,14 @@ export class OpsQueue {
   private readonly options: OpsQueueOptions;
   private readonly gapDelayMs: number;
   private readonly retryDelayMs: number;
+  private readonly maxBuffered: number;
 
   private canonicalDoc: MapDoc = EMPTY_DOC;
+  /** Seq of the latest write by another client, per live row id (since `knownFrom`). */
+  private readonly foreignWrites = new Map<string, number>();
+  /** Foreign writes at or below this seq are unknown (covered by the last snapshot). */
+  private knownFrom = 0;
+  private holds = 0;
   private viewDoc: MapDoc = EMPTY_DOC;
   private loaded = false;
   private currentStatus: QueueStatus = 'loading';
@@ -201,6 +214,7 @@ export class OpsQueue {
     this.options = options;
     this.gapDelayMs = options.gapDelayMs ?? 500;
     this.retryDelayMs = options.retryDelayMs ?? 2000;
+    this.maxBuffered = options.maxBuffered ?? DEFAULT_MAX_BUFFERED;
   }
 
   /** Server-confirmed state at the contiguous cursor. */
@@ -346,6 +360,8 @@ export class OpsQueue {
         break;
     }
     this.entries = this.entries.filter((candidate) => candidate !== entry);
+    // `current` is conflict context only: canonical rows change through contiguous operations
+    // or a snapshot, never from a rejection (it carries no sequence).
     const current = message.current ?? null;
     this.emit({
       type: 'rejected',
@@ -357,9 +373,6 @@ export class OpsQueue {
       limit: message.limit ?? null,
       maximum: message.maximum ?? null,
     });
-    if (current !== null) {
-      this.mergeCurrent(current);
-    }
     if (message.reason === 'FORBIDDEN' || message.reason === 'MAP_ARCHIVED') {
       this.writable = false;
       this.emit({ type: 'writes-blocked', reason: message.reason });
@@ -407,12 +420,10 @@ export class OpsQueue {
       return;
     }
     this.markSentForResend();
+    // Sending stays blocked until a catch-up completes or a snapshot is installed; a failed
+    // recovery read keeps the barrier while it is retried.
     this.recovering = true;
-    try {
-      await this.catchUp();
-    } finally {
-      this.recovering = false;
-    }
+    await this.catchUp();
     this.finish();
   }
 
@@ -421,6 +432,17 @@ export class OpsQueue {
     this.connected = false;
     this.markSentForResend();
     this.notify();
+  }
+
+  /**
+   * Holds (`true`) or releases (`false`) operation sends, e.g. while a REST undo/redo is in
+   * flight, so mutations stay serialized. Holds nest.
+   */
+  hold(held: boolean): void {
+    this.holds = Math.max(0, this.holds + (held ? 1 : -1));
+    if (!held) {
+      this.finish();
+    }
   }
 
   /** Allows or blocks sending (e.g. after a role change); queued intents are kept. */
@@ -475,6 +497,10 @@ export class OpsQueue {
     this.canonicalDoc = docFromSnapshot(snapshot);
     this.loaded = true;
     this.currentStatus = 'ready';
+    this.recovering = false;
+    this.foreignWrites.clear();
+    this.knownFrom = this.canonicalDoc.version;
+    this.options.onSnapshot?.(this.canonicalDoc.version);
     for (const seq of [...this.buffer.keys()]) {
       if (seq <= this.canonicalDoc.version) {
         this.buffer.delete(seq);
@@ -516,24 +542,37 @@ export class OpsQueue {
 
   private ingestOne(op: CanonicalOperation): void {
     this.matchOwn(op);
-    if (!this.loaded) {
-      if (!this.buffer.has(op.seq)) {
-        this.buffer.set(op.seq, op);
+    if (this.loaded) {
+      const cursor = this.canonicalDoc.version;
+      if (op.seq <= cursor) {
+        return;
       }
-      return;
-    }
-    const cursor = this.canonicalDoc.version;
-    if (op.seq <= cursor) {
-      return;
-    }
-    if (op.seq === cursor + 1) {
-      if (this.applyOne(op)) {
-        this.drain();
+      if (op.seq === cursor + 1) {
+        if (this.applyOne(op)) {
+          this.drain();
+        }
+        return;
       }
-      return;
     }
     if (!this.buffer.has(op.seq)) {
       this.buffer.set(op.seq, op);
+      if (this.buffer.size > this.maxBuffered) {
+        this.overflow();
+      }
+    }
+  }
+
+  /**
+   * The reorder buffer is full (a lost operation and no recovery yet): drop it and recover
+   * from the log up to the highest sequence seen. Unresolved submissions are kept.
+   */
+  private overflow(): void {
+    const highest = Math.max(...this.buffer.keys());
+    this.buffer.clear();
+    this.watermark = Math.max(this.watermark, highest);
+    this.emit({ type: 'resync', cause: 'BUFFER_OVERFLOW' });
+    if (this.loaded) {
+      void this.catchUp();
     }
   }
 
@@ -560,6 +599,11 @@ export class OpsQueue {
       return false;
     }
     this.canonicalDoc = result.doc;
+    if (op.client_id !== this.options.clientId) {
+      for (const id of writtenRows(op)) {
+        this.foreignWrites.set(id, op.seq);
+      }
+    }
     this.options.onApplied?.(op);
     return true;
   }
@@ -582,23 +626,30 @@ export class OpsQueue {
     }
   }
 
-  private mergeCurrent(current: NodeState | LinkState): void {
-    // Conflict context only: it never advances the cursor and never replaces newer data.
-    if ('parent_id' in current) {
-      const known = this.canonicalDoc.nodes.get(current.id);
-      if (known !== undefined && known.version < current.version) {
-        const nodes = new Map(this.canonicalDoc.nodes);
-        nodes.set(current.id, nodeFromState(current));
-        this.canonicalDoc = { ...this.canonicalDoc, nodes };
+  /**
+   * True when another client wrote a live row of the current subtree of `nodeId` (or a live
+   * link touching it) after `afterSeq`, or when that cannot be known because a snapshot
+   * covers the range.
+   */
+  private foreignChangeInSubtree(nodeId: string, afterSeq: number): boolean {
+    if (afterSeq < this.knownFrom) {
+      return true;
+    }
+    const subtree = new Set(subtreeIds(this.canonicalDoc.nodes, nodeId));
+    for (const id of subtree) {
+      if ((this.foreignWrites.get(id) ?? 0) > afterSeq) {
+        return true;
       }
-      return;
     }
-    const known = this.canonicalDoc.links.get(current.id);
-    if (known !== undefined && known.version < current.version) {
-      const links = new Map(this.canonicalDoc.links);
-      links.set(current.id, linkFromState(current));
-      this.canonicalDoc = { ...this.canonicalDoc, links };
+    for (const link of this.canonicalDoc.links.values()) {
+      if (
+        (subtree.has(link.sourceId) || subtree.has(link.targetId)) &&
+        (this.foreignWrites.get(link.id) ?? 0) > afterSeq
+      ) {
+        return true;
+      }
     }
+    return false;
   }
 
   // --- projection ------------------------------------------------------------------------
@@ -684,12 +735,19 @@ export class OpsQueue {
         return { kind: intent.kind, payload: { ...intent.payload, prev_version: link.version } };
       }
       case 'node.delete': {
-        // The user saw the effects of their own earlier intents; never anything newer.
-        let baseSeq = entry.baseSeq;
+        // `base_seq` is the map version the user observed. It is raised over the user's own
+        // earlier intents (whose effects were visible when deciding) only when no other client
+        // changed the subtree since; otherwise the server's SUBTREE_CHANGED must protect it.
+        let raised = entry.baseSeq;
         for (const predecessor of entry.predecessors) {
-          baseSeq = Math.max(baseSeq, this.acceptedSeqs.get(predecessor) ?? 0);
+          raised = Math.max(raised, this.acceptedSeqs.get(predecessor) ?? 0);
         }
-        baseSeq = Math.min(baseSeq, this.canonicalDoc.version);
+        raised = Math.min(raised, this.canonicalDoc.version);
+        const baseSeq =
+          raised > entry.baseSeq &&
+          !this.foreignChangeInSubtree(intent.payload.node_id, entry.baseSeq)
+            ? raised
+            : entry.baseSeq;
         return { kind: intent.kind, payload: { ...intent.payload, base_seq: baseSeq } };
       }
       default:
@@ -719,6 +777,7 @@ export class OpsQueue {
       this.connected &&
       this.writable &&
       !this.recovering &&
+      this.holds === 0 &&
       !this.disposed &&
       this.options.scheduler.now() >= this.pausedUntil
     );
@@ -764,12 +823,22 @@ export class OpsQueue {
 
   private pauseFor(ms: number): void {
     this.pausedUntil = Math.max(this.pausedUntil, this.options.scheduler.now() + ms);
+    this.schedulePauseEnd();
+    this.notify();
+  }
+
+  /** Wakes up exactly when the (longest) pause ends, rechecking the deadline on wake-up. */
+  private schedulePauseEnd(): void {
     this.cancelTimer('pauseTimer');
+    const delay = Math.max(0, this.pausedUntil - this.options.scheduler.now());
     this.pauseTimer = this.options.scheduler.setTimeout(() => {
       this.pauseTimer = null;
+      if (this.options.scheduler.now() < this.pausedUntil) {
+        this.schedulePauseEnd();
+        return;
+      }
       this.finish();
-    }, ms);
-    this.notify();
+    }, delay);
   }
 
   // --- recovery --------------------------------------------------------------------------
@@ -794,6 +863,11 @@ export class OpsQueue {
           }
         }
       } while (this.rerunRequested() && this.loaded);
+      if (this.loaded && this.recovering) {
+        // Recovery after a reconnect is complete: unresolved submissions may be resent.
+        this.recovering = false;
+        this.finish();
+      }
     } catch (error: unknown) {
       if (generation !== this.generation || this.disposed) {
         return;

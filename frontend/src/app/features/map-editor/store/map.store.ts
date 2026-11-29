@@ -19,6 +19,7 @@ import type {
   SettingsPatch,
   Style,
   StylePatch,
+  UndoRedoRequest,
 } from '../../../core/ws/generated/messages';
 import { EMPTY_DOC, type MapDoc, type NodeVM, type PresenceVM } from '../model/map-model';
 import { uuidv4, uuidv7 } from './ids';
@@ -32,7 +33,7 @@ import {
   reasonOf,
   type TransportEvent,
 } from './ports';
-import { UndoHistory } from './undo-history';
+import { UNDO_WINDOW, UndoHistory } from './undo-history';
 import { ViewStateStore } from './view-state.store';
 
 export type MapRole = HelloMessage['role'];
@@ -45,6 +46,17 @@ const PRESENCE_SWEEP_MS = 5_000;
 /** Cursor updates are sent at most at 10 Hz. */
 export const CURSOR_INTERVAL_MS = 100;
 const MAX_PRESENCE_SELECTION = 100;
+/** History pages read at most to rebuild undo eligibility (500 operations each). */
+const MAX_HISTORY_PAGES = 20;
+
+/** Undo/redo failures after which the request may have committed: replay it identically. */
+const UNCERTAIN_UNDO_REASONS: ReadonlySet<string> = new Set([
+  'NETWORK_ERROR',
+  'SERVICE_UNAVAILABLE',
+  'INTERNAL_ERROR',
+  'RATE_LIMITED',
+  'UNEXPECTED_RESPONSE',
+]);
 
 /** One node of the visible tree: the inputs a layout function needs. */
 export interface VisibleNode {
@@ -118,8 +130,14 @@ interface Session {
   readonly mapId: string;
   readonly clientId: string;
   readonly queue: OpsQueue;
-  readonly history: UndoHistory;
+  history: UndoHistory;
   readonly actorId: string | null;
+  /** Generation of the latest history rebuild; ops applied meanwhile are kept in `live`. */
+  historyGeneration: number;
+  historyLive: CanonicalOperation[] | null;
+  /** An undo/redo whose outcome is unknown; it is replayed identically before anything new. */
+  uncertainUndo: { readonly action: 'undo' | 'redo'; readonly body: UndoRedoRequest } | null;
+  undoChain: Promise<unknown>;
   unsubscribe: () => void;
   sweepTimer: unknown;
   cursorTimer: unknown;
@@ -431,40 +449,120 @@ export const MapStore = signalStore(
       return { nodeId, result };
     }
 
-    async function undoOrRedo(action: 'undo' | 'redo'): Promise<UndoOutcome> {
-      const session = current();
-      if (session === null) {
+    function actorOf(session: Session): string | null {
+      return session.actorId ?? session.queue.actorId;
+    }
+
+    /**
+     * Rebuilds undo/redo eligibility after a snapshot from `operations/?before=` pages (never
+     * applied to canonical state). Operations applied meanwhile are replayed on top.
+     */
+    async function rebuildHistory(session: Session, version: number): Promise<void> {
+      const actor = actorOf(session);
+      const readPage = store._data.operationsBefore?.bind(store._data);
+      if (actor === null || readPage === undefined) {
+        return;
+      }
+      const generation = ++session.historyGeneration;
+      const live: CanonicalOperation[] = [];
+      session.historyLive = live;
+      const fetched: CanonicalOperation[] = [];
+      let before = version + 1;
+      let own = 0;
+      try {
+        for (let page = 0; page < MAX_HISTORY_PAGES && before > 1; page += 1) {
+          const result = await readPage(session.mapId, before);
+          if (session.historyGeneration !== generation || current(session.mapId) !== session) {
+            return;
+          }
+          fetched.push(...result.results);
+          own += result.results.filter(
+            (op) => op.actor_id === actor && op.undo_of_seq === null,
+          ).length;
+          const last = result.results.at(-1);
+          if (!result.hasMore || last === undefined || own >= UNDO_WINDOW) {
+            break;
+          }
+          before = last.seq;
+        }
+      } catch {
+        // Keep the history observed live; undo answers UNDO_CONFLICT if it is out of date.
+        if (session.historyGeneration === generation) {
+          session.historyLive = null;
+        }
+        return;
+      }
+      const next = new UndoHistory();
+      for (const op of fetched.reverse()) {
+        next.observe(op, actor);
+      }
+      for (const op of live) {
+        next.observe(op, actor);
+      }
+      session.history = next;
+      session.historyLive = null;
+      sync(session);
+    }
+
+    async function performUndo(session: Session, action: 'undo' | 'redo'): Promise<UndoOutcome> {
+      if (current(session.mapId) !== session) {
         return { ok: false, reason: 'NOT_READY', error: null };
       }
       await session.queue.whenIdle();
       if (current(session.mapId) !== session) {
         return { ok: false, reason: 'NOT_READY', error: null };
       }
-      const target =
-        action === 'undo' ? session.history.undoTarget() : session.history.redoTarget();
-      if (target === null) {
-        return { ok: false, reason: 'NOTHING_TO_UNDO', error: null };
+      let request = session.uncertainUndo;
+      if (request === null) {
+        const target =
+          action === 'undo' ? session.history.undoTarget() : session.history.redoTarget();
+        if (target === null) {
+          return { ok: false, reason: 'NOTHING_TO_UNDO', error: null };
+        }
+        request = {
+          action,
+          body: {
+            client_id: session.clientId,
+            client_seq: session.queue.allocateClientSeq(),
+            expected_target_seq: target,
+          },
+        };
       }
-      const body = {
-        client_id: session.clientId,
-        client_seq: session.queue.allocateClientSeq(),
-        expected_target_seq: target,
-      };
+      // Operation sends wait while the REST write is in flight, keeping mutations serialized.
+      session.queue.hold(true);
       try {
         const op =
-          action === 'undo'
-            ? await store._data.undo(session.mapId, body)
-            : await store._data.redo(session.mapId, body);
+          request.action === 'undo'
+            ? await store._data.undo(session.mapId, request.body)
+            : await store._data.redo(session.mapId, request.body);
         if (current(session.mapId) === session) {
+          session.uncertainUndo = null;
           session.queue.ingest(op);
         }
         return { ok: true, seq: op.seq };
       } catch (error: unknown) {
+        const reason = reasonOf(error) ?? 'UNEXPECTED_RESPONSE';
         if (current(session.mapId) === session) {
+          // An uncertain outcome is resolved by replaying the identical request; a definite
+          // answer frees the identity.
+          session.uncertainUndo = UNCERTAIN_UNDO_REASONS.has(reason) ? request : null;
           void session.queue.catchUp();
         }
-        return { ok: false, reason: reasonOf(error) ?? 'UNEXPECTED_RESPONSE', error };
+        return { ok: false, reason, error };
+      } finally {
+        session.queue.hold(false);
       }
+    }
+
+    /** Runs undo/redo one at a time; an uncertain earlier request is replayed first. */
+    function undoOrRedo(action: 'undo' | 'redo'): Promise<UndoOutcome> {
+      const session = current();
+      if (session === null) {
+        return Promise.resolve({ ok: false, reason: 'NOT_READY', error: null });
+      }
+      const run = session.undoChain.then(() => performUndo(session, action));
+      session.undoChain = run;
+      return run;
     }
 
     return {
@@ -485,7 +583,6 @@ export const MapStore = signalStore(
           status: 'loading',
           connectionState: 'connecting',
         });
-        const history = new UndoHistory();
         const clientId = options.clientId ?? uuidv4();
         let session: Session | null = null;
         const queue = new OpsQueue({
@@ -506,9 +603,18 @@ export const MapStore = signalStore(
             store._events.next(event);
           },
           onApplied: (op) => {
-            const actor = options.actorId ?? queue.actorId;
+            if (session === null) {
+              return;
+            }
+            const actor = actorOf(session);
             if (actor !== null) {
-              history.observe(op, actor);
+              session.history.observe(op, actor);
+            }
+            session.historyLive?.push(op);
+          },
+          onSnapshot: (version) => {
+            if (session !== null) {
+              void rebuildHistory(session, version);
             }
           },
         });
@@ -516,8 +622,12 @@ export const MapStore = signalStore(
           mapId,
           clientId,
           queue,
-          history,
+          history: new UndoHistory(),
           actorId: options.actorId ?? null,
+          historyGeneration: 0,
+          historyLive: null,
+          uncertainUndo: null,
+          undoChain: Promise.resolve(),
           unsubscribe: () => undefined,
           sweepTimer: null,
           cursorTimer: null,

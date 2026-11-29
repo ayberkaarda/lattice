@@ -199,6 +199,14 @@ export class FakeDataSource implements MapDataSource, ViewStateDataSource {
     return answer.promise;
   }
 
+  readonly history: { before: number; answer: Deferred<OperationsPage> }[] = [];
+
+  operationsBefore(_mapId: string, before: number): Promise<OperationsPage> {
+    const answer = deferred<OperationsPage>();
+    this.history.push({ before, answer });
+    return answer.promise;
+  }
+
   undo(_mapId: string, body: unknown): Promise<CanonicalOperation> {
     const answer = deferred<CanonicalOperation>();
     this.undos.push({ body, answer });
