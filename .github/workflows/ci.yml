@@ -246,7 +246,9 @@ jobs:
       - name: Build the test stack (edge, backend, worker, beat, services)
         run: docker compose -f compose.test.yaml up --detach --wait --build
       - name: Check headers, CSP, routing, body limit and the account flow through the edge
-        run: python3 deploy/nginx/check_edge.py --base https://localhost:58443 --mailpit http://127.0.0.1:58025
+        run: >-
+          python3 deploy/nginx/check_edge.py --base https://localhost:58443
+          --mailpit http://127.0.0.1:58025 --backend http://127.0.0.1:58000
       - name: Check that the app renders without CSP violations
         run: node deploy/nginx/check-csp.mjs https://localhost:58443
       - name: Check that query strings never reach the edge logs (upstream refused)
@@ -351,6 +353,24 @@ jobs:
         if: always()
         run: docker compose -f compose.test.yaml down --volumes --remove-orphans
 
+  # The production stack (compose.prod.yaml) built and started with throwaway
+  # values: edge checks, non-root users, uvicorn workers, check --deploy, then a
+  # backup / destroy / restore round trip compared table by table and through
+  # the API. Removes every container, network and volume it created.
+  prod-smoke:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Production stack smoke run and backup/restore round trip
+        run: uv run tasks.py prod-smoke
+
   audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -400,6 +420,7 @@ jobs:
         run: |
           docker compose -f compose.yaml --profile app config -q
           docker compose -f compose.test.yaml config -q
+          docker compose -f compose.prod.yaml --env-file deploy/prod.env.example config -q
       - name: Build the backend image
         run: docker build --file backend/Dockerfile --tag lattice-backend:ci backend
       - name: Build the production edge image
