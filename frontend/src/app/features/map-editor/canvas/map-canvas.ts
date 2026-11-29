@@ -75,6 +75,33 @@ export interface RemoteCursor {
   readonly y: number;
 }
 
+/** Where a dragged node would land: as a child of `nodeId`, or as its sibling before or after. */
+export interface DropTarget {
+  readonly nodeId: string;
+  readonly zone: 'before' | 'after' | 'child';
+  /** False for a drop the editor refuses (onto the node itself or its own branch). */
+  readonly valid: boolean;
+}
+
+/** A cross-link being drawn from `sourceId` to a point in world coordinates. */
+export interface LinkDraft {
+  readonly sourceId: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The label that follows the pointer while a node is dragged, in world coordinates. */
+export interface DragGhost {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** CSS colour of a palette hue (`--color-cat-N`); the hue is a validated number. */
+export function catColor(category: Category, suffix: '' | '-on' | '-soft' = ''): string {
+  return `var(--color-cat-${String(category)}${suffix})`;
+}
+
 export interface NodeClick {
   readonly nodeId: string;
   /** Shift, Ctrl or Cmd was held: add to or remove from the selection. */
@@ -142,8 +169,12 @@ type Gesture =
     role: 'group',
     '[attr.aria-roledescription]': 'roleDescription',
     '[attr.aria-label]': 'label()',
-    '[attr.data-theme-cat]': 'themeCategory()',
     '[attr.data-panning]': 'panning() ? "" : null',
+    '[attr.data-link-mode]': 'linkMode() ? "" : null',
+    '[attr.data-exporting]': 'cullingEnabled() ? null : ""',
+    '[style.--map-accent]': 'accent()?.solid',
+    '[style.--map-accent-on]': 'accent()?.on',
+    '[style.--map-accent-soft]': 'accent()?.soft',
   },
 })
 export class MapCanvas {
@@ -163,6 +194,18 @@ export class MapCanvas {
   /** Palette hue of the map theme, or null for the app accent. */
   readonly themeCategory = input<Category | null>(null);
   readonly label = input('');
+  /** The node being dragged (drawn faded). */
+  readonly draggingId = input<string | null>(null);
+  readonly dropTarget = input<DropTarget | null>(null);
+  readonly dragGhost = input<DragGhost | null>(null);
+  readonly linkDraft = input<LinkDraft | null>(null);
+  /** Shows a crosshair while the next click picks a link target. */
+  readonly linkMode = input(false);
+  /**
+   * When false every node is rendered and editing aids are hidden (for PNG export, which can only
+   * draw what is in the DOM).
+   */
+  readonly cullingEnabled = input(true);
 
   readonly nodeClick = output<NodeClick>();
   /** Double click on a node (start editing). */
@@ -199,6 +242,17 @@ export class MapCanvas {
   });
   protected readonly showGrid = computed(() => this.viewportSignal().k >= GRID_MIN_ZOOM);
 
+  protected readonly accent = computed(() => {
+    const category = this.themeCategory();
+    return category === null
+      ? null
+      : {
+          solid: catColor(category),
+          on: catColor(category, '-on'),
+          soft: catColor(category, '-soft'),
+        };
+  });
+
   private readonly culled = computed<CullingResult>(
     () => {
       const scene = this.scene();
@@ -207,7 +261,7 @@ export class MapCanvas {
       }
       const viewport = this.viewportSignal();
       const size = this.sizeSignal();
-      if (size.width <= 0 || size.height <= 0) {
+      if (!this.cullingEnabled() || size.width <= 0 || size.height <= 0) {
         // Not measured yet (or not laid out): render everything rather than nothing.
         return {
           nodeIds: [...scene.nodes.keys()],
@@ -277,14 +331,55 @@ export class MapCanvas {
       return [];
     }
     const rendered = new Set(this.culled().nodeIds);
-    const result: { key: string; category: Category; node: SceneNode }[] = [];
+    const result: { key: string; color: string; node: SceneNode }[] = [];
     for (const mark of this.remoteMarks()) {
       const node = scene.nodes.get(mark.nodeId);
       if (node !== undefined && rendered.has(mark.nodeId)) {
-        result.push({ key: mark.key, category: mark.category, node });
+        result.push({ key: mark.key, color: catColor(mark.category), node });
       }
     }
     return result;
+  });
+
+  /** Outline of the drop target: a ring for a child drop, a bar above or below for siblings. */
+  protected readonly dropMark = computed(() => {
+    const target = this.dropTarget();
+    const node = target === null ? undefined : this.scene()?.nodes.get(target.nodeId);
+    if (target === null || node === undefined) {
+      return null;
+    }
+    const { x, y, w, h } = node.rect;
+    if (target.zone === 'child' || !target.valid) {
+      return { x: x - 6, y: y - 6, w: w + 12, h: h + 12, r: node.radius + 6, valid: target.valid };
+    }
+    const barY = target.zone === 'before' ? y - 9 : y + h + 5;
+    return { x, y: barY, w, h: 4, r: 2, valid: true };
+  });
+
+  /** Path of the cross-link being drawn, from the source's centre to the pointer. */
+  protected readonly linkLine = computed(() => {
+    const draft = this.linkDraft();
+    const rect = draft === null ? undefined : this.scene()?.rects.get(draft.sourceId);
+    if (draft === null || rect === undefined) {
+      return null;
+    }
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    return `M${cx.toFixed(1)} ${cy.toFixed(1)}L${draft.x.toFixed(1)} ${draft.y.toFixed(1)}`;
+  });
+
+  protected readonly ghost = computed(() => {
+    const ghost = this.dragGhost();
+    if (ghost === null) {
+      return null;
+    }
+    const { x, y, k } = this.viewportSignal();
+    const left = ghost.x * k + x + 12;
+    const top = ghost.y * k + y + 12;
+    return {
+      text: ghost.text,
+      transform: `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`,
+    };
   });
 
   protected readonly screenCursors = computed(() => {
@@ -306,6 +401,8 @@ export class MapCanvas {
       )
       .map((cursor) => ({
         ...cursor,
+        color: catColor(cursor.category),
+        onColor: catColor(cursor.category, '-on'),
         transform: `translate(${cursor.left.toFixed(1)}px, ${cursor.top.toFixed(1)}px)`,
       }));
   });
@@ -333,6 +430,42 @@ export class MapCanvas {
   /** The rendered `<svg>` (for PNG export). */
   svgElement(): SVGSVGElement {
     return this.svg().nativeElement;
+  }
+
+  /** The pan/zoom group inside the SVG (for PNG export of the whole map). */
+  worldElement(): SVGGElement | null {
+    return this.svg().nativeElement.querySelector('g.world');
+  }
+
+  /** The canvas host, the focus target for keyboard shortcuts. */
+  hostElement(): HTMLElement {
+    return this.host;
+  }
+
+  /** Ignores the click that follows a gesture the page handled itself (a node drag). */
+  suppressNextClick(): void {
+    this.suppressClick = true;
+  }
+
+  /**
+   * Pans `nodeId` into view when its box is not fully on screen (with a margin); keeps the zoom.
+   * Returns false when the node is not laid out.
+   */
+  reveal(nodeId: string, margin = 32): boolean {
+    const rect = this.screenRectOf(nodeId);
+    const size = this.sizeSignal();
+    if (rect === null) {
+      return false;
+    }
+    if (size.width <= 0 || size.height <= 0) {
+      return true;
+    }
+    const inside =
+      rect.x >= margin &&
+      rect.y >= margin &&
+      rect.x + rect.w <= size.width - margin &&
+      rect.y + rect.h <= size.height - margin;
+    return inside || this.centerOn(nodeId);
   }
 
   /**

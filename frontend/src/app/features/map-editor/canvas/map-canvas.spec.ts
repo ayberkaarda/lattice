@@ -155,7 +155,7 @@ describe('MapCanvas', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     expect(host.getAttribute('aria-label')).toBe('Roadmap map');
-    expect(host.getAttribute('data-theme-cat')).toBe('6');
+    expect(host.style.getPropertyValue('--map-accent')).toBe('var(--color-cat-6)');
     expect(host.getAttribute('tabindex')).toBe('0');
     expect(container.querySelectorAll('.node')).toHaveLength(4);
     expect(container.querySelectorAll('.edge')).toHaveLength(3);

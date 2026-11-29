@@ -58,7 +58,7 @@
       @for (mark of marks(); track mark.key) {
         <rect
           class="mark"
-          [attr.data-cat]="mark.category"
+          [style.--cat]="mark.color"
           [attr.x]="mark.node.rect.x - 5"
           [attr.y]="mark.node.rect.y - 5"
           [attr.width]="mark.node.rect.w + 10"
@@ -67,6 +67,18 @@
         />
       }
     </g>
+
+    @if (dropMark(); as drop) {
+      <rect
+        class="drop"
+        [class.is-invalid]="!drop.valid"
+        [attr.x]="drop.x"
+        [attr.y]="drop.y"
+        [attr.width]="drop.w"
+        [attr.height]="drop.h"
+        [attr.rx]="drop.r"
+      />
+    }
 
     <g class="nodes">
       @for (node of visibleNodes(); track node.id) {
@@ -77,6 +89,7 @@
           [class.is-selected]="selection().has(node.id)"
           [class.is-highlighted]="highlight().has(node.id)"
           [class.is-editing]="editingNodeId() === node.id"
+          [class.is-dragging]="draggingId() === node.id"
           [class.has-color]="node.color !== null"
           [style.--node-color]="node.color"
           [attr.transform]="node.transform"
@@ -154,6 +167,10 @@
       }
     </g>
 
+    @if (linkLine(); as line) {
+      <path class="link link-draft" [attr.d]="line" [attr.marker-end]="arrowRef" />
+    }
+
     <g class="link-labels">
       @if (showText()) {
         @for (link of visibleLinks(); track link.id) {
@@ -186,7 +203,12 @@
 
 <div class="cursors" aria-hidden="true">
   @for (cursor of screenCursors(); track cursor.id) {
-    <div class="cursor" [attr.data-cat]="cursor.category" [style.transform]="cursor.transform">
+    <div
+      class="cursor"
+      [style.--cat]="cursor.color"
+      [style.--cat-on]="cursor.onColor"
+      [style.transform]="cursor.transform"
+    >
       <svg class="cursor-arrow" viewBox="0 0 16 16" focusable="false">
         <path d="M2.5 1.75 13 7.4l-4.6 1.15-2.15 4.7z" />
       </svg>
@@ -194,5 +216,9 @@
     </div>
   }
 </div>
+
+@if (ghost(); as ghost) {
+  <div class="ghost" aria-hidden="true" [style.transform]="ghost.transform">{{ ghost.text }}</div>
+}
 
 <ng-content />
