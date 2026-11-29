@@ -185,6 +185,59 @@ describe('MapPalette', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('keeps an arrow press that lands in the same frame as the typing', async () => {
+    const { store, stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    // Native events with no change detection in between: the keydown arrives before the
+    // filtered list has rendered, as when a fast typist presses ArrowDown right after a key.
+    const box = input();
+    box.value = 'inter';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await stable();
+
+    expect(options()).toEqual(['Interface', 'User interviews']);
+    expect(active()?.textContent).toContain('User interviews');
+    await key('Enter', stable);
+
+    expect(await result).toBe(C);
+    expect(store.selectedIds()).toEqual([C]);
+  });
+
+  it('keeps several arrow presses and an Enter made before the list renders', async () => {
+    const { stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+    await key('ArrowDown', stable);
+    expect(active()?.textContent).toContain('Research');
+
+    // 'e' keeps the remaining options in place; 'inter' also swaps the two that are left.
+    const box = input();
+    for (const [text, keys, chosen] of [
+      ['e', ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'], 'Café menu'],
+      ['inter', ['ArrowUp', 'ArrowUp', 'ArrowUp'], 'User interviews'],
+    ] as const) {
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      for (const name of keys) {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+      }
+      await stable();
+      // Counted from the first match, wrapping at either end like a single press does.
+      expect(active()?.textContent).toContain(chosen);
+    }
+
+    box.value = 'research';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await stable();
+
+    // Enter right after typing picks the best match of the new text, not the old active one.
+    expect(await result).toBe(A);
+  });
+
   it('matches without accents or case and picks with a click', async () => {
     const { stable, host } = await setup();
     const result = host.palette().open();
