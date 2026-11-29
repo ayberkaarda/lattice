@@ -1,0 +1,97 @@
+<section class="history" aria-labelledby="lt-history-title">
+  <header class="head">
+    <div class="titles">
+      <h2 id="lt-history-title" class="title" i18n="@@mapEditor.history.title">History</h2>
+      <p class="lede" i18n="@@mapEditor.history.lede">
+        Newest first. Pick a change to see its nodes on the map.
+      </p>
+    </div>
+    @if (closable()) {
+      <button
+        appButton
+        iconOnly
+        [variant]="'ghost'"
+        [size]="'sm'"
+        class="close"
+        aria-label="Close history"
+        i18n-aria-label="@@mapEditor.history.close"
+        (click)="closed.emit()"
+      >
+        <app-icon name="close" />
+      </button>
+    }
+  </header>
+
+  <div class="scroller">
+    @if (groups().length > 0) {
+      <ol class="groups" aria-labelledby="lt-history-title">
+        @for (group of groups(); track group.key) {
+          <li class="group">
+            <div class="who">
+              <app-avatar
+                [name]="group.name"
+                [src]="group.avatarUrl"
+                [colorKey]="group.actorId"
+                [size]="'xs'"
+                decorative
+              />
+              <span class="name">{{ group.name }}</span>
+              @if (group.time !== null) {
+                <time class="time" [attr.datetime]="group.isoTime">{{ group.time }}</time>
+              }
+            </div>
+            <ul class="entries">
+              @for (entry of group.entries; track entry.op.seq) {
+                <li>
+                  <button
+                    type="button"
+                    class="entry"
+                    [attr.aria-pressed]="selectedSeq() === entry.op.seq"
+                    (click)="toggle(entry.op)"
+                  >
+                    <span class="what">{{ entry.text }}</span>
+                    @if (entry.badge !== null) {
+                      <span class="badge">{{ entry.badge }}</span>
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (error(); as message) {
+      <div class="problem" role="alert">
+        <p>
+          <span i18n="@@mapEditor.history.error">History could not be loaded.</span>
+          {{ message }}
+        </p>
+        <button appButton [size]="'sm'" (click)="retry()" i18n="@@mapEditor.history.retry">
+          Try again
+        </button>
+      </div>
+    } @else if (loading()) {
+      <p class="quiet" role="status" i18n="@@mapEditor.history.loading">Loading history…</p>
+    } @else if (loaded() && groups().length === 0) {
+      <p class="quiet" i18n="@@mapEditor.history.empty">
+        No changes yet. Edits made by anyone on this map will appear here.
+      </p>
+    } @else if (hasMore() && loaded()) {
+      <div class="more">
+        <button
+          appButton
+          [size]="'sm'"
+          [variant]="'ghost'"
+          (click)="loadOlder()"
+          i18n="@@mapEditor.history.older"
+        >
+          Show older changes
+        </button>
+      </div>
+    }
+  </div>
+
+  <p class="visually-hidden" role="status">{{ announcement() }}</p>
+</section>
