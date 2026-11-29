@@ -167,10 +167,14 @@ export function canvasWidth(): TextWidth | null {
   };
 }
 
+/** Default bound of each measurement cache (boxes and word widths). */
+export const MEASURE_CACHE_LIMIT = 20_000;
+
 /**
  * Measures node labels into complete boxes (padding included) and keeps the result, keyed by
  * text, variant, icon and font family. Word widths are cached per font as well, so re-laying out
- * thousands of nodes after an edit only measures what changed.
+ * thousands of nodes after an edit only measures what changed. Both caches are bounded: the
+ * oldest entries are dropped first, so drafts typed while editing cannot grow them without end.
  */
 export class NodeTextMeasurer {
   private readonly boxes = new Map<string, TextMeasurement>();
@@ -179,6 +183,7 @@ export class NodeTextMeasurer {
   constructor(
     private readonly width: TextWidth,
     private readonly family: string,
+    private readonly limit = MEASURE_CACHE_LIMIT,
   ) {}
 
   /** Measures `text` as a node of `style`; the box includes padding and the icon slot. */
@@ -203,7 +208,7 @@ export class NodeTextMeasurer {
       height: Math.ceil(lines.length * type.lineHeight + type.padY * 2),
       lines,
     };
-    this.boxes.set(key, box);
+    remember(this.boxes, key, box, this.limit);
     return box;
   }
 
@@ -217,13 +222,29 @@ export class NodeTextMeasurer {
     return this.boxes.size;
   }
 
+  /** Number of cached word widths (for tests and diagnostics). */
+  get widthEntries(): number {
+    return this.widths.size;
+  }
+
   private cachedWidth(font: string, text: string): number {
     const key = `${font}|${text}`;
     let value = this.widths.get(key);
     if (value === undefined) {
       value = this.width(font, text);
-      this.widths.set(key, value);
+      remember(this.widths, key, value, this.limit);
     }
     return value;
   }
+}
+
+/** Adds `key` to a bounded cache, dropping the oldest entry once it is full. */
+function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number): void {
+  if (cache.size >= limit) {
+    const oldest = cache.keys().next();
+    if (oldest.done !== true) {
+      cache.delete(oldest.value);
+    }
+  }
+  cache.set(key, value);
 }

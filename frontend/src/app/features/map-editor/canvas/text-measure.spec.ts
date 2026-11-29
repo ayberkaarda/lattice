@@ -85,6 +85,20 @@ describe('NodeTextMeasurer', () => {
   });
 });
 
+describe('NodeTextMeasurer cache bound (P5-W2-07)', () => {
+  it('keeps at most the configured number of boxes and word widths', () => {
+    const width = vi.fn((_font: string, text: string) => fixed(text));
+    const measurer = new NodeTextMeasurer(width, 'Test Sans', 3);
+    for (const text of ['one', 'two', 'three', 'four', 'five']) {
+      measurer.measure(text, { variant: 'leaf', icon: false });
+    }
+    expect(measurer.size).toBeLessThanOrEqual(3);
+    expect(measurer.widthEntries).toBeLessThanOrEqual(3);
+    // Still correct after an eviction.
+    expect(measurer.measure('one', { variant: 'leaf', icon: false }).lines).toEqual(['one']);
+  });
+});
+
 describe('helpers', () => {
   it('maps depth to a variant', () => {
     expect(variantForDepth(0)).toBe('root');
