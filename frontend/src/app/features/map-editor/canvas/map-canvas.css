@@ -1,0 +1,410 @@
+/*
+ * Map surface. Font sizes and weights of node text mirror TYPOGRAPHY in text-measure.ts; keep
+ * them in step, or wrapped lines will no longer fit their boxes.
+ */
+
+:host {
+  --map-accent: var(--color-accent);
+  --map-accent-on: var(--color-on-accent);
+  --map-accent-soft: var(--color-accent-soft);
+  --map-edge: color-mix(in srgb, var(--map-accent) 42%, var(--color-border-strong));
+  --map-link: var(--color-text-muted);
+
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--color-canvas);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:host(:focus) {
+  outline: none;
+}
+
+:host(:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+:host([data-panning]) {
+  cursor: grabbing;
+}
+
+:host([data-theme-cat='1']) {
+  --map-accent: var(--color-cat-1);
+  --map-accent-on: var(--color-cat-1-on);
+  --map-accent-soft: var(--color-cat-1-soft);
+}
+
+:host([data-theme-cat='2']) {
+  --map-accent: var(--color-cat-2);
+  --map-accent-on: var(--color-cat-2-on);
+  --map-accent-soft: var(--color-cat-2-soft);
+}
+
+:host([data-theme-cat='3']) {
+  --map-accent: var(--color-cat-3);
+  --map-accent-on: var(--color-cat-3-on);
+  --map-accent-soft: var(--color-cat-3-soft);
+}
+
+:host([data-theme-cat='4']) {
+  --map-accent: var(--color-cat-4);
+  --map-accent-on: var(--color-cat-4-on);
+  --map-accent-soft: var(--color-cat-4-soft);
+}
+
+:host([data-theme-cat='5']) {
+  --map-accent: var(--color-cat-5);
+  --map-accent-on: var(--color-cat-5-on);
+  --map-accent-soft: var(--color-cat-5-soft);
+}
+
+:host([data-theme-cat='6']) {
+  --map-accent: var(--color-cat-6);
+  --map-accent-on: var(--color-cat-6-on);
+  --map-accent-soft: var(--color-cat-6-soft);
+}
+
+:host([data-theme-cat='7']) {
+  --map-accent: var(--color-cat-7);
+  --map-accent-on: var(--color-cat-7-on);
+  --map-accent-soft: var(--color-cat-7-soft);
+}
+
+:host([data-theme-cat='8']) {
+  --map-accent: var(--color-cat-8);
+  --map-accent-on: var(--color-cat-8-on);
+  --map-accent-soft: var(--color-cat-8-soft);
+}
+
+[data-cat='1'] {
+  --cat: var(--color-cat-1);
+  --cat-on: var(--color-cat-1-on);
+}
+
+[data-cat='2'] {
+  --cat: var(--color-cat-2);
+  --cat-on: var(--color-cat-2-on);
+}
+
+[data-cat='3'] {
+  --cat: var(--color-cat-3);
+  --cat-on: var(--color-cat-3-on);
+}
+
+[data-cat='4'] {
+  --cat: var(--color-cat-4);
+  --cat-on: var(--color-cat-4-on);
+}
+
+[data-cat='5'] {
+  --cat: var(--color-cat-5);
+  --cat-on: var(--color-cat-5-on);
+}
+
+[data-cat='6'] {
+  --cat: var(--color-cat-6);
+  --cat-on: var(--color-cat-6-on);
+}
+
+[data-cat='7'] {
+  --cat: var(--color-cat-7);
+  --cat-on: var(--color-cat-7-on);
+}
+
+[data-cat='8'] {
+  --cat: var(--color-cat-8);
+  --cat-on: var(--color-cat-8-on);
+}
+
+.surface {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.grid-dot {
+  fill: var(--color-border);
+}
+
+/* Tree edges: heavier near the root, quieter at the leaves. */
+.edge {
+  fill: none;
+  stroke: var(--map-edge);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.edge[data-depth='1'] {
+  stroke-width: 2.25;
+}
+
+.edge[data-depth='2'] {
+  stroke-width: 1.75;
+}
+
+.link {
+  fill: none;
+  stroke: var(--map-link);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+}
+
+.arrow {
+  fill: none;
+  stroke: var(--map-link);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.link-label rect {
+  fill: var(--color-canvas);
+  stroke: var(--color-border);
+}
+
+.link-label text {
+  fill: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 520;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+/* Another person's selection. */
+.mark {
+  fill: none;
+  stroke: var(--cat);
+  stroke-width: 2;
+  stroke-opacity: 0.85;
+}
+
+.node {
+  cursor: pointer;
+}
+
+.box {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-border-strong);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+
+.node[data-variant='branch'] .box {
+  fill: var(--map-accent-soft);
+  stroke: var(--map-accent);
+  stroke-opacity: 0.5;
+  stroke-width: 1.25;
+}
+
+.node[data-variant='root'] .box {
+  fill: var(--map-accent);
+  stroke: none;
+}
+
+.node.has-color .box {
+  fill: color-mix(in srgb, var(--node-color) 14%, var(--color-surface-raised));
+  stroke: var(--node-color);
+  stroke-opacity: 1;
+  stroke-width: 1.5;
+}
+
+.node.has-color[data-variant='root'] .box {
+  fill: color-mix(in srgb, var(--node-color) 22%, var(--color-surface-raised));
+  stroke-width: 2;
+}
+
+.label {
+  fill: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+.node[data-variant='branch'] .label {
+  font-size: 15px;
+  font-weight: 560;
+}
+
+.node[data-variant='root'] .label {
+  fill: var(--map-accent-on);
+  font-size: 18px;
+  font-weight: 640;
+}
+
+.node.has-color[data-variant='root'] .label {
+  fill: var(--color-text);
+}
+
+.node.is-editing .label,
+.node.is-editing .icon {
+  visibility: hidden;
+}
+
+.icon {
+  fill: none;
+  stroke: var(--map-accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node.has-color .icon {
+  stroke: var(--node-color);
+}
+
+.node[data-variant='root'] .icon {
+  stroke: var(--map-accent-on);
+}
+
+.node.has-color[data-variant='root'] .icon {
+  stroke: var(--node-color);
+}
+
+/* Level of detail below 0.35x: a quiet bar stands in for the text. */
+.lod {
+  fill: var(--color-text-muted);
+  opacity: 0.35;
+}
+
+.node[data-variant='root'] .lod {
+  fill: var(--map-accent-on);
+  opacity: 0.6;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--color-focus);
+  stroke-width: 2;
+}
+
+.halo {
+  fill: var(--color-warning-soft);
+  stroke: var(--color-warning-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+/* Collapse toggle: always shown on collapsed nodes, otherwise on hover or selection. */
+.toggle {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.node:hover .toggle,
+.node.is-selected .toggle,
+.toggle.is-collapsed {
+  opacity: 1;
+}
+
+.toggle-shape {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.toggle.is-collapsed .toggle-shape {
+  fill: var(--map-accent-soft);
+  stroke: var(--map-accent);
+}
+
+.toggle-glyph {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.toggle-count {
+  fill: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 640;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+.toggle-hit {
+  fill: transparent;
+}
+
+.toggle:hover .toggle-shape {
+  stroke: var(--map-accent);
+}
+
+/* Remote pointers with a name chip, in screen space so they stay legible at any zoom. */
+.cursors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cursor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: flex-start;
+  transition: transform 110ms linear;
+  will-change: transform;
+}
+
+.cursor-arrow {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: -2px 0 0 -2px;
+  fill: var(--cat);
+  stroke: var(--color-surface-raised);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.cursor-name {
+  margin: 12px 0 0 -4px;
+  padding: 1px var(--space-2) 2px;
+  border-radius: var(--radius-pill);
+  background: var(--cat);
+  box-shadow: var(--shadow-1);
+  color: var(--cat-on);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .box,
+  .node[data-variant='root'] .box {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .label,
+  .node[data-variant='root'] .label {
+    fill: CanvasText;
+  }
+
+  .ring {
+    stroke: Highlight;
+  }
+
+  .edge,
+  .link {
+    stroke: CanvasText;
+  }
+}
