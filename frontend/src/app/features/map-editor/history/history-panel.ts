@@ -25,7 +25,6 @@ import {
   groupOperations,
   type HistoryLookup,
   knownRows,
-  operationTime,
 } from './history-model';
 
 /** How the panel names an actor. */
@@ -52,8 +51,8 @@ interface GroupView {
   readonly actorId: string;
   readonly name: string;
   readonly avatarUrl: string | null;
-  readonly time: string | null;
-  readonly isoTime: string | null;
+  readonly time: string;
+  readonly isoTime: string;
   readonly entries: readonly EntryView[];
 }
 
@@ -93,8 +92,6 @@ export class HistoryPanel {
 
   private readonly operations = signal<readonly CanonicalOperation[]>([]);
   private readonly before = signal<number | null>(NEWEST_BEFORE);
-  /** Arrival times of operations fetched while the panel was open. */
-  private readonly arrivals = new Map<number, number>();
   private generation = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -128,11 +125,9 @@ export class HistoryPanel {
       minute: '2-digit',
     });
     const today = new Date().toDateString();
-    const timeOf = (op: CanonicalOperation): number | null =>
-      this.arrivals.get(op.seq) ?? operationTime(op);
-    return groupOperations(this.operations(), timeOf).map((group) => {
+    return groupOperations(this.operations()).map((group) => {
       const person = people.get(group.actorId);
-      const date = group.time === null ? null : new Date(group.time);
+      const date = new Date(group.time);
       return {
         key: group.key,
         actorId: group.actorId,
@@ -141,8 +136,8 @@ export class HistoryPanel {
             ? $localize`:@@mapEditor.history.you:You`
             : (person?.name ?? $localize`:@@mapEditor.history.unknown:Unknown member`),
         avatarUrl: person?.avatarUrl ?? null,
-        time: date === null ? null : (date.toDateString() === today ? format : day).format(date),
-        isoTime: date?.toISOString() ?? null,
+        time: (date.toDateString() === today ? format : day).format(date),
+        isoTime: date.toISOString(),
         entries: group.operations.map((op) => ({
           op,
           text: describeOperation(op, lookup),
@@ -232,10 +227,6 @@ export class HistoryPanel {
         return;
       }
       const fresh = page.results.filter((op) => op.seq > newest);
-      const now = Date.now();
-      for (const op of fresh) {
-        this.arrivals.set(op.seq, now);
-      }
       const gap = fresh.length === page.results.length && page.next !== null && newest > 0;
       if (gap) {
         // More changes than one page: start over from the newest page.
@@ -301,7 +292,6 @@ export class HistoryPanel {
     clearTimeout(this.refreshTimer);
     this.operations.set([]);
     this.before.set(NEWEST_BEFORE);
-    this.arrivals.clear();
     this.loading.set(false);
     this.loaded.set(false);
     this.error.set(null);

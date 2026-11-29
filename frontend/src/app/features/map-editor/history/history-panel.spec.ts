@@ -42,7 +42,6 @@ import {
   type HistoryLookup,
   knownRows,
   operationTime,
-  uuidv7Time,
 } from './history-model';
 import { type HistoryHighlight, HistoryPanel, type HistoryPerson } from './history-panel';
 
@@ -54,13 +53,16 @@ const HELLO: HelloMessage = {
   presence: [],
 };
 
-/** A UUIDv7 made at 2026-11-29T10:15:00Z. */
-const NEW_TIME = Date.UTC(2026, 10, 29, 10, 15);
-const NEW_HEX = NEW_TIME.toString(16).padStart(12, '0');
-const NEW_NODE = `${NEW_HEX.slice(0, 8)}-${NEW_HEX.slice(8)}-7000-8000-000000000001`;
+const NEW_NODE = '0192f1a0-0000-7000-8000-0000000000e1';
 
 const OPS: CanonicalOperation[] = [
-  op(5, 'node.update_text', { node_id: A, text: 'Research plan', prev_version: 1 }, { version: 2 }),
+  op(
+    5,
+    'node.update_text',
+    { node_id: A, text: 'Research plan', prev_version: 1 },
+    { version: 2 },
+    { created_at: '2026-11-29T10:16:05.250000Z' },
+  ),
   op(
     4,
     'node.create',
@@ -69,20 +71,21 @@ const OPS: CanonicalOperation[] = [
       node: { id: C, parent_id: A, position: 'V', text: 'Interviews', style: {}, version: 1 },
       rebalanced: [],
     },
+    { created_at: '2026-11-29T10:15:30.000000Z' },
   ),
   op(
     3,
     'link.create',
     { link_id: L1, source_id: B, target_id: C, label: null },
     { link: { id: L1, source_id: B, target_id: C, label: null, version: 1 } },
-    { actor_id: ME },
+    { actor_id: ME, created_at: '2026-11-29T10:15:20.000000Z' },
   ),
   op(
     2,
     'node.delete',
     { node_id: D, base_seq: 1 },
     { node_ids: [D, NEW_NODE], link_ids: [] },
-    { actor_id: ME },
+    { actor_id: ME, created_at: '2026-11-29T10:15:10.000000Z' },
   ),
   op(
     1,
@@ -191,14 +194,21 @@ describe('HistoryPanel', () => {
       within(screen.getByRole('list', { name: 'History' })).getAllByRole('button'),
     ).toHaveLength(5);
     const names = Array.from(document.querySelectorAll('.who .name')).map((el) => el.textContent);
-    expect(names).toEqual(['Ayşe Demir', 'You', 'Ayşe Demir']);
+    // The other person's two changes fall in different minutes, so they are two groups.
+    expect(names).toEqual(['Ayşe Demir', 'Ayşe Demir', 'You', 'Ayşe Demir']);
     expect(entry('Changed text to “Research plan”')).toBeTruthy();
     expect(entry('Added “Interviews”')).toBeTruthy();
     expect(entry('Linked “B” to “C”')).toBeTruthy();
     expect(entry('Deleted a node and 1 more')).toBeTruthy();
     expect(entry(/Switched to the radial layout/).textContent).toContain('Undo');
-    // Groups whose rows carry a UUIDv7 show its time.
-    expect(document.querySelectorAll('time')).toHaveLength(2);
+    // Every group shows the commit time of its newest change.
+    const times = Array.from(document.querySelectorAll('time'));
+    expect(times.map((time) => time.getAttribute('datetime'))).toEqual([
+      '2026-11-29T10:16:05.250Z',
+      '2026-11-29T10:15:30.000Z',
+      '2026-11-29T10:15:20.000Z',
+      '2026-11-29T10:00:00.000Z',
+    ]);
     expect(screen.queryByRole('button', { name: 'Show older changes' })).toBeNull();
   });
 
@@ -285,8 +295,8 @@ describe('HistoryPanel', () => {
     const first = document.querySelector('.group');
     expect(first?.querySelector('.name')?.textContent).toBe('You');
     expect(first?.textContent).toContain('Changed the map theme');
-    // The arrival time is known for a change seen live.
-    expect(first?.querySelector('time')).not.toBeNull();
+    // A change seen live shows its commit time like any other.
+    expect(first?.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-29T10:00:00.000Z');
   });
 
   it('replaces the list when more changes arrived than one page holds', async () => {
@@ -323,12 +333,10 @@ describe('history model', () => {
     linkEnds: (id) => (id === L1 ? { sourceId: A, targetId: ROOT } : undefined),
   };
 
-  it('reads UUIDv7 times and ignores other ids', () => {
-    expect(uuidv7Time(NEW_NODE)).toBe(NEW_TIME);
-    expect(uuidv7Time('00000000-0000-4000-8000-000000000000')).toBeNull();
+  it('reads the commit time from created_at', () => {
     const [latest, created] = OPS;
-    expect(created && operationTime(created)).toBe(uuidv7Time(C));
-    expect(latest && operationTime(latest)).toBeNull();
+    expect(latest && operationTime(latest)).toBe(Date.UTC(2026, 10, 29, 10, 16, 5, 250));
+    expect(created && operationTime(created)).toBe(Date.UTC(2026, 10, 29, 10, 15, 30));
   });
 
   it('describes and resolves every kind', () => {
@@ -426,21 +434,26 @@ describe('history model', () => {
     }
   });
 
-  it('splits runs by actor and by known minute', () => {
-    const minute = 60_000;
-    const times = new Map([
-      [4, 10 * minute],
-      [3, 10 * minute + 5_000],
-      [2, 12 * minute],
-    ]);
-    const ops = [5, 4, 3, 2, 1].map((seq) => settingsOp(seq, { actor_id: seq === 1 ? ME : OTHER }));
-    const groups = groupOperations(ops, (operation) => times.get(operation.seq) ?? null);
+  it('splits runs by actor and by minute', () => {
+    const times: [number, string][] = [
+      [6, '2026-11-29T10:12:00.000000Z'],
+      [5, '2026-11-29T10:10:59.999999Z'],
+      [4, '2026-11-29T10:10:05.000000Z'],
+      [3, '2026-11-29T10:10:00.000000Z'],
+      [2, '2026-11-29T10:09:59.999999Z'],
+      [1, '2026-11-29T10:09:30.000000Z'],
+    ];
+    const ops = times.map(([seq, createdAt]) =>
+      settingsOp(seq, { actor_id: seq === 1 ? ME : OTHER, created_at: createdAt }),
+    );
+    const groups = groupOperations(ops);
     expect(groups.map((group) => group.operations.map((operation) => operation.seq))).toEqual([
+      [6],
       [5, 4, 3],
       [2],
       [1],
     ]);
-    expect(groups[0]?.time).toBe(10 * minute);
+    expect(groups[1]?.time).toBe(Date.UTC(2026, 10, 29, 10, 10, 59, 999));
   });
 
   it('remembers texts and link ends from loaded operations', () => {

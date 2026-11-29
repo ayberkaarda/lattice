@@ -36,9 +36,7 @@
                 decorative
               />
               <span class="name">{{ group.name }}</span>
-              @if (group.time !== null) {
-                <time class="time" [attr.datetime]="group.isoTime">{{ group.time }}</time>
-              }
+              <time class="time" [attr.datetime]="group.isoTime">{{ group.time }}</time>
             </div>
             <ul class="entries">
               @for (entry of group.entries; track entry.op.seq) {

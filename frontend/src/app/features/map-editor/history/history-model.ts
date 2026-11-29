@@ -15,41 +15,21 @@ export interface HistoryLookup {
   linkEnds(id: string): LinkEnds | undefined;
 }
 
-/** Operations by the same person within the same minute (when the minute is known). */
+/** Operations by the same person within the same minute. */
 export interface HistoryGroup {
   readonly key: string;
   readonly actorId: string;
-  /** Local time (ms) of the newest operation with a known time, or null. */
-  readonly time: number | null;
+  /** Commit time (epoch ms) of the newest operation of the group. */
+  readonly time: number;
   /** Newest first. */
   readonly operations: readonly CanonicalOperation[];
 }
 
 const MINUTE = 60_000;
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Creation time embedded in a UUIDv7 (the first 48 bits), or null for other ids. */
-export function uuidv7Time(id: string): number | null {
-  if (!UUID_V7.test(id)) {
-    return null;
-  }
-  return Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
-}
-
-/**
- * When an operation happened, as far as the client can tell. Canonical operations carry no
- * timestamp in the contract, so this uses the UUIDv7 of rows created by the operation; other
- * operations return null unless the caller observed them arrive.
- */
-export function operationTime(op: CanonicalOperation): number | null {
-  switch (op.kind) {
-    case 'node.create':
-      return uuidv7Time(op.payload.node_id);
-    case 'link.create':
-      return uuidv7Time(op.payload.link_id);
-    default:
-      return null;
-  }
+/** Commit time of an operation (epoch ms), from its server-assigned `created_at`. */
+export function operationTime(op: CanonicalOperation): number {
+  return Date.parse(op.created_at);
 }
 
 /** Nodes an operation touched (links count through their endpoints). */
@@ -159,30 +139,24 @@ export function describeOperation(op: CanonicalOperation, lookup: HistoryLookup)
 }
 
 /**
- * Groups newest-first operations into runs by the same actor. A run is split when two
- * operations have known times in different minutes.
+ * Groups newest-first operations into runs by the same actor within the same calendar minute
+ * of their commit time (`created_at`, server clock).
  */
-export function groupOperations(
-  operations: readonly CanonicalOperation[],
-  timeOf: (op: CanonicalOperation) => number | null,
-): HistoryGroup[] {
+export function groupOperations(operations: readonly CanonicalOperation[]): HistoryGroup[] {
   const groups: {
     key: string;
     actorId: string;
-    time: number | null;
+    time: number;
     operations: CanonicalOperation[];
   }[] = [];
   for (const op of operations) {
-    const time = timeOf(op);
+    const time = operationTime(op);
     const last = groups.at(-1);
-    const sameMinute =
-      last === undefined ||
-      time === null ||
-      last.time === null ||
-      Math.floor(time / MINUTE) === Math.floor(last.time / MINUTE);
-    if (last?.actorId === op.actor_id && sameMinute) {
+    if (
+      last?.actorId === op.actor_id &&
+      Math.floor(time / MINUTE) === Math.floor(last.time / MINUTE)
+    ) {
       last.operations.push(op);
-      last.time ??= time;
     } else {
       groups.push({ key: `g${String(op.seq)}`, actorId: op.actor_id, time, operations: [op] });
     }
