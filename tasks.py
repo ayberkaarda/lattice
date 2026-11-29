@@ -233,6 +233,44 @@ def seed(args: argparse.Namespace, env: dict[str, str]) -> None:
     run(command, seed_env)
 
 
+# The published demo credentials of backend/apps/maps/demo.py (local use only).
+DEMO_PASSWORD = "lattice-demo-password"
+DEMO_ACCOUNTS = (
+    ("owner", "demo-owner@example.com"),
+    ("editor", "demo-editor@example.com"),
+    ("viewer", "demo-viewer@example.com"),
+)
+
+
+def demo(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Start the development stack, seed the demo data and serve the app.
+
+    Seeding runs inside the backend container with the stack's own development
+    settings, so no .env is needed and the command's production refusal stays in
+    force. The Angular development server then runs in the foreground until it is
+    interrupted; the stack keeps running until `tasks.py down`.
+    """
+    run((*COMPOSE, "up", "--detach", "--wait", "--build"), env)
+    command = [*COMPOSE, "exec", "-T", "backend", "python", "manage.py", "seed_demo"]
+    if args.password:
+        command.extend(["--password", args.password])
+    run(command, env)
+    mailpit = env.get("LATTICE_MAILPIT_UI_PORT", "8025")
+    password = "the --password value" if args.password else DEMO_PASSWORD
+    print("\nLattice demo (local use only)", flush=True)
+    print("  app:      http://localhost:4200", flush=True)
+    print(f"  mailpit:  http://localhost:{mailpit}", flush=True)
+    for role, email in DEMO_ACCOUNTS:
+        print(f"  {role + ':':9} {email}", flush=True)
+    print(f"  password: {password}", flush=True)
+    print("Stop the stack with: uv run tasks.py down\n", flush=True)
+    if args.no_serve:
+        return
+    if not (FRONTEND / "node_modules").is_dir():
+        run(("npm", "ci"), env, FRONTEND)
+    run(("npm", "run", "start"), env, FRONTEND)
+
+
 def lint(_: argparse.Namespace, env: dict[str, str]) -> None:
     run_all(
         [
@@ -392,6 +430,17 @@ def build_parser() -> argparse.ArgumentParser:
         "Create demo accounts, a workspace and maps in the development database.",
     )
     seed_parser.add_argument("--password", help="password for the demo accounts")
+    demo_parser = add(
+        "demo",
+        demo,
+        "Start the development stack, seed the demo data and serve the app on port 4200.",
+    )
+    demo_parser.add_argument("--password", help="password for the demo accounts")
+    demo_parser.add_argument(
+        "--no-serve",
+        action="store_true",
+        help="only start and seed the stack; do not run the Angular development server",
+    )
     add("lint", lint, "Lint and check formatting for backend and frontend.")
     add("typecheck", typecheck, "Type-check backend, frontend and codegen.")
     add(
