@@ -20,6 +20,8 @@ from apps.accounts.locks import lock_active_sessions, lock_user
 from apps.accounts.models import RevokeReason, TokenPurpose, User
 from apps.accounts.tokens import consume_account_token, lock_token_owner, revoke_account_tokens
 from apps.realtime.revocation import RevocationReason, notify_user
+from apps.workspaces.models import Membership, Role, Workspace
+from apps.workspaces.services import LastOwner, has_other_active_owner
 from common.db import bounded_atomic
 from common.exceptions import (
     DomainAuthenticationFailed,
@@ -53,6 +55,15 @@ class WrongCurrentPassword(DomainValidationError):
 
     default_reason = Reason.INVALID_CREDENTIALS
     default_detail = "The current password is incorrect."
+
+
+class SoleActiveOwner(LastOwner):
+    """Deactivation would leave active members of a workspace without an active owner."""
+
+    default_detail = (
+        "The account is the only active owner of a workspace that has other active "
+        "members; promote another member to owner first."
+    )
 
 
 def check_password_policy(password: str, *, field: str, user: User) -> None:
@@ -208,25 +219,82 @@ def update_profile(user: User, changes: dict[str, Any]) -> User:
     return user
 
 
+def _owned_workspace_ids(user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        Membership.objects.filter(user_id=user_id, role=Role.OWNER)
+        .order_by("workspace_id")
+        .values_list("workspace_id", flat=True)
+    )
+
+
+def _lock_owned_workspaces(user_id: uuid.UUID) -> None:
+    """Lock every workspace the user owns (``FOR UPDATE``, primary-key order).
+
+    Only the workspace rows are locked (the membership filter is a subquery),
+    so map requests holding the user's membership share are not waited for.
+    """
+    list(
+        Workspace.objects.select_for_update()
+        .filter(
+            pk__in=Membership.objects.filter(user_id=user_id, role=Role.OWNER).values(
+                "workspace_id"
+            )
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def _workspaces_left_without_active_owner(user_id: uuid.UUID) -> list[str]:
+    """Slugs of owned workspaces whose other active members would lose their last active owner."""
+    stranded = []
+    for workspace_id in _owned_workspace_ids(user_id):
+        if has_other_active_owner(workspace_id, user_id):
+            continue
+        others = Membership.objects.filter(workspace_id=workspace_id, user__is_active=True)
+        if others.exclude(user_id=user_id).exists():
+            stranded.append(workspace_id)
+    return sorted(Workspace.objects.filter(pk__in=stranded).values_list("slug", flat=True))
+
+
 def deactivate_user(user_id: uuid.UUID) -> bool:
     """Deactivate an account; return ``False`` if it was already inactive.
 
-    The single supported way to deactivate a user (users are never deleted).
-    A deactivated user cannot log in, refresh or use an access token, every
+    The single supported way to deactivate a user (users are never deleted);
+    operators run it through ``manage.py deactivate_user <email>``. A
+    deactivated user cannot log in, refresh or use an access token, every
     authorization query treats them as a non-member, and their open sockets
     are closed once the change commits (``apps.realtime.revocation``).
 
-    The user row is locked first (``apps.accounts.locks``). Map writers and
-    authorized readers key-share-lock the actor's user row
-    (``apps.maps.locking``), so deactivation waits for requests in flight and
-    requests that start later see the inactive account.
+    Refused with ``LAST_OWNER`` (409, nothing changes) while the user is the
+    only active owner of a workspace that still has other active members:
+    another member must be promoted to owner first. A workspace with no other
+    active member may lose its owner, because nobody is locked out of it.
+
+    Lock order (``apps.maps.locking``): every workspace the user owns, in
+    primary-key order, then the user row. Owner changes lock the workspace
+    first as well, so the owner check here and theirs serialise. Map creation
+    holds its workspace row and then key-share-locks the actor's user row;
+    taking the user row first could deadlock with it. Map writers and
+    authorized readers key-share-lock the actor's user row, so deactivation
+    waits for requests in flight and requests that start later see the
+    inactive account.
+
+    The owned workspaces are re-read after the user lock. One that gained this
+    user as an owner after the workspace locks were taken was changed by
+    another active owner, whose own deactivation needs that workspace's lock,
+    so it is not left without an active owner.
     """
     with bounded_atomic():
+        _lock_owned_workspaces(user_id)
         locked = lock_user(user_id)
         if locked is None:
             raise DomainNotFound
         if not locked.is_active:
             return False
+        stranded = _workspaces_left_without_active_owner(locked.pk)
+        if stranded:
+            raise SoleActiveOwner(extra={"workspaces": stranded})
         locked.is_active = False
         locked.save(update_fields=["is_active"])
         notify_user(locked.pk, RevocationReason.ACCOUNT_DEACTIVATED)
