@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import importlib
 import threading
-import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -193,37 +192,22 @@ def pair() -> tuple[Workspace, User, User]:
 
 
 def test_two_owners_transferring_to_each_other_serialise(
-    pair: tuple[Workspace, User, User], monkeypatch: pytest.MonkeyPatch
+    pair: tuple[Workspace, User, User], hold: Hold
 ) -> None:
     """Both succeed one after the other; the later one hands ownership back.
 
-    The second transfer re-checks its caller under the workspace lock: the
-    first one only demoted its own caller, so the second caller is still an
-    owner and its transfer is valid. The workspace ends with one owner.
+    The second transfer waits for the first one's workspace lock, then
+    re-checks its caller: the first one only demoted its own caller, so the
+    second caller is still an owner and its transfer is valid. The workspace
+    ends with one owner, the first caller.
     """
     workspace, first, second = pair
-    real = services._lock_workspace  # noqa: SLF001
-    barrier = threading.Barrier(2)
 
-    def slow_lock(workspace_id: Any) -> Any:  # noqa: ANN401
-        locked = real(workspace_id)
-        time.sleep(0.2)
-        return locked
+    outcomes = hold.run(_transfer(workspace, first, second), _transfer(workspace, second, first))
 
-    monkeypatch.setattr(services, "_lock_workspace", slow_lock)
-
-    def transfer(actor: User, recipient: User) -> Worker:
-        def run() -> None:
-            barrier.wait(timeout=10)
-            _transfer(workspace, actor, recipient)()
-
-        return Worker(run)
-
-    workers = [transfer(first, second).start(), transfer(second, first).start()]
-
-    assert [_outcome(worker.join()) for worker in workers] == ["ok", "ok"]
+    assert outcomes == ("ok", "ok")
     roles = _roles(workspace)
-    assert sorted((roles[first.pk], roles[second.pk])) == ["editor", "owner"]
+    assert (roles[first.pk], roles[second.pk]) == ("owner", "editor")
     assert _active_owners(workspace) == 1
 
 
