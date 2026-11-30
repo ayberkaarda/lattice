@@ -1,5 +1,5 @@
-<app-dialog [title]="title">
-  <p class="copy">
+<app-dialog [title]="title" [busy]="busy()">
+  <p class="copy" appDialogDescription>
     <span i18n="@@workspaces.transfer.message"
       ><span class="name">{{ data.member.display_name }}</span> becomes an owner of
       {{ data.workspaceName }}.</span

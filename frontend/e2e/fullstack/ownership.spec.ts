@@ -35,7 +35,8 @@ test('an owner hands ownership to an editor and keeps the viewer role', async ({
     name: 'Eddie Editor',
     password: PASSWORD,
   });
-  const slug = await createWorkspace(owner, `Relay ${Date.now().toString(36)}`);
+  const workspaceName = `Relay ${Date.now().toString(36)}`;
+  const slug = await createWorkspace(owner, workspaceName);
   await addMember(owner, slug, editor, mailbox, 'editor');
 
   await signIn(page, owner.account);
@@ -56,6 +57,9 @@ test('an owner hands ownership to an editor and keeps the viewer role', async ({
     name: `Transfer ownership to ${editor.account.name}?`,
   });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAccessibleDescription(
+    `${editor.account.name} becomes an owner of ${workspaceName}. You become an editor and can no longer manage members or settings.`,
+  );
   await expect(dialog.getByRole('radio', { name: 'Editor' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
