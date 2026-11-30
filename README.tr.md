@@ -316,7 +316,7 @@ Pull request'ler ve `main`'e yapılan push'lar tek bir iş akışı, `ci`, çal�
 - **Tarayıcı:** her yerde aynı origin ve CORS yok; edge, istek başına bir stil nonce'u içeren ve satır içi betiğe izin vermeyen sıkı bir Content-Security-Policy ile HSTS, `nosniff` ve `Referrer-Policy: no-referrer` gönderir; Django API yanıtlarında `default-src 'none'` gönderir.
 - **Tedarik zinciri:** tam sürüm sabitlemeleri, kilit dosyalı kurulumlar, her pull request'te ve her gece `pip-audit` ve `npm audit`, salt okunur bir jetonla commit SHA'sıyla sabitlenmiş action'lar.
 
-Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle birlikte [docs/security-checklist.md](docs/security-checklist.md) dosyasındadır (İngilizce): 23 maddenin tamamı doğrulanmıştır. 17. madde (ham SQL), şartnamenin ifadesinin ötesindeki kısa ve testlerle sabitlenmiş bir satır kilidi, zaman aşımı ve yoklama ifadeleri listesini kabul eden [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)'e dayanarak doğrulanmış sayılır.
+Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle birlikte [docs/security-checklist.md](docs/security-checklist.md) dosyasındadır (İngilizce): 23 maddenin tamamı doğrulanmıştır; 23. maddede sürümler arası geri dönüş prosedürü test edilmemiş, gözden geçirilmiştir (bkz. [Bilinen sınırlamalar](#bilinen-sınırlamalar)). 17. madde (ham SQL), şartnamenin ifadesinin ötesindeki kısa ve testlerle sabitlenmiş bir satır kilidi, zaman aşımı ve yoklama ifadeleri listesini kabul eden [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)'e dayanarak doğrulanmış sayılır.
 
 ## Proje durumu
 
@@ -335,6 +335,7 @@ Proje tamamlanmıştır: planın bütün fazları bitti. Üretim ortamı, yedekl
 
 ### Bilinen sınırlamalar
 
+- **Sürümler arası geri dönüş test edilmedi:** yedekleme, geri yükleme ve tam tur CI'da test edilir, ama şimdiye kadar tek bir sürüm olduğu için iki gerçek şema sürümü arasında geri dönüş denenmedi; [docs/operations.md](docs/operations.md) dosyasındaki prosedür gözden geçirilmiştir, test edilmemiştir.
 - **Tek sunuculu üretim:** `compose.prod.yaml` tek bir ana makinede tek PostgreSQL ve tek Redis çalıştırır; çoğaltma (replication), otomatik yük devretme ya da kesintisiz dağıtım yoktur. Yedekleri operatör alır (`uv run tasks.py backup`, elle ya da cron ile); saklama süresi ve ana makine dışına kopyalama da operatörün işidir. Bkz. [docs/operations.md](docs/operations.md).
 - **Hesap devre dışı bırakma:** kullanıcının kendi hesabını devre dışı bırakabileceği bir yol ve bunun için bir arayüz yoktur; operatörler `deactivate_user` yönetim komutunu kullanır. Komut, başka etkin üyeleri olan bir çalışma alanını etkin bir sahip olmadan bırakmayı reddeder.
 - **Sahipliğin devri:** sahipliği tek adımda devretme yoktur. Bir sahip, üyeler sayfasından başka bir üyeyi sahip yapar, ardından sahiplikten çekilir ya da çalışma alanından ayrılır.

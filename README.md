@@ -316,7 +316,7 @@ Pull requests and pushes to `main` run one workflow, `ci`, whose jobs are: `back
 - **Browser:** same origin everywhere and no CORS; the edge sends a strict Content-Security-Policy with a per-request style nonce and no inline script, plus HSTS, `nosniff` and `Referrer-Policy: no-referrer`; Django sends `default-src 'none'` on API responses.
 - **Supply chain:** exact version pins, locked installs, `pip-audit` and `npm audit` on every pull request and nightly, actions pinned by commit SHA with a read-only token.
 
-The status of every item of the security checklist, with the tests that prove it, is in [docs/security-checklist.md](docs/security-checklist.md): all 23 items are verified. Item 17 (raw SQL) is verified on the strength of [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md), which accepts a short, test-pinned list of row-lock, timeout and probe statements beyond the specification's wording.
+The status of every item of the security checklist, with the tests that prove it, is in [docs/security-checklist.md](docs/security-checklist.md): all 23 items are verified; for item 23 the rollback procedure across releases is reviewed rather than tested (see [Known limitations](#known-limitations)). Item 17 (raw SQL) is verified on the strength of [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md), which accepts a short, test-pinned list of row-lock, timeout and probe statements beyond the specification's wording.
 
 ## Project status
 
@@ -335,6 +335,7 @@ The project is complete: every phase of the plan is done. The production stack, 
 
 ### Known limitations
 
+- **Rollback across releases is untested:** backup, restore and the round trip are tested in CI, but with only one release so far, a rollback across two real schema versions has not been exercised; the procedure in [docs/operations.md](docs/operations.md) is reviewed, not tested.
 - **Single-host production:** `compose.prod.yaml` runs one PostgreSQL and one Redis on one host, with no replication, automatic failover or zero-downtime deploy. Backups are taken by the operator (`uv run tasks.py backup`, by hand or from cron); retention and off-host copies are the operator's job. See [docs/operations.md](docs/operations.md).
 - **Account deactivation:** there is no self-service account deactivation and no UI for it; operators use the `deactivate_user` management command, which refuses to leave a workspace with other active members without an active owner.
 - **Ownership handover:** there is no one-step transfer of ownership. An owner makes another member an owner from the members page and then steps down or leaves.
