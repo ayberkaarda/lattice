@@ -83,6 +83,7 @@ List endpoints use keyset pagination: `?cursor=` (opaque), `?page_size=` (defaul
 | Rename workspace | yes | no | no |
 | Delete workspace | yes | no | no |
 | Manage members (invite, revoke invitation, change a role, remove another member) | yes | no | no |
+| Transfer ownership | yes | no | no |
 | Leave workspace (remove self) | yes | yes | yes |
 
 - **Invitation flow.** An owner invites an email address as `editor` or `viewer` (`POST /api/v1/workspaces/{slug}/invitations/`). The request does the same work whether or not the address has an account. A newer invitation for the same address replaces the open one. The email task creates the token (so a raw token never passes through the broker), stores only its hash, and mails a link built from `LATTICE_FRONTEND_URL`; invitations expire after 7 days. The invitee, logged in, posts the token to `POST /api/v1/invitations/accept/`. Acceptance locks the workspace and the invitation, and requires that the invitation is pending, unexpired, addressed to the caller's email, and issued by someone who is still an active owner; then it creates the membership and marks the invitation used in one transaction. These failures all look the same (`INVALID_TOKEN`). An existing member is never upgraded (`ALREADY_MEMBER`), and a retry by the user who accepted returns the existing membership. Owners are appointed afterwards by changing a member's role.
@@ -139,6 +140,8 @@ A request is identified by `(map, actor, client_id, client_seq)` and a hash of i
 ### Deletion, restoration, and ownership
 
 Deletion is soft. `node.delete` marks the live subtree and every live link touching it with its own `seq`. Restoration (only through undo and redo) revives exactly the rows carrying that marker, places the subtree root after its recorded sibling (first if that is gone), and leaves links whose endpoint is gone or whose directed pair is taken deleted (reported as skipped). Each restore revives only links carrying its own deletion marker, so when two users delete the two ends of a link and undo separately, the second undo does not revive the link the first one skipped. A restore's inverse, and the inverse of a create, delete the subtree again, but only if the live subtree and live incident links are exactly the rows that operation brought to life; anything added since gives `SUBTREE_CHANGED`, so undo never removes another member's work.
+
+Ownership changes hands in one step through `POST /api/v1/workspaces/{slug}/ownership-transfer/` with `user_id` and an optional `own_role` (`editor`, the default, or `viewer`). An active owner of a live workspace names another active member; the service locks the workspace, re-checks the caller's role, promotes the recipient and then demotes the caller in one transaction, so the deferred last-owner trigger sees an owner at commit. A recipient who is already an owner is accepted. A non-member recipient is 404, an inactive one 409 `INACTIVE_USER`, and a self-transfer or `own_role: owner` 422 `INVALID_PAYLOAD`. The service locks the workspace, then the caller's membership (re-checking the owner role), then the recipient's. The caller does not leave, and both users' sockets are revoked after commit. The response holds `owner` and `previous_owner`. See ADR 0019.
 
 ### Undo and redo from the log
 
@@ -205,6 +208,7 @@ All paths are under `/api/v1/`; the authoritative description is `contracts/open
 | `GET`, `PATCH`, `DELETE workspaces/{slug}/` | Read, rename, delete |
 | `GET workspaces/{slug}/members/` | List members |
 | `PATCH`, `DELETE workspaces/{slug}/members/{user_id}/` | Change a role, remove a member or leave |
+| `POST workspaces/{slug}/ownership-transfer/` | Make another active member an owner and demote the caller (owners) |
 | `GET`, `POST workspaces/{slug}/invitations/` | List, send invitations |
 | `DELETE workspaces/{slug}/invitations/{invitation_id}/` | Revoke an invitation |
 | `POST invitations/accept/` | Accept an invitation |
