@@ -135,6 +135,20 @@ def run(
         raise TaskError(f"exit code {code}: {printable}{location}")
 
 
+def run_status(
+    command: Sequence[str], env: dict[str, str], *, stdin: IO[bytes] | None = None
+) -> int:
+    """Like run, but return the exit status instead of raising on a failure."""
+    try:
+        run(command, env, stdin=stdin)
+    except TaskError as error:
+        status = str(error).removeprefix("exit code ").split(":", 1)[0]
+        if not status.lstrip("-").isdigit():
+            raise
+        return int(status)
+    return 0
+
+
 def capture(command: Sequence[str], env: dict[str, str], stdin: bytes = b"") -> str:
     """Run a command without echoing it and return its standard output."""
     executable = shutil.which(command[0], path=env.get("PATH"))
@@ -445,48 +459,78 @@ fi
 """
 # Runs before any service is stopped: the name is usable, the dump readable.
 PG_PREFLIGHT = NAME_CHECK + PG_LIST
-# 1. Restore into a staging database in one transaction. A broken dump fails
-#    here; the staging copy is dropped and the live database is untouched.
+# 1. Restore into a staging database of this invocation only
+#    (<name>_restore_<UTC time>; createdb refuses a name that exists), in one
+#    transaction. On failure only that copy is dropped; the live database is
+#    untouched.
 # 2. Swap in ONE transaction: close the live database to connections, rename it
-#    to <name>_pre_<UTC time> and the staging copy to <name>. All of it commits
-#    or none of it does, so the live name is never missing or closed. Earlier
-#    recovery copies are never dropped. psql quotes every name (:"v" for
-#    identifiers, :'v' for literals); nothing is pasted into SQL text.
+#    to <name>_pre_<UTC time> and the staging copy to <name>. Recovery copies
+#    are never dropped. psql quotes every name (:"v" identifiers, :'v' literals).
+# 3. If the swap reports an error, the COMMIT may still have happened (the
+#    connection or its answer was lost). A fresh connection then looks up the
+#    staging copy by OID: renamed to <name> means swapped, still under its
+#    staging name means not swapped, no answer means unknown.
+# Exit status: 0 restored, RESTORE_UNCHANGED (3) live database unchanged,
+# RESTORE_UNKNOWN (4) outcome unknown, 2 unsupported name.
+RESTORE_UNCHANGED = 3
+RESTORE_UNKNOWN = 4
 PG_RESTORE = (
-    "set -eu\n"
+    "set -u\n"
     + NAME_CHECK
-    + """db="$POSTGRES_DB"
-staging="${db}_restore"
-previous="${db}_pre_$(date -u +%Y%m%d%H%M%S)"
+    # Raw string: the backslashes belong to the shell and to psql.
+    + r"""db="$POSTGRES_DB"
+stamp="$(date -u +%Y%m%d%H%M%S)"
+staging="${db}_restore_${stamp}"
+previous="${db}_pre_${stamp}"
 export PGUSER="$POSTGRES_USER"
-swapped=no
-finish() {
-  status=$?
-  if [ "$status" -ne 0 ] && [ "$swapped" = no ]; then
-    dropdb --if-exists --force -- "$staging" > /dev/null 2>&1 || true
-    echo "restore: FAILED before the swap; the live database $db is unchanged" >&2
-  fi
+q() {
+  psql --no-psqlrc -v ON_ERROR_STOP=1 --quiet --tuples-only --no-align --dbname postgres \
+    -v db="$db" -v staging="$staging" -v previous="$previous" "$@"
 }
-trap finish EXIT
-dropdb --if-exists --force -- "$staging"
-createdb -- "$staging"
-pg_restore --dbname "$staging" --no-owner --no-privileges --single-transaction --exit-on-error
-psql --no-psqlrc -v ON_ERROR_STOP=1 --quiet --tuples-only --no-align --dbname postgres \\
-  -v db="$db" -v staging="$staging" -v previous="$previous" <<'SQL'
-SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') AS live \\gset
+unchanged() {
+  echo "restore: FAILED before the swap; the live database $db is unchanged" >&2
+  exit 3
+}
+drop_staging() {
+  dropdb --force -- "$staging" || echo "restore: drop the staging copy $staging by hand" >&2
+}
+createdb -- "$staging" || unchanged
+pg_restore --dbname "$staging" --no-owner --no-privileges --single-transaction --exit-on-error \
+  || { drop_staging; unchanged; }
+oid="$(q <<'SQL'
+SELECT oid FROM pg_database WHERE datname = :'staging';
+SQL
+)" || { drop_staging; unchanged; }
+if ! q <<'SQL'
+SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') AS live \gset
 BEGIN;
-\\if :live
+\if :live
 ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS false;
 SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
-  WHERE datname = :'db' AND pid <> pg_backend_pid() \\g /dev/null
+  WHERE datname = :'db' AND pid <> pg_backend_pid() \g /dev/null
 ALTER DATABASE :"db" RENAME TO :"previous";
-\\endif
+\endif
 ALTER DATABASE :"staging" RENAME TO :"db";
 COMMIT;
 SQL
-swapped=yes
+then
+  now="$(q -v oid="$oid" <<'SQL'
+SELECT datname FROM pg_database WHERE oid = :'oid';
+SQL
+)" || now=""
+  if [ "$now" = "$db" ]; then
+    echo "restore: the swap committed although psql reported an error" >&2
+  elif [ "$now" = "$staging" ]; then
+    drop_staging
+    unchanged
+  else
+    echo "restore: UNKNOWN whether the swap committed (staging OID $oid);" \
+      "check pg_database by hand and do not start the application" >&2
+    exit 4
+  fi
+fi
 echo "restore: $db replaced; the replaced database is $previous (connections disabled)"
-psql --no-psqlrc --quiet --tuples-only --no-align --dbname postgres -v db="$db" <<'SQL' || true
+q <<'SQL' || true
 SELECT 'restore: recovery copies kept: ' || string_agg(datname, ' ' ORDER BY datname)
   FROM pg_database WHERE starts_with(datname, :'db' || '_pre_');
 SQL
@@ -625,15 +669,23 @@ def restore_database(stack: Stack, dump: Path, *, start: bool = False) -> None:
     start_command = " ".join((*stack.compose, "up", "--detach", "--wait", *stopped))
     if stopped:
         run((*stack.compose, "stop", *stopped), env)
-    try:
-        with dump.open("rb") as handle:
-            run(stack.exec_db(PG_RESTORE), env, stdin=handle)
-    except TaskError as error:
+    with dump.open("rb") as handle:
+        status = run_status(stack.exec_db(PG_RESTORE), env, stdin=handle)
+    if status in (2, RESTORE_UNCHANGED):
         raise TaskError(
-            f"{error}\nrestore failed before the swap: the live database is unchanged "
-            f"(the swap is one transaction). Stopped services stay stopped; start "
-            f"them with: {start_command}"
-        ) from None
+            "restore failed before the swap: the live database is unchanged. Stopped "
+            f"services stay stopped; start them with: {start_command}"
+        )
+    if status != 0:
+        # The script's own "unknown", or the exec stream itself broke.
+        databases = " ".join(
+            (*stack.compose, "exec", "db", "psql", "-U", "<user>", "-l")
+        )
+        raise TaskError(
+            f"UNKNOWN whether the restored database is live (exit {status}); do not "
+            "start the application. Look up the current database names in "
+            f"pg_database ({databases}), then flush Redis and start: {start_command}"
+        )
     # Throttles, tickets, presence and queued tasks describe the replaced state.
     if "redis" in running:
         try:
@@ -646,7 +698,16 @@ def restore_database(stack: Stack, dump: Path, *, start: bool = False) -> None:
     if not stopped:
         return
     if start:
-        run((*stack.compose, "up", "--detach", "--wait", *stopped), env)
+        try:
+            run((*stack.compose, "up", "--detach", "--wait", *stopped), env)
+        except TaskError as error:
+            up = [name for name in stopped if name in running_services(stack)]
+            down = [name for name in stopped if name not in up]
+            raise TaskError(
+                f"{error}\nthe database was restored, but starting failed; "
+                f"running: {', '.join(up) or 'none'}; "
+                f"not running: {', '.join(down) or 'none'}"
+            ) from None
     else:
         print(
             f"restore done; the application is stopped. Start it with:\n  {start_command}"

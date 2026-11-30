@@ -100,7 +100,7 @@ def test_database_commands_run_inside_the_db_container_without_credentials(
 def test_restore_swaps_the_databases_in_one_transaction_and_keeps_the_previous_one() -> None:
     script = tasks.PG_RESTORE
 
-    assert script.startswith("set -eu\n")
+    assert script.startswith("set -u\n")
     assert script.index('createdb -- "$staging"') < script.index("pg_restore")
     assert "--single-transaction --exit-on-error" in script
     # Disabling connections and both renames commit together or not at all.
@@ -113,7 +113,22 @@ def test_restore_swaps_the_databases_in_one_transaction_and_keeps_the_previous_o
     dropped = [line for line in script.splitlines() if "dropdb" in line]
     assert dropped
     assert all("previous" not in line for line in dropped)
-    assert "_pre_$(date -u +%Y%m%d%H%M%S)" in script
+    assert 'previous="${db}_pre_${stamp}"' in script
+
+
+def test_each_restore_has_its_own_staging_database_and_drops_only_that_one() -> None:
+    script = tasks.PG_RESTORE
+
+    assert 'staging="${db}_restore_${stamp}"' in script
+    # createdb refuses an existing name; nothing is dropped beforehand.
+    assert "--if-exists" not in script
+    assert 'createdb -- "$staging" || unchanged' in script
+    # The only drop is of this invocation's staging copy (behaviour is tested
+    # with stub tools in test_tasks_restore_script.py).
+    dropped = [line.strip() for line in script.splitlines() if "dropdb" in line]
+    assert dropped == [
+        'dropdb --force -- "$staging" || echo "restore: drop the staging copy $staging by hand" >&2'
+    ]
 
 
 def test_database_names_are_quoted_by_psql_never_pasted_into_sql() -> None:
@@ -122,7 +137,7 @@ def test_database_names_are_quoted_by_psql_never_pasted_into_sql() -> None:
     assert "'$db'" not in script
     assert '\\"$db\\"' not in script
     assert ":'db'" in script
-    assert "dropdb --if-exists --force -- " in script
+    assert 'dropdb --force -- "$staging"' in script
 
 
 @pytest.mark.parametrize("script", ["PG_RESTORE", "PG_PREFLIGHT"])
@@ -133,12 +148,18 @@ def test_scripts_validate_the_database_name_first(script: str) -> None:
 
 
 class _Docker:
-    """Records commands; fails the one whose text contains ``fail_on``."""
+    """Records commands.
+
+    ``fail_on``: run() raises for the command containing it. ``codes``: exit
+    status that run_status() returns per command fragment (default 0).
+    ``running``: output of each ``compose ps`` in turn (the last one repeats).
+    """
 
     def __init__(self, running: str = "backend\nworker\nbeat\nredis\nedge\ndb\n") -> None:
         self.commands: list[str] = []
-        self.running = running
+        self.running = [running]
         self.fail_on = ""
+        self.codes: dict[str, int] = {}
 
     def run(self, command: tuple[str, ...], *_: object, **__: object) -> None:
         text = " ".join(command)
@@ -147,9 +168,14 @@ class _Docker:
             message = f"exit code 1: {text[:40]}"
             raise tasks.TaskError(message)
 
+    def run_status(self, command: tuple[str, ...], *_: object, **__: object) -> int:
+        text = " ".join(command)
+        self.commands.append(text)
+        return next((code for part, code in self.codes.items() if part in text), 0)
+
     def capture(self, command: tuple[str, ...], *_: object, **__: object) -> str:
         self.commands.append(" ".join(command))
-        return self.running
+        return self.running.pop(0) if len(self.running) > 1 else self.running[0]
 
     def index(self, fragment: str) -> int:
         return next(i for i, text in enumerate(self.commands) if fragment in text)
@@ -162,6 +188,7 @@ class _Docker:
 def docker(monkeypatch: pytest.MonkeyPatch) -> _Docker:
     fake = _Docker()
     monkeypatch.setattr(tasks, "run", fake.run)
+    monkeypatch.setattr(tasks, "run_status", fake.run_status)
     monkeypatch.setattr(tasks, "capture", fake.capture)
     return fake
 
@@ -189,7 +216,7 @@ def test_restore_checks_name_and_dump_before_stopping_anything(
 def test_a_failed_restore_keeps_the_live_database_and_leaves_services_stopped(
     docker: _Docker, dump: Path, tmp_path: Path
 ) -> None:
-    docker.fail_on = tasks.PG_RESTORE
+    docker.codes[tasks.PG_RESTORE] = tasks.RESTORE_UNCHANGED
 
     with pytest.raises(tasks.TaskError) as caught:
         tasks.restore_database(_stack(tmp_path), dump, start=True)
@@ -234,12 +261,55 @@ def test_restore_starts_nothing_by_default_and_names_the_next_command(
 def test_restore_with_start_restarts_only_what_was_running(
     docker: _Docker, dump: Path, tmp_path: Path
 ) -> None:
-    docker.running = "worker\nredis\ndb\n"
+    docker.running = ["worker\nredis\ndb\n"]
 
     tasks.restore_database(_stack(tmp_path), dump, start=True)
 
     assert docker.has(" stop worker")
     assert docker.commands[-1].endswith("up --detach --wait worker")
+
+
+def test_an_unknown_swap_outcome_flushes_nothing_and_says_do_not_start(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    # Any other status, e.g. the docker exec stream broke during the swap.
+    docker.codes[tasks.PG_RESTORE] = tasks.RESTORE_UNKNOWN
+
+    with pytest.raises(tasks.TaskError) as caught:
+        tasks.restore_database(_stack(tmp_path), dump, start=True)
+
+    message = str(caught.value)
+    assert "UNKNOWN whether the restored database is live" in message
+    assert "do not start" in message
+    assert "pg_database" in message
+    assert not docker.has("FLUSHALL")
+    assert not docker.has(" up ")
+
+
+def test_a_broken_exec_stream_is_treated_as_unknown(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    docker.codes[tasks.PG_RESTORE] = 255
+
+    with pytest.raises(tasks.TaskError, match="UNKNOWN"):
+        tasks.restore_database(_stack(tmp_path), dump)
+
+    assert not docker.has("FLUSHALL")
+
+
+def test_a_partial_start_reports_exactly_which_services_run(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    docker.running = ["backend\nworker\nbeat\nredis\ndb\n", "backend\nredis\ndb\n"]
+    docker.fail_on = "up --detach --wait backend worker beat"
+
+    with pytest.raises(tasks.TaskError) as caught:
+        tasks.restore_database(_stack(tmp_path), dump, start=True)
+
+    message = str(caught.value)
+    assert "the database was restored" in message
+    assert "running: backend" in message
+    assert "not running: worker, beat" in message
 
 
 def test_the_restore_target_passes_start_through(

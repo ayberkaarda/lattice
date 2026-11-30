@@ -135,14 +135,21 @@ Without `--yes` the target refuses and changes nothing. With it:
    63-byte limit. The dump must have a valid header and must list with `pg_restore --list`.
 2. `backend`, `worker` and `beat` are stopped if they are running. The edge stays up and
    answers 502 meanwhile.
-3. The dump is restored into a staging database `<name>_restore` in a single transaction. If
-   this fails (for example, a dump whose last data block is cut off), the staging copy is
-   dropped and the live database is untouched.
+3. The dump is restored into a staging database that belongs to this run only,
+   `<name>_restore_<UTC time>`, in a single transaction. If that name already exists, the
+   restore stops and drops nothing. If the restore fails (for example, a dump whose last data
+   block is cut off), only this run's staging copy is dropped, and the live database is
+   untouched.
 4. The swap runs in one transaction. The live database is closed to connections and renamed
    to `<name>_pre_<UTC time>`, and the staging copy is renamed to `<name>`. All of it commits
    or none of it does. There is never a state in which `<name>` is missing or closed. Earlier
    recovery copies are never dropped, and the script prints the ones it keeps. Every name
    reaches SQL through psql's quoting (`:"name"`, `:'name'`), never as pasted text.
+   If psql reports an error, the COMMIT may still have gone through: the connection, or the
+   answer to the COMMIT, can be lost after the commit. So the script connects again and looks
+   the staging copy up by its OID. If it is now named `<name>`, the swap happened. If it still
+   has its staging name, the swap did not happen. If there is no answer, the outcome is
+   unknown.
 5. Redis is flushed, because its tickets, presence, throttles and queued tasks describe the
    replaced state.
 6. The services stay stopped unless `--start` is given, and the target prints the command
@@ -150,10 +157,18 @@ Without `--yes` the target refuses and changes nothing. With it:
    the previous release before anything runs. Starting the current release would also start
    its `migrate` dependency against the restored database.
 
-On any failure the services stay stopped and the message says which database is live:
+On a failure, the message says which database is live:
 
-- the restore failed before the swap: the live database is unchanged;
-- the database was restored, but Redis was not flushed: flush Redis before starting.
+- **the restore failed before the swap:** the live database is unchanged, and the services
+  stay stopped;
+- **UNKNOWN whether the restored database is live:** this covers a swap whose outcome could
+  not be checked, and a `docker compose exec` stream that broke. Do not start the
+  application. List the databases (`psql -l` in the `db` container). Then either flush Redis
+  and start the release, or rename the databases back;
+- **the database was restored, but Redis was not flushed:** flush Redis before starting;
+- **the database was restored, but starting failed** (`--start` only): the message lists
+  exactly which services are running and which are not. Some services can be running at
+  that point.
 
 To undo a restore, rename the databases back (`ALTER DATABASE ... RENAME`) and run
 `ALTER DATABASE <copy> WITH ALLOW_CONNECTIONS true`. Recovery copies use disk space until you
@@ -179,10 +194,19 @@ stack:
    staging restore must fail, and the fingerprint must stay unchanged.
 6. Start the stack, log in through the edge, and require the same map snapshots as before.
 
-The failure handling of each step (preflight, staging restore, Redis flush, starting or not
-starting) is covered by unit tests with a fake docker (`backend/tests/test_tasks_release.py`).
-The behaviour of the swap transaction was checked by hand against PostgreSQL 19: a failing
-statement inside it rolls both renames back.
+Unit tests with a fake docker (`backend/tests/test_tasks_release.py`) cover how the target
+handles each outcome: preflight, unchanged, unknown, Redis flush, a full start and a partial
+start. The restore script itself runs in a real POSIX shell against stub tools
+(`backend/tests/test_tasks_restore_script.py`), with these cases:
+
+- a staging name that is already taken;
+- a broken dump;
+- a swap error after a commit (the answer was lost);
+- a swap error without a commit;
+- a check that could not be made (unknown).
+
+The swap transaction was checked by hand against PostgreSQL 19: a failing statement inside
+it rolls both renames back.
 
 **Not tested:** a rollback across two real releases with different schemas. The repository
 has a single release so far, so no CI job builds two image tags and runs the procedure below
