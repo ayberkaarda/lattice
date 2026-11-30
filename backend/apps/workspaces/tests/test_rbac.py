@@ -21,6 +21,7 @@ from apps.workspaces.tests.helpers import (
     invitations_url,
     member_url,
     members_url,
+    transfer_url,
     workspace_url,
 )
 
@@ -37,8 +38,9 @@ ROLES = ("owner", "editor", "viewer", "non_member", "anonymous")
 class Case:
     """One endpoint and method with the expected status per role.
 
-    ``url`` may contain ``{subject}`` (another member), ``{self}`` (the actor)
-    and ``{invitation}`` (a pending invitation of the workspace).
+    ``url`` and string values of ``body`` may contain ``{subject}`` (another
+    member), ``{self}`` (the actor) and ``{invitation}`` (a pending invitation
+    of the workspace).
     """
 
     name: str
@@ -49,8 +51,21 @@ class Case:
 
     def resolve(self, world: World, role: str) -> str:
         """Fill the URL template for ``role``."""
+        return self._fill(self.url, world, role)
+
+    def resolve_body(self, world: World, role: str) -> dict[str, Any] | None:
+        """Fill the body templates for ``role``."""
+        if self.body is None:
+            return None
+        return {
+            key: self._fill(value, world, role) if isinstance(value, str) else value
+            for key, value in self.body.items()
+        }
+
+    @staticmethod
+    def _fill(template: str, world: World, role: str) -> str:
         actor = world.actor(role) or world.subject
-        return self.url.format(
+        return template.format(
             subject=world.subject.pk, self=actor.pk, invitation=world.invitation.pk
         )
 
@@ -81,6 +96,13 @@ CASES = [
     Case("change role", "patch", ACME + "members/{subject}/", _owner_only(200), {"role": "editor"}),
     Case("remove member", "delete", ACME + "members/{subject}/", _owner_only(204)),
     Case("leave workspace", "delete", ACME + "members/{self}/", _members_only(204)),
+    Case(
+        "transfer ownership",
+        "post",
+        ACME + "ownership-transfer/",
+        _owner_only(200),
+        {"user_id": "{subject}"},
+    ),
     Case("list invitations", "get", invitations_url("acme"), _owner_only(200)),
     Case(
         "invite",
@@ -108,7 +130,7 @@ def test_role_action_matrix(
 
     with django_capture_on_commit_callbacks(execute=True):
         response = getattr(api_client, case.method)(
-            case.resolve(world, role), case.body, **credentials
+            case.resolve(world, role), case.resolve_body(world, role), **credentials
         )
 
     expected = case.expected[role]
@@ -138,6 +160,7 @@ INVALID_BODIES = [
     ("patch", workspace_url("acme"), {"name": ""}),
     ("patch", member_url("acme", "not-a-uuid"), {"role": "king"}),
     ("post", invitations_url("acme"), {"email": "bad", "role": "owner"}),
+    ("post", transfer_url("acme"), {"user_id": "bad", "own_role": "owner"}),
 ]
 
 
@@ -162,6 +185,7 @@ def test_role_is_checked_before_the_body_is_validated(
         ("patch", workspace_url("acme"), {"name": ""}),
         ("patch", member_url("acme", "not-a-uuid"), {"role": "king"}),
         ("post", invitations_url("acme"), {"email": "bad", "role": "owner"}),
+        ("post", transfer_url("acme"), {"user_id": "bad", "own_role": "owner"}),
         ("delete", invitation_url("acme", "not-a-uuid"), None),
     ],
 )

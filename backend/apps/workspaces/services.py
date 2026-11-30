@@ -77,6 +77,13 @@ class AlreadyMember(DomainConflict):
     default_detail = "This person is already a member of the workspace."
 
 
+class InactiveUser(DomainConflict):
+    """The member's account is deactivated, so it cannot take on the change."""
+
+    default_reason = Reason.INACTIVE_USER
+    default_detail = "This person's account is deactivated."
+
+
 class InvalidInvitation(DomainValidationError):
     """The invitation token cannot be used by the caller.
 
@@ -228,6 +235,62 @@ def change_member_role(
         target.save(update_fields=["role"])
         notify_user(target.user_id, RevocationReason.MEMBERSHIP_CHANGED)
     return target
+
+
+@dataclass(frozen=True, slots=True)
+class Transfer:
+    """Outcome of an ownership transfer: the new owner and the caller's new membership."""
+
+    owner: Membership
+    previous_owner: Membership
+
+
+def transfer_ownership(
+    *, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID, own_role: Role
+) -> Transfer:
+    """Make another member an owner and step down to ``own_role`` in one transaction.
+
+    The caller must be an owner (re-checked under the workspace lock) and
+    ``own_role`` editor or viewer; the caller stays a member (leaving is a
+    separate action). The recipient must be another member with an active
+    account; one who already owns the workspace is accepted and the caller
+    still steps down. Because the recipient is an active owner when the
+    caller is demoted, the workspace never loses its last active owner.
+
+    Lock order (``apps.maps.locking``): the workspace row, then the caller's
+    membership, then the recipient's. Every other writer of these rows holds
+    the workspace lock first, and map requests hold at most one membership
+    share, so the order between the two memberships cannot deadlock. Waits
+    (bounded) for map requests that hold either membership share. Both users'
+    sockets re-read their authorization once the transfer commits.
+    """
+    if own_role == Role.OWNER:
+        raise DomainValidationError(errors={"own_role": ["Choose editor or viewer."]})
+    if user_id == actor.pk:
+        raise DomainValidationError(errors={"user_id": ["Choose another member."]})
+    with bounded_atomic():
+        workspace = _lock_workspace(workspace_id)
+        previous = _locked_role(workspace, actor, Action.MANAGE_MEMBERS)
+        recipient = (
+            Membership.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(workspace=workspace, user_id=user_id)
+            .first()
+        )
+        if recipient is None:
+            raise DomainNotFound
+        # Every deactivation locks the recipient's workspaces first, so this
+        # answer holds until commit.
+        if not recipient.user.is_active:
+            raise InactiveUser
+        if recipient.role != Role.OWNER:
+            recipient.role = Role.OWNER
+            recipient.save(update_fields=["role"])
+        previous.role = own_role
+        previous.save(update_fields=["role"])
+        previous.user = actor
+        notify_users([actor.pk, recipient.user_id], RevocationReason.MEMBERSHIP_CHANGED)
+    return Transfer(owner=recipient, previous_owner=previous)
 
 
 def remove_member(*, workspace_id: uuid.UUID, actor: User, user_id: uuid.UUID) -> None:

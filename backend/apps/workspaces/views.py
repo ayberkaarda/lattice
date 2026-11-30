@@ -23,6 +23,7 @@ from apps.accounts.authentication import request_user
 from apps.accounts.permissions import IsEmailVerified
 from apps.accounts.throttles import InvitationThrottle
 from apps.workspaces import selectors, serializers, services
+from apps.workspaces.models import Role
 from apps.workspaces.permissions import Action, require
 from apps.workspaces.throttles import InvitationAcceptThrottle
 from common.openapi import problems
@@ -251,6 +252,40 @@ class MemberDetailView(PrivateMixin, APIView):
         require(membership.role, Action.LEAVE if target_id == user.pk else Action.MANAGE_MEMBERS)
         services.remove_member(workspace_id=membership.workspace_id, actor=user, user_id=target_id)
         return Response(status=HTTPStatus.NO_CONTENT)
+
+
+class OwnershipTransferView(PrivateMixin, APIView):
+    """Hand ownership to another member and step down in one step."""
+
+    @extend_schema(
+        tags=MEMBER_TAGS,
+        operation_id="members_transfer_ownership",
+        parameters=[SLUG_PARAMETER],
+        request=serializers.OwnershipTransferSerializer,
+        responses={
+            200: serializers.OwnershipTransferResultSerializer,
+            **problems(400, 401, 403, 404, 409, 415, 422, 503),
+        },
+        description=(
+            "Owners only. Makes another member an owner and changes the caller's role to "
+            "own_role (editor by default, or viewer) in one transaction; the caller stays a "
+            "member. A recipient who already owns the workspace is accepted. Refused with "
+            "INVALID_PAYLOAD for the caller themselves, NOT_FOUND for a non-member and "
+            "INACTIVE_USER for a deactivated account."
+        ),
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        """Transfer ownership."""
+        membership = _member(request, slug, Action.MANAGE_MEMBERS)
+        data = serializers.OwnershipTransferSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = services.transfer_ownership(
+            workspace_id=membership.workspace_id,
+            actor=request_user(request),
+            user_id=data.validated_data["user_id"],
+            own_role=Role(data.validated_data["own_role"]),
+        )
+        return Response(serializers.OwnershipTransferResultSerializer(result).data)
 
 
 # ---------------------------------------------------------------- invitations

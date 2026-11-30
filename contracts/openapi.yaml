@@ -2410,6 +2410,86 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/workspaces/{slug}/ownership-transfer/:
+    post:
+      operationId: members_transfer_ownership
+      description: Owners only. Makes another member an owner and changes the caller's
+        role to own_role (editor by default, or viewer) in one transaction; the caller
+        stays a member. A recipient who already owns the workspace is accepted. Refused
+        with INVALID_PAYLOAD for the caller themselves, NOT_FOUND for a non-member
+        and INACTIVE_USER for a deactivated account.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        description: Workspace slug.
+        required: true
+      tags:
+      - members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnershipTransferRequest'
+        required: true
+      security:
+      - accessToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransferResult'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
 components:
   schemas:
     AccessToken:
@@ -4396,6 +4476,41 @@ components:
       - $ref: '#/components/schemas/LinkDeleteSubmission'
       - $ref: '#/components/schemas/MapUpdateSettingsSubmission'
       title: OperationSubmissionBody
+    OwnershipTransferRequest:
+      type: object
+      description: 'Who becomes an owner, and the role the caller keeps: editor or
+        viewer, never owner.'
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: The member who becomes an owner.
+        own_role:
+          allOf:
+          - $ref: '#/components/schemas/InvitationRole'
+          default: editor
+          description: |-
+            The caller's role after the transfer.
+
+            * `editor` - Editor
+            * `viewer` - Viewer
+      required:
+      - user_id
+    OwnershipTransferResult:
+      type: object
+      description: Both memberships after an ownership transfer.
+      properties:
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/Member'
+          readOnly: true
+        previous_owner:
+          allOf:
+          - $ref: '#/components/schemas/Member'
+          readOnly: true
+      required:
+      - owner
+      - previous_owner
     PaginatedInvitationList:
       type: object
       required:
@@ -4601,6 +4716,7 @@ components:
       - IDEMPOTENCY_MISMATCH
       - LAST_OWNER
       - ALREADY_MEMBER
+      - INACTIVE_USER
       - NOT_FOUND
       - NOTHING_TO_UNDO
       - NODE_DELETED
@@ -4634,6 +4750,7 @@ components:
         * `IDEMPOTENCY_MISMATCH` - IDEMPOTENCY_MISMATCH
         * `LAST_OWNER` - LAST_OWNER
         * `ALREADY_MEMBER` - ALREADY_MEMBER
+        * `INACTIVE_USER` - INACTIVE_USER
         * `NOT_FOUND` - NOT_FOUND
         * `NOTHING_TO_UNDO` - NOTHING_TO_UNDO
         * `NODE_DELETED` - NODE_DELETED
