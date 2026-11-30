@@ -9,6 +9,7 @@
         "IDEMPOTENCY_MISMATCH",
         "LAST_OWNER",
         "ALREADY_MEMBER",
+        "INACTIVE_USER",
         "NOT_FOUND",
         "NOTHING_TO_UNDO",
         "NODE_DELETED",
