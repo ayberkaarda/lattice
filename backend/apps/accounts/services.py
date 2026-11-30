@@ -22,7 +22,7 @@ from apps.accounts.tokens import consume_account_token, lock_token_owner, revoke
 from apps.realtime.revocation import RevocationReason, notify_user
 from apps.workspaces.models import Membership, Role, Workspace
 from apps.workspaces.services import LastOwner, has_other_active_owner
-from common.db import bounded_atomic
+from common.db import ResourceBusy, bounded_atomic
 from common.exceptions import (
     DomainAuthenticationFailed,
     DomainNotFound,
@@ -219,27 +219,29 @@ def update_profile(user: User, changes: dict[str, Any]) -> User:
     return user
 
 
-def _owned_workspace_ids(user_id: uuid.UUID) -> list[uuid.UUID]:
-    return list(
-        Membership.objects.filter(user_id=user_id, role=Role.OWNER)
-        .order_by("workspace_id")
-        .values_list("workspace_id", flat=True)
-    )
+#: Attempts before a deactivation whose memberships keep changing gives up (503).
+DEACTIVATION_ATTEMPTS = 3
 
 
-def _lock_owned_workspaces(user_id: uuid.UUID) -> None:
-    """Lock every workspace the user owns (``FOR UPDATE``, primary-key order).
+class _MembershipsChanged(Exception):
+    """The user joined a workspace between the workspace locks and the user lock."""
 
+
+def _member_workspace_ids(user_id: uuid.UUID) -> set[uuid.UUID]:
+    return set(Membership.objects.filter(user_id=user_id).values_list("workspace_id", flat=True))
+
+
+def _lock_member_workspaces(user_id: uuid.UUID) -> list[uuid.UUID]:
+    """Lock every workspace the user belongs to, any role (``FOR UPDATE``, pk order).
+
+    Every role counts: a promotion to owner locks the workspace first, so
+    holding it keeps the user's role there fixed until this transaction ends.
     Only the workspace rows are locked (the membership filter is a subquery),
     so map requests holding the user's membership share are not waited for.
     """
-    list(
+    return list(
         Workspace.objects.select_for_update()
-        .filter(
-            pk__in=Membership.objects.filter(user_id=user_id, role=Role.OWNER).values(
-                "workspace_id"
-            )
-        )
+        .filter(pk__in=Membership.objects.filter(user_id=user_id).values("workspace_id"))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
@@ -247,14 +249,37 @@ def _lock_owned_workspaces(user_id: uuid.UUID) -> None:
 
 def _workspaces_left_without_active_owner(user_id: uuid.UUID) -> list[str]:
     """Slugs of owned workspaces whose other active members would lose their last active owner."""
+    owned = Membership.objects.filter(user_id=user_id, role=Role.OWNER).order_by("workspace_id")
     stranded = []
-    for workspace_id in _owned_workspace_ids(user_id):
+    for workspace_id in owned.values_list("workspace_id", flat=True):
         if has_other_active_owner(workspace_id, user_id):
             continue
         others = Membership.objects.filter(workspace_id=workspace_id, user__is_active=True)
         if others.exclude(user_id=user_id).exists():
             stranded.append(workspace_id)
     return sorted(Workspace.objects.filter(pk__in=stranded).values_list("slug", flat=True))
+
+
+def _deactivate_once(user_id: uuid.UUID) -> bool:
+    with bounded_atomic():
+        workspaces = _lock_member_workspaces(user_id)
+        locked = lock_user(user_id)
+        if locked is None:
+            raise DomainNotFound
+        if not locked.is_active:
+            return False
+        # A membership created before the user lock but after the workspace
+        # query is not covered; none can be created from here on (inserting
+        # one key-share-locks the user row).
+        if not _member_workspace_ids(locked.pk) <= set(workspaces):
+            raise _MembershipsChanged
+        stranded = _workspaces_left_without_active_owner(locked.pk)
+        if stranded:
+            raise SoleActiveOwner(extra={"workspaces": stranded})
+        locked.is_active = False
+        locked.save(update_fields=["is_active"])
+        notify_user(locked.pk, RevocationReason.ACCOUNT_DEACTIVATED)
+    return True
 
 
 def deactivate_user(user_id: uuid.UUID) -> bool:
@@ -271,31 +296,25 @@ def deactivate_user(user_id: uuid.UUID) -> bool:
     another member must be promoted to owner first. A workspace with no other
     active member may lose its owner, because nobody is locked out of it.
 
-    Lock order (``apps.maps.locking``): every workspace the user owns, in
-    primary-key order, then the user row. Owner changes lock the workspace
-    first as well, so the owner check here and theirs serialise. Map creation
-    holds its workspace row and then key-share-locks the actor's user row;
-    taking the user row first could deadlock with it. Map writers and
-    authorized readers key-share-lock the actor's user row, so deactivation
-    waits for requests in flight and requests that start later see the
-    inactive account.
+    Lock order (``apps.maps.locking``): every workspace the user is a member
+    of, any role, in primary-key order, then the user row; no workspace lock
+    is taken after the user lock. Role changes, removals and other owners'
+    deactivations lock the workspace first as well, so while this transaction
+    holds it the user's role there and every owner's ``is_active`` stay fixed,
+    and the owner check here and theirs serialise. Map creation holds its
+    workspace row and then key-share-locks the actor's user row; taking the
+    user row first could deadlock with it. Map writers and authorized readers
+    key-share-lock the actor's user row, so deactivation waits for requests in
+    flight and requests that start later see the inactive account.
 
-    The owned workspaces are re-read after the user lock. One that gained this
-    user as an owner after the workspace locks were taken was changed by
-    another active owner, whose own deactivation needs that workspace's lock,
-    so it is not left without an active owner.
+    The lock set must be complete: if the user joined a workspace after it was
+    read (an accepted invitation, a new workspace), the transaction is rolled
+    back and run again, at most ``DEACTIVATION_ATTEMPTS`` times; then it gives
+    up with ``ResourceBusy`` (503, retry).
     """
-    with bounded_atomic():
-        _lock_owned_workspaces(user_id)
-        locked = lock_user(user_id)
-        if locked is None:
-            raise DomainNotFound
-        if not locked.is_active:
-            return False
-        stranded = _workspaces_left_without_active_owner(locked.pk)
-        if stranded:
-            raise SoleActiveOwner(extra={"workspaces": stranded})
-        locked.is_active = False
-        locked.save(update_fields=["is_active"])
-        notify_user(locked.pk, RevocationReason.ACCOUNT_DEACTIVATED)
-    return True
+    for _ in range(DEACTIVATION_ATTEMPTS):
+        try:
+            return _deactivate_once(user_id)
+        except _MembershipsChanged:
+            continue
+    raise ResourceBusy

@@ -22,6 +22,7 @@ from apps.accounts.tests.factories import UserFactory
 from apps.maps import locking
 from apps.maps import services as maps
 from apps.maps.models import Map
+from apps.realtime import revocation
 from apps.workspaces import services
 from apps.workspaces.models import Membership, Role
 from apps.workspaces.tests.factories import MembershipFactory, WorkspaceFactory
@@ -193,3 +194,60 @@ def test_deactivation_waits_for_map_creation_holding_the_workspace(
     assert _outcome(deactivation.finish()) == "ok"
     assert Map.objects.filter(workspace=workspace, created_by=first).count() == 1
     assert not _active(first)
+
+
+def test_promotion_racing_two_deactivations_keeps_one_active_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An editor's deactivation, their promotion and the promoter's deactivation interleave.
+
+    Without a workspace lock for the editor, the editor's check sees the
+    promoter active and the promoter's check sees the promoted editor active,
+    so both commit and the remaining member has no active owner.
+    """
+    promoter = UserFactory.create()
+    editor = UserFactory.create()
+    workspace = WorkspaceFactory.create(owner=promoter)
+    MembershipFactory.create(workspace=workspace, user=editor, role=Role.EDITOR)
+    MembershipFactory.create(workspace=workspace, role=Role.EDITOR)
+    started, go, checked, finish = (threading.Event() for _ in range(4))
+    real_lock_user = locks.lock_user
+    real_notify = revocation.notify_user
+
+    def paused_lock_user(user_id: Any) -> Any:  # noqa: ANN401
+        if user_id == editor.pk:
+            started.set()
+            assert go.wait(timeout=10)
+        return real_lock_user(user_id)
+
+    def paused_notify(user_id: Any, reason: Any) -> None:  # noqa: ANN401
+        if user_id == editor.pk:
+            checked.set()
+            assert finish.wait(timeout=10)
+        real_notify(user_id, reason)
+
+    monkeypatch.setattr("apps.accounts.services.lock_user", paused_lock_user)
+    monkeypatch.setattr("apps.accounts.services.notify_user", paused_notify)
+
+    editor_off = Worker(lambda: accounts.deactivate_user(editor.pk))
+    editor_off.start()
+    assert started.wait(timeout=10)
+    promotion = Worker(
+        lambda: services.change_member_role(
+            workspace_id=workspace.pk, actor=promoter, user_id=editor.pk, role=Role.OWNER
+        )
+    )
+    promotion.start()
+    time.sleep(SETTLE_SECONDS)
+    go.set()
+    assert checked.wait(timeout=10)
+    promoter_off = Worker(lambda: accounts.deactivate_user(promoter.pk))
+    promoter_off.start()
+    time.sleep(SETTLE_SECONDS)
+    finish.set()
+
+    assert _outcome(editor_off.finish()) == "ok"
+    assert _outcome(promotion.finish()) == "ok"
+    assert _outcome(promoter_off.finish()) == Reason.LAST_OWNER
+    assert _active(promoter)
+    assert _active_owners(workspace) == 1

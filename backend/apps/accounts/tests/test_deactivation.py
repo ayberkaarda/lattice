@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -11,6 +11,7 @@ from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
 from apps.workspaces.models import Membership, Role
 from apps.workspaces.tests.factories import MembershipFactory, WorkspaceFactory
+from common.db import ResourceBusy
 from common.exceptions import DomainConflict, DomainNotFound, Reason
 
 if TYPE_CHECKING:
@@ -116,3 +117,39 @@ def test_already_inactive_returns_false(user: User) -> None:
 def test_unknown_user_is_not_found() -> None:
     with pytest.raises(DomainNotFound):
         services.deactivate_user(UserFactory.build().pk)
+
+
+def test_a_workspace_joined_after_the_locks_restarts_the_transaction(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = WorkspaceFactory.create(owner=user)
+    MembershipFactory.create(workspace=workspace, role=Role.EDITOR)
+    real = services._lock_member_workspaces  # noqa: SLF001
+    calls: list[int] = []
+
+    def misses_the_first_time(user_id: Any) -> list[Any]:  # noqa: ANN401
+        calls.append(1)
+        # The first attempt locks nothing, as if the membership had been
+        # created after the workspace query.
+        return [] if len(calls) == 1 else real(user_id)
+
+    monkeypatch.setattr(services, "_lock_member_workspaces", misses_the_first_time)
+
+    with pytest.raises(DomainConflict) as caught:
+        services.deactivate_user(user.pk)
+
+    assert caught.value.reason == Reason.LAST_OWNER
+    assert len(calls) == 2
+    assert _is_active(user)
+
+
+def test_memberships_that_keep_changing_give_up_as_busy(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    WorkspaceFactory.create(owner=user)
+    monkeypatch.setattr(services, "_lock_member_workspaces", lambda user_id: [])  # noqa: ARG005
+
+    with pytest.raises(ResourceBusy):
+        services.deactivate_user(user.pk)
+
+    assert _is_active(user)
