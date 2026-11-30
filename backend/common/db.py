@@ -3,10 +3,11 @@
 :func:`bounded_atomic` is ``transaction.atomic()`` with ``lock_timeout`` and
 ``statement_timeout`` set for the transaction (``set_config(..., true)``, so
 the values end with the transaction and never stay on a pooled connection).
-Lock timeouts, cancelled statements, deadlocks and serialization failures
-surface as :class:`ResourceBusy` (503 ``SERVICE_UNAVAILABLE``, retry), never
-as a 500 or an unbounded wait. Call it before the first lock is taken: the
-timeouts only bound statements that run after :func:`apply_timeouts`.
+Lock timeouts, cancelled statements, deadlocks, serialization failures and
+an exhausted connection pool surface as :class:`ResourceBusy` (503
+``SERVICE_UNAVAILABLE``, retry), never as a 500 or an unbounded wait. Call
+it before the first lock is taken: the timeouts only bound statements that
+run after :func:`apply_timeouts`.
 
 Nested inside an outer transaction, the timeouts last until the outer
 transaction ends (``SET LOCAL`` semantics). The limits are
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.db import OperationalError, connection, transaction
 from psycopg import errors as pg_errors
+from psycopg_pool import PoolTimeout
 
 from common.exceptions import DomainServiceUnavailable
 
@@ -35,6 +37,8 @@ BUSY_ERRORS = (
     pg_errors.QueryCanceled,
     pg_errors.DeadlockDetected,
     pg_errors.SerializationFailure,
+    # No pooled connection became free within LATTICE_DB_POOL_TIMEOUT.
+    PoolTimeout,
 )
 
 

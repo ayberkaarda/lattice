@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import structlog
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.http import Http404
+from psycopg_pool import PoolTimeout
 from rest_framework import exceptions as drf
 from rest_framework.response import Response
 
@@ -248,8 +249,18 @@ def _from_api_exception(exc: drf.APIException) -> tuple[Reason, str, dict[str, l
     return reason, detail, None
 
 
+def is_pool_exhausted(exc: BaseException) -> bool:
+    """Whether ``exc`` is a connection pool timeout, raw or wrapped by Django."""
+    return isinstance(exc, PoolTimeout) or isinstance(exc.__cause__, PoolTimeout)
+
+
 def problem_exception_handler(exc: Exception, context: Mapping[str, Any]) -> Response:
-    """DRF ``EXCEPTION_HANDLER``: render every error as Problem Details."""
+    """DRF ``EXCEPTION_HANDLER``: render every error as Problem Details.
+
+    An exhausted connection pool (the first query of a request, for example in
+    authentication, waited ``LATTICE_DB_POOL_TIMEOUT`` for a connection) is a
+    503 ``SERVICE_UNAVAILABLE``, like a busy lock inside a bounded transaction.
+    """
     # Imported here: the authentication classes import this module while
     # rest_framework.views is still initialising.
     from rest_framework.views import set_rollback  # noqa: PLC0415
@@ -257,6 +268,10 @@ def problem_exception_handler(exc: Exception, context: Mapping[str, Any]) -> Res
     request = context.get("request")
     instance = request.path if request is not None else None
     headers: dict[str, str] = {}
+
+    if not isinstance(exc, DomainError) and is_pool_exhausted(exc):
+        logger.warning("db_pool_exhausted", error=type(exc).__name__)
+        exc = DomainServiceUnavailable()
 
     if isinstance(exc, DomainError):
         response = problem_response(exc, instance=instance)
