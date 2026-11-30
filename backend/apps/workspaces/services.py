@@ -103,9 +103,17 @@ def _lock_workspace(workspace_id: uuid.UUID) -> Workspace:
 
 
 def _locked_role(workspace: Workspace, user: User, action: Action) -> Membership:
-    """Return the actor's membership under the workspace lock and check ``action``."""
+    """Return the actor's membership under the workspace lock and check ``action``.
+
+    A deactivated actor is a non-member (404), as in every authorization
+    query: a request authenticated just before its user was deactivated must
+    not act afterwards. Deactivation locks the same workspace row first, so
+    the answer holds until the caller commits.
+    """
     membership = (
-        Membership.objects.select_for_update().filter(workspace=workspace, user=user).first()
+        Membership.objects.select_for_update(of=("self",))
+        .filter(workspace=workspace, user=user, user__is_active=True)
+        .first()
     )
     if membership is None:
         raise DomainNotFound
