@@ -124,31 +124,47 @@ tickets, presence) and the mail queue.
 ## Restore
 
 ```sh
-uv run tasks.py restore backups/lattice-prod-20261130T010506Z.dump --yes
+uv run tasks.py restore backups/lattice-prod-20261130T010506Z.dump --yes           # leaves the app stopped
+uv run tasks.py restore backups/lattice-prod-20261130T010506Z.dump --yes --start   # starts it again
 ```
 
 Without `--yes` the target refuses and changes nothing. With it:
 
-1. The dump is checked (header and `pg_restore --list`).
+1. Preflight, before anything is stopped. The database name must match `[a-z_][a-z0-9_]*`
+   and be at most 40 characters, so the derived names stay distinct and within PostgreSQL's
+   63-byte limit. The dump must have a valid header and must list with `pg_restore --list`.
 2. `backend`, `worker` and `beat` are stopped if they are running. The edge stays up and
    answers 502 meanwhile.
-3. The dump is restored into a staging database `<name>_restore` in a single transaction. A
-   broken dump fails here and leaves the live database untouched.
-4. The live database is closed to connections and renamed to `<name>_pre_restore`, which
-   replaces an older one. The staging database is then renamed to `<name>`.
+3. The dump is restored into a staging database `<name>_restore` in a single transaction. If
+   this fails (for example, a dump whose last data block is cut off), the staging copy is
+   dropped and the live database is untouched.
+4. The swap runs in one transaction. The live database is closed to connections and renamed
+   to `<name>_pre_<UTC time>`, and the staging copy is renamed to `<name>`. All of it commits
+   or none of it does. There is never a state in which `<name>` is missing or closed. Earlier
+   recovery copies are never dropped, and the script prints the ones it keeps. Every name
+   reaches SQL through psql's quoting (`:"name"`, `:'name'`), never as pasted text.
 5. Redis is flushed, because its tickets, presence, throttles and queued tasks describe the
-   replaced state. The stopped services start again.
+   replaced state.
+6. The services stay stopped unless `--start` is given, and the target prints the command
+   that starts them. Leaving them stopped is the default because a rollback has to select
+   the previous release before anything runs. Starting the current release would also start
+   its `migrate` dependency against the restored database.
 
-The replaced database stays available for an undo. To switch back, run
-`ALTER DATABASE ... RENAME` in the other direction and allow connections again. To free the
-space, drop it with `docker compose -f compose.prod.yaml --env-file .env.prod exec db dropdb -U
-lattice lattice_pre_restore`.
+On any failure the services stay stopped and the message says which database is live:
+
+- the restore failed before the swap: the live database is unchanged;
+- the database was restored, but Redis was not flushed: flush Redis before starting.
+
+To undo a restore, rename the databases back (`ALTER DATABASE ... RENAME`) and run
+`ALTER DATABASE <copy> WITH ALLOW_CONNECTIONS true`. Recovery copies use disk space until you
+drop them:
+`docker compose -f compose.prod.yaml --env-file .env.prod exec db dropdb -U lattice -- lattice_pre_<time>`.
 
 Restore in a maintenance window. Open editors reconnect and load the restored snapshot. Their
 unsent local edits from after the backup are lost, like everything else written after the
 backup.
 
-### Tested
+### What is tested, and what is not
 
 `uv run tasks.py prod-smoke` (CI job `prod-smoke`) runs the round trip on a real production
 stack:
@@ -159,13 +175,26 @@ stack:
 3. Destroy the database: remove the `db` container and the `pgdata` volume, then start an
    empty cluster.
 4. Restore, and require an identical fingerprint.
-5. Start the stack, log in through the edge, and require the same map snapshots as before.
+5. Restore a copy of the dump with its last data block cut off. The preflight passes, the
+   staging restore must fail, and the fingerprint must stay unchanged.
+6. Start the stack, log in through the edge, and require the same map snapshots as before.
+
+The failure handling of each step (preflight, staging restore, Redis flush, starting or not
+starting) is covered by unit tests with a fake docker (`backend/tests/test_tasks_release.py`).
+The behaviour of the swap transaction was checked by hand against PostgreSQL 19: a failing
+statement inside it rolls both renames back.
+
+**Not tested:** a rollback across two real releases with different schemas. The repository
+has a single release so far, so no CI job builds two image tags and runs the procedure below
+between them. The procedure follows from expand/contract and from the restore behaviour
+above, and is untested until a second release exists.
 
 ## Release and rollback
 
 A release is an immutable image tag. Build or pull both images under the new tag, set
 `LATTICE_IMAGE_TAG` and run `up --detach --wait`. The `migrate` service applies the new
-migrations before the new backend starts.
+migrations before the new backend starts. Take a backup right before every upgrade
+(`uv run tasks.py backup`).
 
 Migrations follow expand/contract, so the previous release can still run against the
 migrated schema:
@@ -173,21 +202,29 @@ migrated schema:
 - **Expand** (release N): add nullable columns, new tables and new indexes. Write the new
   shape, read both, and backfill in the background. Never rename or drop in the same release
   that starts using the new shape.
-- **Contract** (release N+1 or later): once no running release reads the old shape, drop it.
+- **Contract** (release N+1 or later): drop the old shape only once no release you might roll
+  back to still reads it. That includes the rollback target, not only the releases currently
+  running.
 
-**Rollback** to the previous release:
+**Rollback, normal case (schema still compatible):** set `LATTICE_IMAGE_TAG` back to the
+previous tag and run `docker compose -f compose.prod.yaml --env-file .env.prod up --detach
+--wait`. The old `migrate` finds no missing migration and exits, and nothing else changes.
 
-1. Set `LATTICE_IMAGE_TAG` back to the previous tag and run
-   `docker compose -f compose.prod.yaml --env-file .env.prod up --detach --wait`. The schema is
-   backward compatible (expand only), so nothing else changes. The old `migrate` finds no
-   missing migration and exits.
-2. If a release did change data in a way the old code cannot handle (a contract step shipped
-   too early, or a bad data migration), restore the backup taken before the upgrade (take one
-   before every upgrade: `uv run tasks.py backup`). Then redeploy the previous tag. Data
-   written since that backup is lost. This is the last resort, not the plan.
+**Rollback with a restore** (last resort: a contract step shipped too early, or a bad data
+migration). Data written since the backup is lost.
+
+1. Stop the writers so that nothing writes to the bad state:
+   `docker compose -f compose.prod.yaml --env-file .env.prod stop backend worker beat`.
+2. Select the previous release: set `LATTICE_IMAGE_TAG` in `.env.prod` back to the previous
+   tag. Make sure both images of that tag are present (`docker image ls`, or `pull`).
+3. Restore the backup taken before the upgrade, without starting anything:
+   `uv run tasks.py restore backups/<pre-upgrade dump> --yes`.
+4. Start the previous release: `docker compose -f compose.prod.yaml --env-file .env.prod up
+   --detach --wait`. Its `migrate` runs against the restored schema, which is the one it
+   shipped with, so it has nothing to apply.
 
 Django's `migrate <app> <migration>` can reverse a migration that has a reverse operation. A
-rollback does not depend on it, because the previous release runs on the expanded schema.
+rollback does not depend on it.
 
 ## Smoke run
 
@@ -206,7 +243,7 @@ The smoke run uses its own compose project (`lattice-prod-smoke`), loopback port
 - that the backend runs the configured number of uvicorn workers and trusts exactly the edge
   address;
 - `manage.py check --deploy`;
-- the backup round trip described above.
+- the backup round trip described above, including the failed restore of a truncated dump.
 
 At the end it runs `down --volumes` and fails if any container, network or volume of the
 project is left behind.
