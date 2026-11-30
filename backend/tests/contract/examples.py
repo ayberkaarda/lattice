@@ -302,6 +302,9 @@ EXAMPLES: dict[str, Callable[[ContractWorld], Example]] = {
         w, 1, body={"role": "viewer"}
     ),
     "DELETE /api/v1/workspaces/{slug}/members/{user_id}/": lambda w: _member(w, 2),
+    "POST /api/v1/workspaces/{slug}/ownership-transfer/": lambda w: _workspace(
+        w, body={"user_id": _user(w, 1), "own_role": "viewer"}
+    ),
 }
 
 

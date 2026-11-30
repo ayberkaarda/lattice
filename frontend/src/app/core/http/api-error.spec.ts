@@ -10,6 +10,7 @@ const ALL_REASONS: readonly Reason[] = [
   'IDEMPOTENCY_MISMATCH',
   'LAST_OWNER',
   'ALREADY_MEMBER',
+  'INACTIVE_USER',
   'NOT_FOUND',
   'NOTHING_TO_UNDO',
   'NODE_DELETED',
@@ -80,6 +81,10 @@ describe('toApiError', () => {
     const messages = new Set(ALL_REASONS.map((reason) => apiErrorMessage(reason)));
 
     expect(messages.size).toBe(ALL_REASONS.length);
+  });
+
+  it('explains a deactivated account in words', () => {
+    expect(apiErrorMessage('INACTIVE_USER')).toContain('deactivated');
   });
 
   it('keeps field errors and drops malformed entries', () => {

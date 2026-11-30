@@ -20,6 +20,11 @@ urlpatterns: list[URLPattern] = [
         name="member-detail",
     ),
     path(
+        "workspaces/<str:slug>/ownership-transfer/",
+        views.OwnershipTransferView.as_view(),
+        name="ownership-transfer",
+    ),
+    path(
         "workspaces/<str:slug>/invitations/",
         views.InvitationListView.as_view(),
         name="invitation-list",

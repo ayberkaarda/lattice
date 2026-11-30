@@ -12,9 +12,10 @@ import {
   viewChildren,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 
 import type { ApiError } from '../../../../core/http/api-error';
-import type { Member, Role } from '../../../../core/http/api-schema';
+import type { InvitationRole, Member, Role } from '../../../../core/http/api-schema';
 import {
   Avatar,
   Button,
@@ -23,13 +24,17 @@ import {
   MENU_IMPORTS,
   ToastService,
 } from '../../../../shared/ui';
-import { MembersStore } from '../../data/members.store';
+import { MembersStore, type TransferOutcome } from '../../data/members.store';
 import { WorkspaceStore } from '../../data/workspace.store';
 import { errorMessage, isAccessChange, isSuperseded } from '../../errors';
 import { ROLES, ROLE_LABELS, can, isRole } from '../../roles';
 import { RoleBadge } from '../../ui/role-badge';
 import { StatePanel } from '../../ui/state-panel';
 import { workspaceLink } from '../../workspace-paths';
+import {
+  TransferOwnershipDialog,
+  type TransferOwnershipDialogData,
+} from './transfer-ownership-dialog';
 
 const MAKE_ROLE_LABELS: Readonly<Record<Role, string>> = {
   owner: $localize`:@@workspaces.members.make.owner:Make owner`,
@@ -38,8 +43,8 @@ const MAKE_ROLE_LABELS: Readonly<Record<Role, string>> = {
 };
 
 /**
- * Members of the workspace. Owners change roles (shown at once, undone if the server refuses)
- * and remove people; everyone can leave. The last owner cannot leave or step down, which the
+ * Members of the workspace. Owners change roles (shown at once, undone if the server refuses),
+ * hand ownership to another member in one step and remove people; everyone can leave. The last owner cannot leave or step down, which the
  * page explains before the server has to.
  */
 @Component({
@@ -122,6 +127,8 @@ export class MembersPage {
   protected onAction(member: Member, value: string): void {
     if (value === 'remove') {
       void this.remove(member);
+    } else if (value === 'transfer') {
+      void this.transferOwnership(member);
     } else if (value === 'leave') {
       void this.leave();
     } else if (value.startsWith('role:')) {
@@ -152,6 +159,33 @@ export class MembersPage {
         ? $localize`:@@workspaces.members.role.selfDone:You are now ${ROLE_LABELS[role]}:role: in this workspace.`
         : $localize`:@@workspaces.members.role.done:${member.display_name}:name: is now ${ROLE_LABELS[role]}:role:.`,
     });
+  }
+
+  /**
+   * Opens the transfer dialog, which sends the request and shows its errors. On success the
+   * caller's own role changes at once, so owner-only controls disappear without a reload, and
+   * focus moves to the heading because the row menu that opened the dialog is gone.
+   */
+  protected async transferOwnership(member: Member): Promise<void> {
+    // The workspace is fixed before asking, so the answer applies to the one the dialog named.
+    const slug = this.store.slug();
+    if (slug === null) {
+      return;
+    }
+    const ref = this.dialogs.open<Role, TransferOwnershipDialogData, TransferOwnershipDialog>(
+      TransferOwnershipDialog,
+      {
+        data: {
+          member,
+          workspaceName: this.workspace.workspace()?.name ?? '',
+          transfer: (ownRole) => this.sendTransfer(slug, member, ownRole),
+        },
+        size: 'sm',
+      },
+    );
+    if ((await firstValueFrom(ref.closed)) !== undefined) {
+      this.focusAfterRender(() => this.heading());
+    }
   }
 
   protected async remove(member: Member): Promise<void> {
@@ -227,6 +261,36 @@ export class MembersPage {
       });
     }
     return Promise.resolve(true);
+  }
+
+  /**
+   * Sends a transfer for the dialog, which shows every outcome but success itself. The own role
+   * and the confirmation follow only a transfer the server confirmed, with the role it
+   * returned (also when the dialog was closed meanwhile). A failure reloads what it may have
+   * made stale.
+   */
+  private async sendTransfer(
+    slug: string,
+    member: Member,
+    ownRole: InvitationRole,
+  ): Promise<TransferOutcome> {
+    const outcome = await this.store.transferOwnership(slug, member.user_id, ownRole);
+    if (outcome.status === 'done') {
+      const role = outcome.previousOwner.role;
+      if (this.workspace.slug() === slug) {
+        this.workspace.setOwnRole(role);
+      }
+      this.toasts.show({
+        tone: 'success',
+        message: $localize`:@@workspaces.transfer.done:${member.display_name}:name: is now an owner. You are now ${ROLE_LABELS[role]}:role:.`,
+      });
+    } else if (outcome.status === 'failed' && isSuperseded(outcome.error)) {
+      void this.workspace.refresh();
+    } else if (outcome.status === 'failed' && isAccessChange(outcome.error)) {
+      void this.workspace.refresh();
+      void this.store.reload();
+    }
+    return outcome;
   }
 
   /** Shows the failure; reloads what it may have made stale (roles, membership, owner count). */

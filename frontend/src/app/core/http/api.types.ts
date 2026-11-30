@@ -519,6 +519,23 @@ export interface paths {
         readonly patch: operations["members_update"];
         readonly trace?: never;
     };
+    readonly "/api/v1/workspaces/{slug}/ownership-transfer/": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Owners only. Makes another member an owner and changes the caller's role to own_role (editor by default, or viewer) in one transaction; the caller stays a member. A recipient who already owns the workspace is accepted. Refused with INVALID_PAYLOAD for the caller themselves, NOT_FOUND for a non-member and INACTIVE_USER for a deactivated account. */
+        readonly post: operations["members_transfer_ownership"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1433,6 +1450,27 @@ export interface components {
          * @description ``{client_id, client_seq, kind, payload}``: one operation submitted over REST.
          */
         readonly OperationSubmissionBodyRequest: components["schemas"]["NodeCreateSubmission"] | components["schemas"]["NodeUpdateTextSubmission"] | components["schemas"]["NodeUpdateStyleSubmission"] | components["schemas"]["NodeMoveSubmission"] | components["schemas"]["NodeDeleteSubmission"] | components["schemas"]["LinkCreateSubmission"] | components["schemas"]["LinkUpdateSubmission"] | components["schemas"]["LinkDeleteSubmission"] | components["schemas"]["MapUpdateSettingsSubmission"];
+        /** @description Who becomes an owner, and the role the caller keeps: editor or viewer, never owner. */
+        readonly OwnershipTransferRequest: {
+            /**
+             * @description The caller's role after the transfer.
+             *
+             *     * `editor` - Editor
+             *     * `viewer` - Viewer
+             * @default editor
+             */
+            readonly own_role: components["schemas"]["InvitationRole"];
+            /**
+             * Format: uuid
+             * @description The member who becomes an owner.
+             */
+            readonly user_id: string;
+        };
+        /** @description Both memberships after an ownership transfer. */
+        readonly OwnershipTransferResult: {
+            readonly owner: components["schemas"]["Member"];
+            readonly previous_owner: components["schemas"]["Member"];
+        };
         readonly PaginatedInvitationList: {
             /** Format: uri */
             readonly next: string | null;
@@ -1522,6 +1560,7 @@ export interface components {
          *     * `IDEMPOTENCY_MISMATCH` - IDEMPOTENCY_MISMATCH
          *     * `LAST_OWNER` - LAST_OWNER
          *     * `ALREADY_MEMBER` - ALREADY_MEMBER
+         *     * `INACTIVE_USER` - INACTIVE_USER
          *     * `NOT_FOUND` - NOT_FOUND
          *     * `NOTHING_TO_UNDO` - NOTHING_TO_UNDO
          *     * `NODE_DELETED` - NODE_DELETED
@@ -1549,7 +1588,7 @@ export interface components {
          *     * `SERVICE_UNAVAILABLE` - SERVICE_UNAVAILABLE
          * @enum {string}
          */
-        readonly Reason: "VERSION_CONFLICT" | "SUBTREE_CHANGED" | "UNDO_CONFLICT" | "IDEMPOTENCY_MISMATCH" | "LAST_OWNER" | "ALREADY_MEMBER" | "NOT_FOUND" | "NOTHING_TO_UNDO" | "NODE_DELETED" | "PARENT_DELETED" | "CYCLE" | "INVALID_ANCHOR" | "ROOT_IMMUTABLE" | "INVALID_PAYLOAD" | "LIMIT_EXCEEDED" | "FORBIDDEN" | "MAP_ARCHIVED" | "RATE_LIMITED" | "STALE_MAP" | "MALFORMED_REQUEST" | "NOT_AUTHENTICATED" | "AUTHENTICATION_FAILED" | "INVALID_CREDENTIALS" | "INVALID_TOKEN" | "CSRF_FAILED" | "EMAIL_NOT_VERIFIED" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "UNSUPPORTED_MEDIA_TYPE" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
+        readonly Reason: "VERSION_CONFLICT" | "SUBTREE_CHANGED" | "UNDO_CONFLICT" | "IDEMPOTENCY_MISMATCH" | "LAST_OWNER" | "ALREADY_MEMBER" | "INACTIVE_USER" | "NOT_FOUND" | "NOTHING_TO_UNDO" | "NODE_DELETED" | "PARENT_DELETED" | "CYCLE" | "INVALID_ANCHOR" | "ROOT_IMMUTABLE" | "INVALID_PAYLOAD" | "LIMIT_EXCEEDED" | "FORBIDDEN" | "MAP_ARCHIVED" | "RATE_LIMITED" | "STALE_MAP" | "MALFORMED_REQUEST" | "NOT_AUTHENTICATED" | "AUTHENTICATION_FAILED" | "INVALID_CREDENTIALS" | "INVALID_TOKEN" | "CSRF_FAILED" | "EMAIL_NOT_VERIFIED" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "UNSUPPORTED_MEDIA_TYPE" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
         /** @description New account: address, display name and password. */
         readonly RegisterRequest: {
             readonly display_name: string;
@@ -4343,6 +4382,96 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["Member"];
+                };
+            };
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 415: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readonly members_transfer_ownership: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Workspace slug. */
+                readonly slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OwnershipTransferRequest"];
+            };
+        };
+        readonly responses: {
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OwnershipTransferResult"];
                 };
             };
             readonly 400: {

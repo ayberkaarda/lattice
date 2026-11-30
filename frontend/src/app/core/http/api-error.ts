@@ -25,6 +25,7 @@ const REASON_MESSAGES: Readonly<Record<ApiErrorReason, string>> = {
   IDEMPOTENCY_MISMATCH: $localize`:@@api.error.IDEMPOTENCY_MISMATCH:This request was already sent with different content.`,
   LAST_OWNER: $localize`:@@api.error.LAST_OWNER:A workspace needs at least one owner. Make someone else an owner first.`,
   ALREADY_MEMBER: $localize`:@@api.error.ALREADY_MEMBER:This person is already a member of the workspace.`,
+  INACTIVE_USER: $localize`:@@api.error.INACTIVE_USER:This account has been deactivated, so it cannot take on this role.`,
   NOT_FOUND: $localize`:@@api.error.NOT_FOUND:We could not find what you were looking for.`,
   NOTHING_TO_UNDO: $localize`:@@api.error.NOTHING_TO_UNDO:There is nothing to undo.`,
   NODE_DELETED: $localize`:@@api.error.NODE_DELETED:This node has been deleted.`,

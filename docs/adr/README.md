@@ -22,6 +22,7 @@ Each record states its context, the decision and its consequences. A record is c
 | [0016](0016-shared-token-bucket.md) | Share atomic Redis token buckets across REST and realtime operations | Accepted |
 | [0017](0017-client-reconciliation-and-svg-canvas.md) | Reconcile the client document from canonical state plus pending intents, and draw the map as measured SVG | Accepted |
 | [0018](0018-release-decisions-and-accepted-deviations.md) | Release decisions and accepted deviations from the specification | Accepted |
+| [0019](0019-single-step-ownership-transfer.md) | Single-step ownership transfer | Accepted |
 
 ## Topics and where they are decided
 

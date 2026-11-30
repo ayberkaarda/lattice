@@ -1,0 +1,60 @@
+<app-dialog [title]="title" [busy]="busy()">
+  <p class="copy" appDialogDescription>
+    <span i18n="@@workspaces.transfer.message"
+      ><span class="name">{{ data.member.display_name }}</span> becomes an owner of
+      {{ data.workspaceName }}.</span
+    >
+    {{ outcome() }}
+  </p>
+
+  <fieldset class="roles" [disabled]="busy()">
+    <legend class="legend" i18n="@@workspaces.transfer.legend">Your role after the transfer</legend>
+    @for (option of options; track option.role) {
+      <label class="option" [attr.data-checked]="ownRole() === option.role ? '' : null">
+        <input
+          class="radio"
+          type="radio"
+          [name]="idPrefix + '-role'"
+          [value]="option.role"
+          [checked]="ownRole() === option.role"
+          [attr.cdkFocusInitial]="ownRole() === option.role ? '' : null"
+          [attr.aria-labelledby]="idPrefix + '-name-' + option.role"
+          [attr.aria-describedby]="idPrefix + '-hint-' + option.role"
+          (change)="choose(option.role)"
+        />
+        <span class="text">
+          <span class="label" [id]="idPrefix + '-name-' + option.role">{{ option.label }}</span>
+          <span class="hint" [id]="idPrefix + '-hint-' + option.role">{{ option.summary }}</span>
+        </span>
+      </label>
+    }
+  </fieldset>
+
+  @if (errorText(); as message) {
+    <p class="error" role="alert">
+      <app-icon name="alert" />
+      <span>{{ message }}</span>
+    </p>
+  }
+
+  <p class="visually-hidden" role="status">
+    @if (busy()) {
+      <span i18n="@@workspaces.transfer.busy">Transferring ownership…</span>
+    }
+  </p>
+
+  <div appDialogActions>
+    <button appButton [disabled]="busy()" (click)="cancel()" i18n="@@workspaces.transfer.cancel">
+      Cancel
+    </button>
+    <button
+      appButton
+      [variant]="'danger'"
+      [loading]="busy()"
+      (click)="confirm()"
+      i18n="@@workspaces.transfer.confirm"
+    >
+      Transfer ownership
+    </button>
+  </div>
+</app-dialog>

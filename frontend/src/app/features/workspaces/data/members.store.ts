@@ -7,11 +7,11 @@ import {
   withProps,
   withState,
 } from '@ngrx/signals';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 
 import { AuthStore } from '../../../core/auth/auth.store';
 import { type ApiError, toApiError } from '../../../core/http/api-error';
-import type { Member, Role } from '../../../core/http/api-schema';
+import type { InvitationRole, Member, Role } from '../../../core/http/api-schema';
 import { MembersApi } from '../../../core/http/members-api';
 import { isSuperseded } from '../errors';
 import {
@@ -24,11 +24,56 @@ import {
 export const MEMBER_PAGE_SIZE = 100;
 
 /** What is running for one member row. */
-export type MemberBusy = 'role' | 'remove';
+export type MemberBusy = 'role' | 'remove' | 'transfer';
+
+/**
+ * What became of an ownership transfer: `done` with both memberships as the server returned
+ * them, `busy` when it was not sent because a change to the caller or the recipient was still
+ * running, or `failed` with the server's (or the client's) error.
+ */
+export type TransferOutcome =
+  | { readonly status: 'done'; readonly owner: Member; readonly previousOwner: Member }
+  | { readonly status: 'busy' }
+  | { readonly status: 'failed'; readonly error: ApiError };
 
 interface MembersState extends PagedState<Member> {
   readonly slug: string | null;
   readonly busy: Readonly<Record<string, MemberBusy>>;
+}
+
+/**
+ * Memberships the server returned for a transfer, each with the tick of its answer. A page that
+ * was requested before that answer arrived may still show the old role; it gets the answer
+ * instead. Pages requested later are taken as they are.
+ */
+interface AnswerLog {
+  record(members: readonly Member[]): void;
+  /** The tick to pass to `apply` for a page requested now. */
+  now(): number;
+  /** The member as the page showed it, or a transfer answer that arrived after the request. */
+  apply(member: Member, requestedAt: number): Member;
+  clear(): void;
+}
+
+function createAnswerLog(): AnswerLog {
+  const answers = new Map<string, { readonly member: Member; readonly tick: number }>();
+  let tick = 0;
+  return {
+    record(members: readonly Member[]): void {
+      tick += 1;
+      for (const member of members) {
+        answers.set(member.user_id, { member, tick });
+      }
+    },
+    now: () => tick,
+    apply(member: Member, requestedAt: number): Member {
+      const answer = answers.get(member.user_id);
+      return answer !== undefined && answer.tick > requestedAt ? answer.member : member;
+    },
+    clear(): void {
+      answers.clear();
+    },
+  };
 }
 
 function without(
@@ -38,7 +83,10 @@ function without(
   return Object.fromEntries(Object.entries(busy).filter(([id]) => id !== userId));
 }
 
-/** Members of the open workspace: list, change a role, remove someone, or leave. */
+/**
+ * Members of the open workspace: list, change a role, hand ownership to someone, remove
+ * someone, or leave.
+ */
 export const MembersStore = signalStore(
   withState<MembersState>({ ...initialPagedState<Member>(), slug: null, busy: {} }),
   withProps(() => ({
@@ -50,6 +98,7 @@ export const MembersStore = signalStore(
     const removed = new Set<string>();
     return {
       _removed: removed,
+      _answers: createAnswerLog(),
       _pages: createPagedLoader<Member>(store, {
         normalize: (items) => {
           const seen = new Set<string>();
@@ -80,11 +129,20 @@ export const MembersStore = signalStore(
     };
   }),
   withMethods((store) => {
-    const fetchPage: PageFetch<Member> = (cursor) =>
-      store._api.list(store.slug() ?? '', {
-        page_size: MEMBER_PAGE_SIZE,
-        ...(cursor === null ? {} : { cursor }),
-      });
+    const fetchPage: PageFetch<Member> = (cursor) => {
+      const requestedAt = store._answers.now();
+      return store._api
+        .list(store.slug() ?? '', {
+          page_size: MEMBER_PAGE_SIZE,
+          ...(cursor === null ? {} : { cursor }),
+        })
+        .pipe(
+          map((page) => ({
+            ...page,
+            results: page.results.map((member) => store._answers.apply(member, requestedAt)),
+          })),
+        );
+    };
 
     function setBusy(userId: string, kind: MemberBusy | null): void {
       patchState(store, (state) => ({
@@ -136,6 +194,7 @@ export const MembersStore = signalStore(
     return {
       load(slug: string): Promise<void> {
         store._removed.clear();
+        store._answers.clear();
         patchState(store, { slug, busy: {} });
         return store._pages.first(fetchPage);
       },
@@ -191,6 +250,56 @@ export const MembersStore = signalStore(
         } finally {
           if (showing && store.slug() === slug) {
             setBusy(userId, null);
+          }
+        }
+      },
+
+      /**
+       * Makes `userId` an owner of `slug` and gives the caller `ownRole`, in one request. Unlike
+       * a role change nothing is shown before the server agrees: both rows are busy meanwhile,
+       * then show the memberships the server returned. While a role change, removal or
+       * transfer of either person is running, nothing is sent and the outcome is `busy`.
+       */
+      async transferOwnership(
+        slug: string,
+        userId: string,
+        ownRole: InvitationRole,
+      ): Promise<TransferOutcome> {
+        const showing = store.slug() === slug;
+        const selfId = store.selfId();
+        const rows = selfId === null ? [userId] : [userId, selfId];
+        if (showing && rows.some((id) => store.busy()[id] !== undefined)) {
+          return { status: 'busy' };
+        }
+        if (showing) {
+          rows.forEach((id) => {
+            setBusy(id, 'transfer');
+          });
+        }
+        try {
+          const result = await firstValueFrom(
+            store._api.transferOwnership(slug, { user_id: userId, own_role: ownRole }),
+          );
+          if (showing && store.slug() === slug) {
+            const updated = [result.owner, result.previous_owner];
+            store._answers.record(updated);
+            for (const member of updated) {
+              replace(member.user_id, () => member);
+            }
+            void store._pages.invalidate(fetchPage);
+          }
+          return { status: 'done', owner: result.owner, previousOwner: result.previous_owner };
+        } catch (caught: unknown) {
+          const error = toApiError(caught);
+          if (showing && store.slug() === slug && isSuperseded(error)) {
+            void store._pages.first(fetchPage);
+          }
+          return { status: 'failed', error };
+        } finally {
+          if (showing && store.slug() === slug) {
+            rows.forEach((id) => {
+              setBusy(id, null);
+            });
           }
         }
       },

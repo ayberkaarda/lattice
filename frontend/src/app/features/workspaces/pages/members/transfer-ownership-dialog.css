@@ -1,0 +1,104 @@
+.copy {
+  color: var(--color-text-muted);
+}
+
+.name {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.roles {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.option:hover {
+  border-color: var(--color-border-strong);
+}
+
+.option[data-checked] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.option:has(.radio:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.roles:disabled .option {
+  cursor: progress;
+}
+
+.radio {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--color-accent);
+}
+
+/* The card shows focus instead of the radio itself. */
+.radio:focus-visible {
+  outline: none;
+}
+
+.text {
+  display: grid;
+  gap: var(--space-0);
+  min-inline-size: 0;
+}
+
+.label {
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.error app-icon {
+  margin-block-start: 0.1rem;
+}

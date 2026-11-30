@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from django.core import mail
 
+from apps.accounts.models import User
+from apps.workspaces import services
+from apps.workspaces.models import Role
 from apps.workspaces.tests.helpers import (
     PROBLEM_KEYS,
     WORKSPACES,
@@ -21,10 +24,14 @@ from apps.workspaces.tests.helpers import (
     invitations_url,
     member_url,
     members_url,
+    transfer_url,
     workspace_url,
 )
+from common.exceptions import DomainNotFound
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_django import DjangoCaptureOnCommitCallbacks
     from rest_framework.test import APIClient
 
@@ -37,8 +44,9 @@ ROLES = ("owner", "editor", "viewer", "non_member", "anonymous")
 class Case:
     """One endpoint and method with the expected status per role.
 
-    ``url`` may contain ``{subject}`` (another member), ``{self}`` (the actor)
-    and ``{invitation}`` (a pending invitation of the workspace).
+    ``url`` and string values of ``body`` may contain ``{subject}`` (another
+    member), ``{self}`` (the actor) and ``{invitation}`` (a pending invitation
+    of the workspace).
     """
 
     name: str
@@ -49,8 +57,21 @@ class Case:
 
     def resolve(self, world: World, role: str) -> str:
         """Fill the URL template for ``role``."""
+        return self._fill(self.url, world, role)
+
+    def resolve_body(self, world: World, role: str) -> dict[str, Any] | None:
+        """Fill the body templates for ``role``."""
+        if self.body is None:
+            return None
+        return {
+            key: self._fill(value, world, role) if isinstance(value, str) else value
+            for key, value in self.body.items()
+        }
+
+    @staticmethod
+    def _fill(template: str, world: World, role: str) -> str:
         actor = world.actor(role) or world.subject
-        return self.url.format(
+        return template.format(
             subject=world.subject.pk, self=actor.pk, invitation=world.invitation.pk
         )
 
@@ -81,6 +102,13 @@ CASES = [
     Case("change role", "patch", ACME + "members/{subject}/", _owner_only(200), {"role": "editor"}),
     Case("remove member", "delete", ACME + "members/{subject}/", _owner_only(204)),
     Case("leave workspace", "delete", ACME + "members/{self}/", _members_only(204)),
+    Case(
+        "transfer ownership",
+        "post",
+        ACME + "ownership-transfer/",
+        _owner_only(200),
+        {"user_id": "{subject}"},
+    ),
     Case("list invitations", "get", invitations_url("acme"), _owner_only(200)),
     Case(
         "invite",
@@ -108,7 +136,7 @@ def test_role_action_matrix(
 
     with django_capture_on_commit_callbacks(execute=True):
         response = getattr(api_client, case.method)(
-            case.resolve(world, role), case.body, **credentials
+            case.resolve(world, role), case.resolve_body(world, role), **credentials
         )
 
     expected = case.expected[role]
@@ -138,6 +166,7 @@ INVALID_BODIES = [
     ("patch", workspace_url("acme"), {"name": ""}),
     ("patch", member_url("acme", "not-a-uuid"), {"role": "king"}),
     ("post", invitations_url("acme"), {"email": "bad", "role": "owner"}),
+    ("post", transfer_url("acme"), {"user_id": "bad", "own_role": "owner"}),
 ]
 
 
@@ -162,6 +191,7 @@ def test_role_is_checked_before_the_body_is_validated(
         ("patch", workspace_url("acme"), {"name": ""}),
         ("patch", member_url("acme", "not-a-uuid"), {"role": "king"}),
         ("post", invitations_url("acme"), {"email": "bad", "role": "owner"}),
+        ("post", transfer_url("acme"), {"user_id": "bad", "own_role": "owner"}),
         ("delete", invitation_url("acme", "not-a-uuid"), None),
     ],
 )
@@ -191,3 +221,53 @@ def test_unverified_member_can_still_read(api_client: APIClient, world: World) -
     world.viewer.save(update_fields=["is_email_verified"])
 
     assert api_client.get(workspace_url("acme"), **auth(world.viewer)).status_code == 200
+
+
+def _deactivated_actor_calls(world: World) -> dict[str, Callable[[], object]]:
+    """Every service that checks its actor with ``_locked_role``, called by ``world.owner``."""
+    workspace_id, actor = world.workspace.pk, world.owner
+    return {
+        "rename": lambda: services.rename_workspace(
+            workspace_id=workspace_id, actor=actor, name="Renamed"
+        ),
+        "delete": lambda: services.delete_workspace(workspace_id=workspace_id, actor=actor),
+        "change role": lambda: services.change_member_role(
+            workspace_id=workspace_id, actor=actor, user_id=world.subject.pk, role=Role.EDITOR
+        ),
+        "remove": lambda: services.remove_member(
+            workspace_id=workspace_id, actor=actor, user_id=world.subject.pk
+        ),
+        "leave": lambda: services.remove_member(
+            workspace_id=workspace_id, actor=actor, user_id=actor.pk
+        ),
+        "transfer": lambda: services.transfer_ownership(
+            workspace_id=workspace_id, actor=actor, user_id=world.editor.pk, own_role=Role.EDITOR
+        ),
+        "invite": lambda: services.invite(
+            workspace_id=workspace_id, actor=actor, email="new@example.com", role=Role.VIEWER
+        ),
+        "revoke": lambda: services.revoke_invitation(
+            workspace_id=workspace_id, actor=actor, invitation_id=world.invitation.pk
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["rename", "delete", "change role", "remove", "leave", "transfer", "invite", "revoke"],
+)
+def test_services_treat_a_deactivated_actor_as_a_non_member(world: World, action: str) -> None:
+    """The role check under the workspace lock also re-checks ``is_active``.
+
+    Authentication refuses deactivated accounts, but a request authenticated
+    just before its user was deactivated still reaches the service; the lock
+    makes the check final (deactivation takes the same workspace lock).
+    """
+    User.objects.filter(pk=world.owner.pk).update(is_active=False)
+    world.owner.refresh_from_db()
+    before = db_state()
+
+    with pytest.raises(DomainNotFound):
+        _deactivated_actor_calls(world)[action]()
+
+    assert db_state() == before

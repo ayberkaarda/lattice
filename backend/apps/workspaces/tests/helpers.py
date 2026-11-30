@@ -34,6 +34,11 @@ def member_url(slug: str, user_id: object) -> str:
     return f"{WORKSPACES}{slug}/members/{user_id}/"
 
 
+def transfer_url(slug: str) -> str:
+    """Return the ownership transfer URL of a workspace."""
+    return f"{WORKSPACES}{slug}/ownership-transfer/"
+
+
 def invitations_url(slug: str) -> str:
     """Return the invitation list URL of a workspace."""
     return f"{WORKSPACES}{slug}/invitations/"

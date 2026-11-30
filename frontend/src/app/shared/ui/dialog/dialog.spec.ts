@@ -1,12 +1,13 @@
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { DialogRef } from '@angular/cdk/dialog';
-import { Component, inject, Injectable } from '@angular/core';
+import { Component, inject, Injectable, signal } from '@angular/core';
 import { type ComponentFixture } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 
 import { Button } from '../button/button';
 import { DialogFrame } from './dialog';
 import { DialogActions } from './dialog-actions';
+import { DialogDescription } from './dialog-description';
 import { type DialogOptions, DialogService } from './dialog.service';
 
 // Spec files share one jsdom and one clock (the runner is not isolated): never inherit a fake
@@ -46,6 +47,24 @@ class RenameDialog {
   /></app-dialog>`,
 })
 class InitialFocusDialog {}
+
+/** A dialog whose work is running, with a description in its body. */
+@Component({
+  imports: [Button, DialogActions, DialogDescription, DialogFrame],
+  template: `
+    <app-dialog title="Publish map" [busy]="busy()">
+      <p appDialogDescription>Everyone with the link can read it.</p>
+      <div appDialogActions>
+        <button appButton (click)="ref.close('done')">Done</button>
+      </div>
+    </app-dialog>
+  `,
+})
+class BusyDialog {
+  static readonly busy = signal(true);
+  protected readonly busy = BusyDialog.busy;
+  protected readonly ref = inject<DialogRef<string>>(DialogRef);
+}
 
 @Component({
   template: `
@@ -108,7 +127,10 @@ describe('DialogService', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const title = screen.getByRole('heading', { name: 'Rename map' });
     expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
-    expect(screen.getByText('Collaborators see the new name.')).toBeTruthy();
+    // The description is the dialog's accessible description.
+    expect(dialog.getAttribute('aria-describedby')).toBe(
+      screen.getByText('Collaborators see the new name.').id,
+    );
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close dialog' }));
     expect(dialog.closest('.lt-dialog-pane')?.classList).toContain('lt-dialog-pane--md');
   });
@@ -174,6 +196,115 @@ describe('DialogService', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await fixture.whenStable();
     expect(fixture.componentInstance.result).toBe('cancel');
+  });
+});
+
+describe('A busy dialog', () => {
+  async function openBusy(options: DialogOptions<unknown> = {}) {
+    BusyDialog.busy.set(true);
+    const view = await setup();
+    const result = { value: 'pending' as unknown };
+    view.fixture.componentInstance.dialogs
+      .open<string>(BusyDialog, options)
+      .closed.subscribe((value) => {
+        result.value = value;
+      });
+    await view.fixture.whenStable();
+    return { ...view, result };
+  }
+
+  /** Opens the busy dialog from a focused button, as a page would. */
+  async function openFromButton(busy: boolean) {
+    BusyDialog.busy.set(busy);
+    const view = await setup();
+    const opener = document.createElement('button');
+    opener.textContent = 'Publish';
+    document.body.append(opener);
+    opener.focus();
+    const result = { value: 'pending' as unknown };
+    view.fixture.componentInstance.dialogs.open<string>(BusyDialog).closed.subscribe((value) => {
+      result.value = value;
+    });
+    await view.fixture.whenStable();
+    return { ...view, opener, result };
+  }
+
+  function backdrop(): HTMLElement {
+    const element = document.querySelector<HTMLElement>('.lt-dialog-backdrop');
+    if (element === null) {
+      throw new Error('No dialog backdrop');
+    }
+    return element;
+  }
+
+  it('closes from the backdrop while idle and returns focus to the opener', async () => {
+    const { fixture, opener, result } = await openFromButton(false);
+    fireEvent.click(backdrop());
+    await fixture.whenStable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('ignores the close button, Escape and the backdrop only while busy', async () => {
+    const { fixture, opener, result } = await openFromButton(false);
+    const close = screen.getByRole<HTMLButtonElement>('button', { name: 'Close dialog' });
+    expect(close.disabled).toBe(false);
+
+    BusyDialog.busy.set(true);
+    await fixture.whenStable();
+    expect(close.disabled).toBe(true);
+    fireEvent.click(close);
+    escape();
+    fireEvent.click(backdrop());
+    await fixture.whenStable();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(result.value).toBe('pending');
+
+    BusyDialog.busy.set(false);
+    await fixture.whenStable();
+    expect(close.disabled).toBe(false);
+    fireEvent.click(backdrop());
+    await fixture.whenStable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('closes on Escape once the work that started busy has ended', async () => {
+    const { fixture, opener, result } = await openFromButton(true);
+    escape();
+    await fixture.whenStable();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    BusyDialog.busy.set(false);
+    await fixture.whenStable();
+    escape();
+    await fixture.whenStable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('stays non-dismissible after the work ends when it was opened that way', async () => {
+    const { fixture } = await openBusy({ dismissible: false });
+    BusyDialog.busy.set(false);
+    await fixture.whenStable();
+    escape();
+    await fixture.whenStable();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await fixture.whenStable();
+  });
+
+  it('is described by the element marked appDialogDescription', async () => {
+    await openBusy();
+    const dialog = screen.getByRole('dialog');
+    const described = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+    expect(described?.textContent).toBe('Everyone with the link can read it.');
   });
 });
 

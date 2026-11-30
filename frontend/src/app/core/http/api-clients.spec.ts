@@ -246,7 +246,7 @@ describe('API clients', () => {
     expect(withInjector.value()).toEqual(TEST_USER);
   });
 
-  it('MembersApi covers list, pages, role change and removal', async () => {
+  it('MembersApi covers list, pages, role change, ownership transfer and removal', async () => {
     const backend = setup();
     const api = TestBed.inject(MembersApi);
     await signIn(TestBed.inject(AuthStore), backend);
@@ -262,6 +262,21 @@ describe('API clients', () => {
       body: { role: 'viewer' },
       response: { ...member, role: 'viewer' },
     });
+    const transferred = await check(
+      backend,
+      api.transferOwnership('team', { user_id: 'u-2', own_role: 'viewer' }),
+      {
+        method: 'POST',
+        url: '/api/v1/workspaces/team/ownership-transfer/',
+        body: { user_id: 'u-2', own_role: 'viewer' },
+        response: {
+          owner: { ...member, role: 'owner' },
+          previous_owner: { ...member, user_id: TEST_USER.id, role: 'viewer' },
+        },
+      },
+    );
+    expect(transferred.value.owner.role).toBe('owner');
+    expect(transferred.value.previous_owner.role).toBe('viewer');
     await check(backend, api.remove('team', 'u-2'), {
       method: 'DELETE',
       url: '/api/v1/workspaces/team/members/u-2/',
@@ -354,6 +369,12 @@ describe('API clients', () => {
         'PATCH',
         '/api/v1/workspaces/team/members/u-2/',
         { ...member, role: 'boss' },
+      ],
+      [
+        members.transferOwnership('team', { user_id: 'u-2', own_role: 'editor' }),
+        'POST',
+        '/api/v1/workspaces/team/ownership-transfer/',
+        { owner: member },
       ],
       [invitations.list('team'), 'GET', '/api/v1/workspaces/team/invitations/', []],
       [

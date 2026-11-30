@@ -84,6 +84,24 @@ class MemberRoleSerializer(serializers.Serializer[Any]):
     role = serializers.ChoiceField(choices=Role.choices)
 
 
+class OwnershipTransferSerializer(serializers.Serializer[Any]):
+    """Who becomes an owner, and the role the caller keeps: editor or viewer, never owner."""
+
+    user_id = serializers.UUIDField(help_text="The member who becomes an owner.")
+    own_role = serializers.ChoiceField(
+        choices=InvitationRole.choices,
+        default=InvitationRole.EDITOR,
+        help_text="The caller's role after the transfer.",
+    )
+
+
+class OwnershipTransferResultSerializer(serializers.Serializer[Any]):
+    """Both memberships after an ownership transfer."""
+
+    owner = MemberSerializer(read_only=True)
+    previous_owner = MemberSerializer(read_only=True)
+
+
 class InvitationSerializer(serializers.ModelSerializer[Invitation]):
     """A pending invitation (the token is never returned)."""
 

@@ -26,8 +26,8 @@
     <p class="banner banner--note">
       <app-icon name="alert" />
       <span i18n="@@workspaces.members.soleOwner"
-        >You are the only owner. To leave the workspace or step down, make another member an owner
-        first.</span
+        >You are the only owner. To leave the workspace or step down, transfer ownership or make
+        another member an owner first.</span
       >
     </p>
   }
@@ -118,6 +118,13 @@
                         Leave workspace
                       </div>
                     } @else {
+                      <div
+                        appMenuItem
+                        [value]="'transfer'"
+                        i18n="@@workspaces.members.menu.transfer"
+                      >
+                        Transfer ownership
+                      </div>
                       <div
                         appMenuItem
                         [value]="'remove'"

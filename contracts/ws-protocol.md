@@ -155,6 +155,7 @@ This table covers every value of `reason.schema.json`. Workspace/account reasons
 | `IDEMPOTENCY_MISMATCH` | 409 | Stop retrying the altered request under that key; recover its original request/outcome from local records and the log before issuing a new intent. |
 | `LAST_OWNER` | 409 | Workspace membership action: retain an owner before retrying. |
 | `ALREADY_MEMBER` | 409 | Membership action: refresh membership and remove the duplicate action. |
+| `INACTIVE_USER` | 409 | Membership action: the chosen member's account is deactivated; refresh the member list and choose an active member. |
 | `NOT_FOUND` | 404 | Refresh access/target state. Missing, inaccessible and cross-map resources are intentionally indistinguishable; a deleted link also appears missing. Stop dependent writes if map access is lost. |
 | `NOTHING_TO_UNDO` | 404 | Refresh the actor's history and disable the unavailable undo/redo action. |
 | `NODE_DELETED` | 409 | Catch up; remove the optimistic operation against the deleted node (or a link endpoint) and revisit dependent queued intents. |
