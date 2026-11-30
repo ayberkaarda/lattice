@@ -23,8 +23,12 @@ import {
   superseded,
 } from '../../testing/workspace-testing';
 import { MembersApi } from '../../../../core/http/members-api';
-import { throwError } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { MembersPage } from './members-page';
+import {
+  TransferOwnershipDialog,
+  type TransferOwnershipDialogData,
+} from './transfer-ownership-dialog';
 
 const WS = '/workspaces/research-lab/';
 const LIST = '/workspaces/research-lab/members/';
@@ -346,6 +350,121 @@ describe('MembersPage', () => {
     await flush(fixture);
     expect(screen.queryByRole('button', { name: 'Load more members' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByText('Zed').closest('li'));
+  });
+
+  describe('ownership transfer', () => {
+    const TRANSFER = '/workspaces/research-lab/ownership-transfer/';
+
+    /** Opens the transfer dialog for `name`; it stays open until `close` emits. */
+    async function openTransfer(name = 'Alan Turing') {
+      const view = await setup();
+      const close = new Subject<unknown>();
+      view.dialogs.closeWith = close;
+      await choose(view.fixture, name, 'Transfer ownership');
+      const opened = view.dialogs.opened[0];
+      const data = opened?.data as TransferOwnershipDialogData;
+      return { ...view, close, opened, data };
+    }
+
+    it('is offered on the rows of the other members only', async () => {
+      const { fixture } = await setup();
+      for (const name of ['Grace Hopper', 'Alan Turing', 'Edsger Dijkstra']) {
+        fireEvent.click(actionsFor(name));
+        await fixture.whenStable();
+        expect(screen.getByRole('menuitem', { name: 'Transfer ownership' })).toBeTruthy();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        await fixture.whenStable();
+      }
+      fireEvent.click(actionsFor('Ada'));
+      await fixture.whenStable();
+      expect(screen.queryByRole('menuitem', { name: 'Transfer ownership' })).toBeNull();
+    });
+
+    it.each(['editor', 'viewer'] as const)('is not offered to an %s', async (role) => {
+      await setup(role);
+      expect(screen.queryByRole('menuitem', { name: 'Transfer ownership' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Actions for / })).toBeNull();
+    });
+
+    it('opens the dialog for the chosen member and sends nothing when cancelled', async () => {
+      const { fixture, close, opened, data, toasts } = await openTransfer();
+      expect(opened?.component).toBe(TransferOwnershipDialog);
+      expect(data.member.display_name).toBe('Alan Turing');
+      expect(data.workspaceName).toBe('Research Lab');
+      close.next(undefined);
+      await flush(fixture);
+      expect(toasts.shown).toEqual([]);
+    });
+
+    it('hands over, updates the list and the own role, and confirms politely', async () => {
+      const { fixture, backend, close, data, toasts, store } = await openTransfer();
+      const transferred = data.transfer('viewer');
+      const request = expectCall(backend, 'POST', TRANSFER);
+      expect(request.request.body).toEqual({ user_id: 'u-alan', own_role: 'viewer' });
+      request.flush({
+        owner: member({
+          user_id: 'u-alan',
+          display_name: 'Alan Turing',
+          email: 'alan@example.com',
+          role: 'owner',
+        }),
+        previous_owner: member({ role: 'viewer' }),
+      });
+      expect(await transferred).toBeNull();
+      close.next('viewer');
+      await flush(fixture);
+
+      expect(store.role()).toBe('viewer');
+      expect(screen.queryByRole('button', { name: /^Actions for / })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Invite people' })).toBeNull();
+      expect(screen.getByText('Alan Turing').closest('li')?.textContent).toContain('Owner');
+      expect(screen.getByText('(you)').closest('li')?.textContent).toContain('Viewer');
+      expect(toasts.shown).toEqual([
+        { tone: 'success', message: 'Alan Turing is now an owner. You are now Viewer.' },
+      ]);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Members' }));
+    });
+
+    it('reloads the workspace and the list when access changed', async () => {
+      const { fixture, backend, close, data, toasts, store } = await openTransfer();
+      const transferred = data.transfer('editor');
+      fail(expectCall(backend, 'POST', TRANSFER), 'FORBIDDEN', 403);
+      expect((await transferred)?.reason).toBe('FORBIDDEN');
+      // The dialog shows the error; the page does not add a toast.
+      expect(toasts.shown).toEqual([]);
+      expectCall(backend, 'GET', WS).flush(workspace({ role: 'editor' }));
+      expectCall(backend, 'GET', LIST).flush(page(team('editor')));
+      await flush(fixture);
+      expect(store.role()).toBe('editor');
+      close.next(undefined);
+      await flush(fixture);
+    });
+
+    it('keeps the list when the recipient cannot take over', async () => {
+      const { fixture, backend, close, data, toasts, store } = await openTransfer();
+      const transferred = data.transfer('editor');
+      fail(expectCall(backend, 'POST', TRANSFER), 'INACTIVE_USER', 409);
+      expect((await transferred)?.reason).toBe('INACTIVE_USER');
+      expect(toasts.shown).toEqual([]);
+      expect(store.role()).toBe('owner');
+      backend.expectNone(() => true);
+      close.next(undefined);
+      await flush(fixture);
+    });
+
+    it('reloads quietly when the session changed meanwhile', async () => {
+      const { fixture, backend, close, data, toasts } = await openTransfer();
+      vi.spyOn(TestBed.inject(MembersApi), 'transferOwnership').mockReturnValueOnce(
+        throwError(superseded),
+      );
+      expect((await data.transfer('editor'))?.reason).toBe('SESSION_CHANGED');
+      close.next(undefined);
+      await flush(fixture);
+      expect(toasts.shown).toEqual([]);
+      expectCall(backend, 'GET', WS).flush(workspace());
+      expectCall(backend, 'GET', LIST).flush(page(team()));
+      await flush(fixture);
+    });
   });
 
   it('reports nothing when the session changed during an action', async () => {
