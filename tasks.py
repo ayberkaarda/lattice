@@ -431,27 +431,67 @@ PG_DUMP = (
     'exec pg_dump --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --format=custom'
 )
 PG_LIST = 'pg_restore --list > /dev/null && echo "dump is readable"'
-# Restores into a staging database first, so a broken dump never touches the
-# live one, then swaps the names. The replaced database is kept (connections
-# disabled) as <name>_pre_restore until the next restore.
-PG_RESTORE = """set -eu
-db="$POSTGRES_DB"
-staging="${db}_restore"
-previous="${db}_pre_restore"
-export PGUSER="$POSTGRES_USER"
-admin() { psql --no-psqlrc -v ON_ERROR_STOP=1 --quiet --dbname postgres "$@"; }
-dropdb --if-exists --force "$staging"
-createdb "$staging"
-pg_restore --dbname "$staging" --no-owner --no-privileges --single-transaction --exit-on-error
-dropdb --if-exists --force "$previous"
-if [ -n "$(admin -tA -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" ]; then
-  admin -c "ALTER DATABASE \\"$db\\" WITH ALLOW_CONNECTIONS false"
-  admin -tA -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" > /dev/null
-  admin -c "ALTER DATABASE \\"$db\\" RENAME TO \\"$previous\\""
+# Database names are restricted, so the derived names below are distinct and
+# stay within PostgreSQL's 63-byte identifier limit (40 + "_pre_" + 14 digits).
+NAME_CHECK = """case "$POSTGRES_DB" in
+  "" | [!a-z_]* | *[!a-z0-9_]*)
+    echo "restore: unsupported database name (expected [a-z_][a-z0-9_]*)" >&2
+    exit 2 ;;
+esac
+if [ "${#POSTGRES_DB}" -gt 40 ]; then
+  echo "restore: database name longer than 40 characters" >&2
+  exit 2
 fi
-admin -c "ALTER DATABASE \\"$staging\\" RENAME TO \\"$db\\""
-echo "restore: $db replaced; the previous database is kept as $previous (connections disabled)"
 """
+# Runs before any service is stopped: the name is usable, the dump readable.
+PG_PREFLIGHT = NAME_CHECK + PG_LIST
+# 1. Restore into a staging database in one transaction. A broken dump fails
+#    here; the staging copy is dropped and the live database is untouched.
+# 2. Swap in ONE transaction: close the live database to connections, rename it
+#    to <name>_pre_<UTC time> and the staging copy to <name>. All of it commits
+#    or none of it does, so the live name is never missing or closed. Earlier
+#    recovery copies are never dropped. psql quotes every name (:"v" for
+#    identifiers, :'v' for literals); nothing is pasted into SQL text.
+PG_RESTORE = (
+    "set -eu\n"
+    + NAME_CHECK
+    + """db="$POSTGRES_DB"
+staging="${db}_restore"
+previous="${db}_pre_$(date -u +%Y%m%d%H%M%S)"
+export PGUSER="$POSTGRES_USER"
+swapped=no
+finish() {
+  status=$?
+  if [ "$status" -ne 0 ] && [ "$swapped" = no ]; then
+    dropdb --if-exists --force -- "$staging" > /dev/null 2>&1 || true
+    echo "restore: FAILED before the swap; the live database $db is unchanged" >&2
+  fi
+}
+trap finish EXIT
+dropdb --if-exists --force -- "$staging"
+createdb -- "$staging"
+pg_restore --dbname "$staging" --no-owner --no-privileges --single-transaction --exit-on-error
+psql --no-psqlrc -v ON_ERROR_STOP=1 --quiet --tuples-only --no-align --dbname postgres \\
+  -v db="$db" -v staging="$staging" -v previous="$previous" <<'SQL'
+SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') AS live \\gset
+BEGIN;
+\\if :live
+ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS false;
+SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+  WHERE datname = :'db' AND pid <> pg_backend_pid() \\g /dev/null
+ALTER DATABASE :"db" RENAME TO :"previous";
+\\endif
+ALTER DATABASE :"staging" RENAME TO :"db";
+COMMIT;
+SQL
+swapped=yes
+echo "restore: $db replaced; the replaced database is $previous (connections disabled)"
+psql --no-psqlrc --quiet --tuples-only --no-align --dbname postgres -v db="$db" <<'SQL' || true
+SELECT 'restore: recovery copies kept: ' || string_agg(datname, ' ' ORDER BY datname)
+  FROM pg_database WHERE starts_with(datname, :'db' || '_pre_');
+SQL
+"""
+)
 PSQL = (
     "exec psql --no-psqlrc -v ON_ERROR_STOP=1 --quiet --no-align --tuples-only "
     '--field-separator "|" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"'
@@ -567,23 +607,50 @@ def running_services(stack: Stack) -> list[str]:
     return [line.strip() for line in output.splitlines() if line.strip()]
 
 
-def restore_database(stack: Stack, dump: Path) -> None:
-    """Replace the stack's database with the dump; restart what was running."""
+def restore_database(stack: Stack, dump: Path, *, start: bool = False) -> None:
+    """Replace the stack's database with the dump.
+
+    The application services are stopped first and are started again only with
+    ``start`` after a complete success. By default they stay stopped, so that a
+    rollback can select the previous release before anything runs (and before
+    its ``migrate`` dependency touches the restored database). Any failure
+    leaves them stopped and says which database is live.
+    """
     check_dump_header(dump)
     env = dict(stack.env)
     with dump.open("rb") as handle:
-        run(stack.exec_db(PG_LIST), env, stdin=handle)
+        run(stack.exec_db(PG_PREFLIGHT), env, stdin=handle)
     running = running_services(stack)
     stopped = [name for name in APP_SERVICES if name in running]
+    start_command = " ".join((*stack.compose, "up", "--detach", "--wait", *stopped))
     if stopped:
         run((*stack.compose, "stop", *stopped), env)
-    with dump.open("rb") as handle:
-        run(stack.exec_db(PG_RESTORE), env, stdin=handle)
+    try:
+        with dump.open("rb") as handle:
+            run(stack.exec_db(PG_RESTORE), env, stdin=handle)
+    except TaskError as error:
+        raise TaskError(
+            f"{error}\nrestore failed before the swap: the live database is unchanged "
+            f"(the swap is one transaction). Stopped services stay stopped; start "
+            f"them with: {start_command}"
+        ) from None
     # Throttles, tickets, presence and queued tasks describe the replaced state.
     if "redis" in running:
-        run((*stack.compose, "exec", "-T", "redis", "redis-cli", "FLUSHALL"), env)
-    if stopped:
+        try:
+            run((*stack.compose, "exec", "-T", "redis", "redis-cli", "FLUSHALL"), env)
+        except TaskError as error:
+            raise TaskError(
+                f"{error}\nthe database was restored, but Redis was not flushed. Flush "
+                f"it (redis-cli FLUSHALL) before starting: {start_command}"
+            ) from None
+    if not stopped:
+        return
+    if start:
         run((*stack.compose, "up", "--detach", "--wait", *stopped), env)
+    else:
+        print(
+            f"restore done; the application is stopped. Start it with:\n  {start_command}"
+        )
 
 
 def backup(args: argparse.Namespace, env: dict[str, str]) -> None:
@@ -604,9 +671,9 @@ def restore(args: argparse.Namespace, env: dict[str, str]) -> None:
     if not args.yes:
         raise TaskError(
             f"restore REPLACES the {args.stack} database with {dump}; the application "
-            "services are stopped meanwhile and Redis is flushed. Run again with --yes."
+            "services are stopped and Redis is flushed. Run again with --yes."
         )
-    restore_database(select_stack(args, env), dump)
+    restore_database(select_stack(args, env), dump, start=args.start)
 
 
 def parse_fingerprint(output: str) -> dict[str, tuple[int, str]]:
@@ -814,6 +881,23 @@ def backup_round_trip(stack: Stack, project: str, base: str, work: Path) -> None
     for name, (count, digest) in tables.items():
         if count:
             print(f"  {name}: {count} rows, md5 {digest}", flush=True)
+
+    # Failure path: a dump with its last data block cut off passes the
+    # preflight (the table of contents is intact), fails in the staging
+    # restore and must leave the live database exactly as it was.
+    truncated = work / "truncated.dump"
+    truncated.write_bytes(dump.read_bytes()[:-64])
+    try:
+        restore_database(stack, truncated)
+    except TaskError as error:
+        if "the live database is unchanged" not in str(error):
+            raise TaskError(f"the truncated dump failed elsewhere: {error}") from None
+        print("truncated dump: the staging restore failed as expected", flush=True)
+    else:
+        raise TaskError("a truncated dump was restored")
+    if compare_fingerprints(before, fingerprint(stack)):
+        raise TaskError("a failed restore changed the live database")
+    print("after the failed restore the live database is unchanged", flush=True)
 
     run((*stack.compose, "up", "--detach", "--wait"), env)
     api = Api(base)
@@ -1043,6 +1127,12 @@ def build_parser() -> argparse.ArgumentParser:
     restore_parser.add_argument("input", help="dump file written by the backup target")
     restore_parser.add_argument(
         "--yes", action="store_true", help="confirm that the database is replaced"
+    )
+    restore_parser.add_argument(
+        "--start",
+        action="store_true",
+        help="start the stopped services again after a successful restore "
+        "(default: leave them stopped, e.g. to select the previous release first)",
     )
     smoke_parser = add(
         "prod-smoke",

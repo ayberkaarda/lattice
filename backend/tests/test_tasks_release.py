@@ -97,15 +97,162 @@ def test_database_commands_run_inside_the_db_container_without_credentials(
     assert "PASSWORD" not in " ".join(command)
 
 
-def test_restore_goes_through_a_staging_database_and_keeps_the_previous_one() -> None:
+def test_restore_swaps_the_databases_in_one_transaction_and_keeps_the_previous_one() -> None:
     script = tasks.PG_RESTORE
 
     assert script.startswith("set -eu\n")
-    assert script.index('createdb "$staging"') < script.index("pg_restore")
+    assert script.index('createdb -- "$staging"') < script.index("pg_restore")
     assert "--single-transaction --exit-on-error" in script
-    assert script.index("pg_restore") < script.index('RENAME TO \\"$previous\\"')
-    assert script.index('RENAME TO \\"$previous\\"') < script.index('RENAME TO \\"$db\\"')
-    assert "ALLOW_CONNECTIONS false" in script
+    # Disabling connections and both renames commit together or not at all.
+    swap = script[script.index("BEGIN;") : script.index("COMMIT;")]
+    assert 'ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS false;' in swap
+    assert 'ALTER DATABASE :"db" RENAME TO :"previous";' in swap
+    assert 'ALTER DATABASE :"staging" RENAME TO :"db";' in swap
+    assert script.index("pg_restore") < script.index("BEGIN;")
+    # No earlier recovery copy is dropped; each restore keeps its own.
+    dropped = [line for line in script.splitlines() if "dropdb" in line]
+    assert dropped
+    assert all("previous" not in line for line in dropped)
+    assert "_pre_$(date -u +%Y%m%d%H%M%S)" in script
+
+
+def test_database_names_are_quoted_by_psql_never_pasted_into_sql() -> None:
+    script = tasks.PG_RESTORE
+
+    assert "'$db'" not in script
+    assert '\\"$db\\"' not in script
+    assert ":'db'" in script
+    assert "dropdb --if-exists --force -- " in script
+
+
+@pytest.mark.parametrize("script", ["PG_RESTORE", "PG_PREFLIGHT"])
+def test_scripts_validate_the_database_name_first(script: str) -> None:
+    text = getattr(tasks, script)
+
+    assert text.index(tasks.NAME_CHECK) < text.index("pg_restore")
+
+
+class _Docker:
+    """Records commands; fails the one whose text contains ``fail_on``."""
+
+    def __init__(self, running: str = "backend\nworker\nbeat\nredis\nedge\ndb\n") -> None:
+        self.commands: list[str] = []
+        self.running = running
+        self.fail_on = ""
+
+    def run(self, command: tuple[str, ...], *_: object, **__: object) -> None:
+        text = " ".join(command)
+        self.commands.append(text)
+        if self.fail_on and self.fail_on in text:
+            message = f"exit code 1: {text[:40]}"
+            raise tasks.TaskError(message)
+
+    def capture(self, command: tuple[str, ...], *_: object, **__: object) -> str:
+        self.commands.append(" ".join(command))
+        return self.running
+
+    def index(self, fragment: str) -> int:
+        return next(i for i, text in enumerate(self.commands) if fragment in text)
+
+    def has(self, fragment: str) -> bool:
+        return any(fragment in text for text in self.commands)
+
+
+@pytest.fixture
+def docker(monkeypatch: pytest.MonkeyPatch) -> _Docker:
+    fake = _Docker()
+    monkeypatch.setattr(tasks, "run", fake.run)
+    monkeypatch.setattr(tasks, "capture", fake.capture)
+    return fake
+
+
+@pytest.fixture
+def dump(tmp_path: Path) -> Path:
+    path = tmp_path / "lattice.dump"
+    path.write_bytes(b"PGDMP archive")
+    return path
+
+
+def _stack(tmp_path: Path) -> object:
+    return tasks.prod_stack(tmp_path / "prod.env", {})
+
+
+def test_restore_checks_name_and_dump_before_stopping_anything(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    tasks.restore_database(_stack(tmp_path), dump)
+
+    assert docker.index(tasks.PG_PREFLIGHT) < docker.index(" stop backend worker beat")
+    assert docker.index(" stop backend worker beat") < docker.index(tasks.PG_RESTORE)
+
+
+def test_a_failed_restore_keeps_the_live_database_and_leaves_services_stopped(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    docker.fail_on = tasks.PG_RESTORE
+
+    with pytest.raises(tasks.TaskError) as caught:
+        tasks.restore_database(_stack(tmp_path), dump, start=True)
+
+    message = str(caught.value)
+    assert "live database is unchanged" in message
+    assert "up --detach --wait backend worker beat" in message
+    assert not docker.has("FLUSHALL")
+    assert not docker.has(" up ")
+
+
+def test_a_failed_preflight_stops_nothing(docker: _Docker, dump: Path, tmp_path: Path) -> None:
+    docker.fail_on = tasks.PG_PREFLIGHT
+
+    with pytest.raises(tasks.TaskError):
+        tasks.restore_database(_stack(tmp_path), dump)
+
+    assert not docker.has(" stop ")
+
+
+def test_a_failed_redis_flush_is_reported_and_starts_nothing(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    docker.fail_on = "FLUSHALL"
+
+    with pytest.raises(tasks.TaskError, match="database was restored, but Redis"):
+        tasks.restore_database(_stack(tmp_path), dump, start=True)
+
+    assert not docker.has(" up ")
+
+
+def test_restore_starts_nothing_by_default_and_names_the_next_command(
+    docker: _Docker, dump: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tasks.restore_database(_stack(tmp_path), dump)
+
+    assert docker.has("FLUSHALL")
+    assert not docker.has(" up ")
+    assert "up --detach --wait" in capsys.readouterr().out
+
+
+def test_restore_with_start_restarts_only_what_was_running(
+    docker: _Docker, dump: Path, tmp_path: Path
+) -> None:
+    docker.running = "worker\nredis\ndb\n"
+
+    tasks.restore_database(_stack(tmp_path), dump, start=True)
+
+    assert docker.has(" stop worker")
+    assert docker.commands[-1].endswith("up --detach --wait worker")
+
+
+def test_the_restore_target_passes_start_through(
+    monkeypatch: pytest.MonkeyPatch, dump: Path
+) -> None:
+    calls: list[bool] = []
+    monkeypatch.setattr(tasks, "select_stack", lambda *_: None)
+    monkeypatch.setattr(tasks, "restore_database", lambda _s, _d, *, start: calls.append(start))
+
+    tasks.restore(_args("restore", str(dump), "--yes"), {})
+    tasks.restore(_args("restore", str(dump), "--yes", "--start"), {})
+
+    assert calls == [False, True]
 
 
 def test_backup_files_are_named_by_stack_and_utc_time() -> None:
