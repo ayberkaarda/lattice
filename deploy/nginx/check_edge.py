@@ -29,9 +29,12 @@ PASSWORD = "correct-horse-battery-staple-91"
 
 
 class Checker:
-    def __init__(self, base: str, mailpit: str) -> None:
+    def __init__(
+        self, base: str, mailpit: str | None, backend: str | None = None
+    ) -> None:
         self.base = base.rstrip("/")
-        self.mailpit = mailpit.rstrip("/")
+        self.mailpit = mailpit.rstrip("/") if mailpit else None
+        self.backend = backend.rstrip("/") if backend else None
         self.failures: list[str] = []
         self.context = ssl.create_default_context()
         self.context.check_hostname = False
@@ -237,6 +240,32 @@ class Checker:
         print(f"     /ws/ answered {response.status}")
         connection.close()
 
+    def forged_proxy_headers(self) -> None:
+        """A client that reaches the backend directly cannot claim HTTPS.
+
+        Only the edge address is trusted for X-Forwarded-*; any other peer's
+        forged X-Forwarded-Proto is ignored, so production settings answer the
+        plain-HTTP request on a non-exempt path with the HTTPS redirect.
+        """
+        if self.backend is None:
+            return
+        parts = urllib.parse.urlsplit(self.backend)
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=10)
+        connection.request(
+            "GET",
+            "/api/v1/auth/me/",
+            headers={"Host": "localhost", "X-Forwarded-Proto": "https"},
+        )
+        response = connection.getresponse()
+        response.read()
+        location = response.getheader("Location") or ""
+        connection.close()
+        self.check(
+            "forged X-Forwarded-Proto straight to the backend gets the HTTPS redirect",
+            response.status == 301 and location.startswith("https://"),
+            f"status {response.status}, location {location!r}",
+        )
+
     def account_flow(self) -> None:
         email = f"edge-{secrets.token_hex(4)}@example.com"
         status, _, _ = self.json_request(
@@ -246,16 +275,19 @@ class Checker:
         )
         self.check("register is 202", status == 202, str(status))
 
-        found = False
-        for _ in range(20):
-            with urllib.request.urlopen(
-                f"{self.mailpit}/api/v1/search?query=to:{email}", timeout=10
-            ) as r:  # noqa: S310
-                found = json.load(r).get("messages_count", 0) > 0
-            if found:
-                break
-            time.sleep(0.5)
-        self.check("verification email is visible in Mailpit", found)
+        if self.mailpit is None:
+            print("skip verification email in Mailpit (no --mailpit)")
+        else:
+            found = False
+            for _ in range(20):
+                with urllib.request.urlopen(
+                    f"{self.mailpit}/api/v1/search?query=to:{email}", timeout=10
+                ) as r:  # noqa: S310
+                    found = json.load(r).get("messages_count", 0) > 0
+                if found:
+                    break
+                time.sleep(0.5)
+            self.check("verification email is visible in Mailpit", found)
 
         status, headers, data = self.json_request(
             "POST", "/api/v1/auth/login/", {"email": email, "password": PASSWORD}
@@ -294,12 +326,17 @@ def main() -> int:
     parser.add_argument(
         "--base", required=True, help="edge origin, e.g. https://localhost:58443"
     )
-    parser.add_argument("--mailpit", required=True, help="Mailpit base URL")
+    parser.add_argument("--mailpit", help="Mailpit base URL (optional)")
+    parser.add_argument(
+        "--backend",
+        help="backend URL that bypasses the edge (optional), e.g. http://127.0.0.1:58000",
+    )
     args = parser.parse_args()
 
-    checker = Checker(args.base, args.mailpit)
+    checker = Checker(args.base, args.mailpit, args.backend)
     checker.static_site()
     checker.backend_routes()
+    checker.forged_proxy_headers()
     checker.account_flow()
     if checker.failures:
         print(

@@ -476,7 +476,7 @@ export interface paths {
         /** @description List the maps of a workspace. */
         readonly get: operations["maps_list"];
         readonly put?: never;
-        /** @description Owners and editors. Creates the map and its root node atomically; the map starts at version 0. LIMIT_EXCEEDED when the workspace has reached its map limit. */
+        /** @description Owners and editors. Creates the map and its root node atomically; the map starts at version 0. LIMIT_EXCEEDED (409) when the workspace has reached its map limit. */
         readonly post: operations["maps_create"];
         readonly delete?: never;
         readonly options?: never;

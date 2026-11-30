@@ -1,5 +1,6 @@
 import { InteractivityChecker } from '@angular/cdk/a11y';
-import { Component, Injectable, signal, viewChild } from '@angular/core';
+import { Listbox } from '@angular/aria/listbox';
+import { Component, getDebugNode, Injectable, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 
@@ -125,6 +126,19 @@ async function type(text: string, stable: () => Promise<void>): Promise<void> {
   await stable();
 }
 
+/**
+ * Types `text` and presses `keys` with native events and no change detection in between, so
+ * every key arrives before the filtered list has rendered (a fast typist within one frame).
+ */
+function burst(text: string, keys: readonly string[]): void {
+  const box = input();
+  box.value = text;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  for (const name of keys) {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  }
+}
+
 async function key(name: string, stable: () => Promise<void>): Promise<void> {
   fireEvent.keyDown(input(), { key: name });
   await stable();
@@ -183,6 +197,131 @@ describe('MapPalette', () => {
     expect(host.jumps).toEqual([C]);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('replays held keys in order and stops at the first Enter', async () => {
+    const { stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    // Results for 'e': Research, User interviews, Interface, Café menu.
+    burst('e', ['ArrowDown', 'Enter', 'ArrowDown']);
+    await stable();
+
+    // Enter picks the option the first ArrowDown reached; the later ArrowDown is dropped.
+    expect(await result).toBe(C);
+  });
+
+  it('drops held keys when the text changes again before the list renders', async () => {
+    const { stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    burst('e', ['ArrowDown', 'ArrowDown', 'ArrowDown']);
+    burst('inter', []);
+    await stable();
+
+    // The presses belonged to the results for 'e', which were never shown.
+    expect(options()).toEqual(['Interface', 'User interviews']);
+    expect(active()?.textContent).toContain('Interface');
+    await key('Enter', stable);
+    expect(await result).toBe(B);
+  });
+
+  it('leaves keys that belong to an input method composition alone', async () => {
+    const { stable, host } = await setup();
+    void host.palette().open();
+    await stable();
+
+    // While the new list is pending, and once it is shown.
+    for (const pending of [true, false]) {
+      const composing = [
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, isComposing: true }),
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }),
+        // Safari sends the Enter that ends a composition with keyCode 229 after compositionend.
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only signal for it.
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, keyCode: 229 }),
+      ];
+      burst(pending ? 'inter' : input().value, []);
+      if (!pending) {
+        await stable();
+      }
+      for (const event of composing) {
+        input().dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      await stable();
+
+      expect(host.palette().isOpen).toBe(true);
+      expect(active()?.textContent).toContain('Interface');
+    }
+  });
+
+  it('reads the option order the listbox navigates by', async () => {
+    const { stable, host } = await setup();
+    void host.palette().open();
+    await stable();
+    await type('inter', stable);
+
+    // The replay waits for this order to match the results; it is an underscored member of
+    // @angular/aria's Listbox, so an upgrade that drops it must fail here, not silently.
+    const element = screen.getByRole('listbox', { name: 'Matching nodes' });
+    const listbox = getDebugNode(element)?.injector.get<Listbox<string>>(Listbox);
+    expect(typeof listbox?._collection.orderedItems).toBe('function');
+    expect(listbox?._collection.orderedItems().map((option) => option.value())).toEqual([B, C]);
+  });
+
+  it('keeps an arrow press that lands in the same frame as the typing', async () => {
+    const { store, stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+
+    // Native events with no change detection in between: the keydown arrives before the
+    // filtered list has rendered, as when a fast typist presses ArrowDown right after a key.
+    const box = input();
+    box.value = 'inter';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await stable();
+
+    expect(options()).toEqual(['Interface', 'User interviews']);
+    expect(active()?.textContent).toContain('User interviews');
+    await key('Enter', stable);
+
+    expect(await result).toBe(C);
+    expect(store.selectedIds()).toEqual([C]);
+  });
+
+  it('keeps several arrow presses and an Enter made before the list renders', async () => {
+    const { stable, host } = await setup();
+    const result = host.palette().open();
+    await stable();
+    await key('ArrowDown', stable);
+    expect(active()?.textContent).toContain('Research');
+
+    // 'e' keeps the remaining options in place; 'inter' also swaps the two that are left.
+    const box = input();
+    for (const [text, keys, chosen] of [
+      ['e', ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'], 'Café menu'],
+      ['inter', ['ArrowUp', 'ArrowUp', 'ArrowUp'], 'User interviews'],
+    ] as const) {
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      for (const name of keys) {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+      }
+      await stable();
+      // Counted from the first match, wrapping at either end like a single press does.
+      expect(active()?.textContent).toContain(chosen);
+    }
+
+    box.value = 'research';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await stable();
+
+    // Enter right after typing picks the best match of the new text, not the old active one.
+    expect(await result).toBe(A);
   });
 
   it('matches without accents or case and picks with a click', async () => {

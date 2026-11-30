@@ -6,6 +6,7 @@ and never goes back up the list)::
     accounts:   user -> auth session -> account token      (accounts services)
     workspace:  workspace -> invitation -> membership       (workspaces services)
     map:        map row -> nodes / links / view state / operations
+    deactivate: member workspaces (primary-key order) -> user  (accounts services)
 
 Workspace-level locks always come before map-level locks. Map writers and
 authorized map readers take a **shared** lock on the actor's own membership

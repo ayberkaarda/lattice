@@ -1,6 +1,8 @@
 # Contributing
 
-Keep changes focused and describe the current repository behavior accurately. The backend and frontend currently cover accounts and workspaces; mind maps, the editor, and collaboration remain planned.
+Keep changes focused and describe the current repository behavior accurately.
+
+Section references in code comments and documents (for example "specification 2.3" or "section 9") point to the unpublished engineering specification the project was built from. Its public equivalents are `docs/architecture.md`, `contracts/` and `docs/security-checklist.md`, which reproduces section 9; deliberate differences from the specification are recorded in [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md).
 
 ## Branches and commits
 
@@ -52,7 +54,7 @@ Each backend app keeps HTTP handling in `views.py` and `serializers.py`, reads i
 
 ## Local services
 
-The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, and `openapi`.
+The task runner also provides `uv run tasks.py up`, `uv run tasks.py up --deps-only`, and `uv run tasks.py down` (optionally with `--volumes`) for local services, and `uv run tasks.py migrate` to apply database migrations. The complete available target list is `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench`, `openapi`, `backup`, `restore`, and `prod-smoke`. The last three cover the production stack: `backup` and `restore` write and replay a `pg_dump` of a stack's database, and `prod-smoke` builds and checks `compose.prod.yaml` with throwaway values, including a backup and restore round trip (CI job `prod-smoke`). See [docs/operations.md](docs/operations.md).
 
 ## Schema changes (expand/contract)
 
@@ -62,4 +64,4 @@ Split destructive schema changes across releases. Destructive changes include dr
 
 Only parameterised constant SQL is allowed. The reviewed inventory is pinned by `backend/tests/security/test_raw_sql.py`: the recursive CTEs in `backend/apps/maps/selectors.py`; constraint DDL in migrations; row-level lock reads (`FOR SHARE` / `FOR KEY SHARE`; row locks for update go through the ORM's `select_for_update()`) in `backend/apps/maps/locking.py` and `backend/apps/accounts/locks.py`; transaction-local `set_config` timeouts in `backend/common/db.py`; the isolation-level read in `backend/apps/maps/locking.py`; and the health probe `SELECT 1` in `backend/common/health.py`. Adding raw SQL requires updating that inventory in the same reviewed change.
 
-The specification allows only the recursive CTEs and the constraint DDL. The other entries are a documented deviation pending the project owner's acceptance; see item 17 and gap P6-SEC-01 in [the security checklist](docs/security-checklist.md#17-no-raw-sql-except-the-reviewed-cte-and-constraint-ddl-ordering-fields-allowlisted--documented-deviation-pending-acceptance-p6-sec-01).
+The specification allows only the recursive CTEs and the constraint DDL. The other entries are accepted in [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md) (decision 2); a new statement needs a change to that ADR in the same pull request. See also item 17 in [the security checklist](docs/security-checklist.md#17-no-raw-sql-except-the-reviewed-cte-and-constraint-ddl-ordering-fields-allowlisted--verified-adr-0018).

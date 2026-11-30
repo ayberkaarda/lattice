@@ -39,8 +39,8 @@ HOLD_SECONDS = 10
 @pytest.fixture(autouse=True)
 def _patient_locks(settings: Settings) -> None:
     """Long enough lock waits that the blocked side waits instead of timing out."""
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 15_000
-    settings.LATTICE_OPERATION_STATEMENT_TIMEOUT_MS = 20_000
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = 15_000
+    settings.LATTICE_DB_STATEMENT_TIMEOUT_MS = 20_000
 
 
 def _changes(world: RealtimeWorld) -> dict[str, Callable[[], object]]:

@@ -9,6 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
 from apps.accounts.tests.factories import UserFactory
 from apps.workspaces import services
 from apps.workspaces.models import Membership, Role
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
 
     from rest_framework.response import _MonkeyPatchedResponse as TestResponse
 
-    from apps.accounts.models import User
     from apps.workspaces.models import Workspace
     from apps.workspaces.tests.conftest import World
 
@@ -209,6 +209,52 @@ class TestLastOwner:
         assert demoted.status_code == 200
         assert forbidden.status_code == 403
         assert _roles(world.workspace)[world.co_owner.pk] == "owner"
+
+    def test_owner_cannot_leave_when_the_only_other_owner_is_inactive(
+        self, api_client: APIClient, world: World
+    ) -> None:
+        User.objects.filter(pk=world.co_owner.pk).update(is_active=False)
+
+        response = api_client.delete(member_url("acme", world.owner.pk), **auth(world.owner))
+
+        assert response.status_code == 409
+        assert response.json()["reason"] == "LAST_OWNER"
+        assert _roles(world.workspace)[world.owner.pk] == "owner"
+
+    def test_owner_cannot_be_demoted_when_the_only_other_owner_is_inactive(
+        self, api_client: APIClient, world: World
+    ) -> None:
+        User.objects.filter(pk=world.co_owner.pk).update(is_active=False)
+
+        response = api_client.patch(
+            member_url("acme", world.owner.pk), {"role": "editor"}, **auth(world.owner)
+        )
+
+        assert response.status_code == 409
+        assert response.json()["reason"] == "LAST_OWNER"
+        assert _roles(world.workspace)[world.owner.pk] == "owner"
+
+    def test_active_owner_removes_an_inactive_owner(
+        self, api_client: APIClient, world: World
+    ) -> None:
+        User.objects.filter(pk=world.co_owner.pk).update(is_active=False)
+
+        response = api_client.delete(member_url("acme", world.co_owner.pk), **auth(world.owner))
+
+        assert response.status_code == 204
+        assert world.co_owner.pk not in _roles(world.workspace)
+
+    def test_active_owner_demotes_an_inactive_owner(
+        self, api_client: APIClient, world: World
+    ) -> None:
+        User.objects.filter(pk=world.co_owner.pk).update(is_active=False)
+
+        response = api_client.patch(
+            member_url("acme", world.co_owner.pk), {"role": "viewer"}, **auth(world.owner)
+        )
+
+        assert response.status_code == 200
+        assert _roles(world.workspace)[world.co_owner.pk] == "viewer"
 
     def test_services_refuse_non_owners_and_strangers(self, world: World) -> None:
         with pytest.raises(DomainPermissionDenied):

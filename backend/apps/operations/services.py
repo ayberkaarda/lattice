@@ -3,7 +3,7 @@
 Every entry point runs one transaction that
 
 1. runs in ``apps.maps.locking.bounded_atomic`` (``lock_timeout`` and
-   ``statement_timeout`` from ``LATTICE_OPERATION_*_TIMEOUT_MS``, 2 s / 5 s per
+   ``statement_timeout`` from ``LATTICE_DB_*_TIMEOUT_MS``, 2 s / 5 s per
    specification 4.1; timeouts, deadlocks and serialization failures ->
    ``MapBusy``, which is ``ResourceBusy``),
 2. calls ``apps.maps.services.lock_map`` first: it share-locks the actor's

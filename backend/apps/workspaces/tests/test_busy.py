@@ -44,7 +44,7 @@ def _hold_workspace(workspace_id: uuid.UUID) -> tuple[Worker, threading.Event]:
 def test_locked_workspace_endpoints_return_busy(
     api_client: APIClient, settings: Settings, endpoint: str
 ) -> None:
-    settings.LATTICE_OPERATION_LOCK_TIMEOUT_MS = 200
+    settings.LATTICE_DB_LOCK_TIMEOUT_MS = 200
     owner = UserFactory.create()
     workspace = WorkspaceFactory.create(owner=owner)
     subject = MembershipFactory.create(workspace=workspace, role=Role.VIEWER).user

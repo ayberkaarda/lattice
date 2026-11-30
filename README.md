@@ -16,6 +16,7 @@ English | [Türkçe](README.tr.md)
 [![edge](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=edge&label=edge)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![e2e-fullstack](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=e2e-fullstack&label=e2e-fullstack)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![bench](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=bench&label=bench)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
+[![prod-smoke](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=prod-smoke&label=prod-smoke)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![audit](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=audit&label=audit)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -31,7 +32,7 @@ English | [Türkçe](README.tr.md)
 - **One rate limit for REST and WebSocket.** Operation submissions, undo and redo draw from one atomic Redis token bucket per user, whichever transport they use ([ADR 0016](docs/adr/0016-shared-token-bucket.md)).
 - **Property-based tests.** Schemathesis generates requests from `contracts/openapi.yaml` and checks every answer against the same document; Hypothesis state machines apply long random operation sequences (500+ in one run) and check that folding the stored inverses restores the original content.
 - **Budgets that are measured, not assumed.** Snapshot, submit-to-ack and broadcast latency, layout time and bundle size have budgets that CI enforces ([docs/performance.md](docs/performance.md)).
-- **A security checklist backed by tests.** Every item of [docs/security-checklist.md](docs/security-checklist.md) names the tests or CI steps that prove it; item 17 (raw SQL) is still an open, documented deviation pending acceptance.
+- **A security checklist backed by tests.** Every item of [docs/security-checklist.md](docs/security-checklist.md) names the tests or CI steps that prove it, including a production-stack backup and restore round trip in CI; the few places where the code departs from the original specification are recorded in [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md).
 
 ## Features
 
@@ -177,11 +178,11 @@ The outline is an accessible tree of every visible node. It stays out of sight u
 | contracts | [`contracts`](contracts) | OpenAPI 3.1 generated from the backend, the WebSocket protocol, JSON Schemas of operations and map state |
 | services | [`compose.yaml`](compose.yaml), [`compose.test.yaml`](compose.test.yaml) | Docker Compose, PostgreSQL 19.0, Redis 8.12.0, Mailpit 1.34.0 |
 | tooling | [`tasks.py`](tasks.py) | Task runner run with `uv` (standard library only), Ruff 0.17.6, mypy 2.4.1 (strict), pytest 9.2.0, Hypothesis, Schemathesis 4.34.2, ESLint 10, Prettier 3.10 |
-| CI | [`.github/workflows`](.github/workflows) | GitHub Actions: one `ci` workflow with eleven jobs, actions pinned by commit SHA, a nightly dependency audit |
+| CI | [`.github/workflows`](.github/workflows) | GitHub Actions: one `ci` workflow with twelve jobs, actions pinned by commit SHA, a nightly dependency audit |
 
 ## Quick start
 
-Lattice runs locally with Docker Compose for the services and the Angular development server for the app; there are no deployment instructions yet (see [Project status](#project-status)).
+Lattice runs locally with Docker Compose for the services and the Angular development server for the app. Running it in production with `compose.prod.yaml`, backups, restore and rollback are described in [docs/operations.md](docs/operations.md). The production and test stacks give the edge a fixed address on a dedicated Docker network (`172.31.240.0/29` by default); if that subnet clashes with one on your host, set `LATTICE_EDGE_SUBNET`, `LATTICE_EDGE_IP_RANGE` and `LATTICE_EDGE_ADDRESS`.
 
 **Requirements:**
 
@@ -241,7 +242,7 @@ uv run tasks.py down
 # or: docker compose -f compose.yaml --profile app down --remove-orphans     (add --volumes to delete the data volumes)
 ```
 
-Run a task through the repository task runner with `uv run tasks.py <target>`. Available targets are `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench`, and `openapi`; `uv run tasks.py --help` and `uv run tasks.py <target> --help` describe them. Use `uv run tasks.py up --deps-only` to start only PostgreSQL, Redis, and Mailpit. `uv run tasks.py migrate` applies migrations to the development database from your host (it needs the database running and `.env` pointing at it). Stop the stack with `uv run tasks.py down`; add `--volumes` to also delete the data volumes.
+Run a task through the repository task runner with `uv run tasks.py <target>`. Available targets are `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench`, `openapi`, and, for the production stack, `backup`, `restore` and `prod-smoke`; `uv run tasks.py --help` and `uv run tasks.py <target> --help` describe them. Use `uv run tasks.py up --deps-only` to start only PostgreSQL, Redis, and Mailpit. `uv run tasks.py migrate` applies migrations to the development database from your host (it needs the database running and `.env` pointing at it). Stop the stack with `uv run tasks.py down`; add `--volumes` to also delete the data volumes.
 
 ### Windows notes
 
@@ -301,7 +302,7 @@ The method, the latest numbers, and how frame time during pan and zoom is measur
 
 The backend test configuration enforces a 90% coverage threshold. Frontend checks include linting, formatting, type-checking, tests, and a production build in CI. CI also checks migrations, Django deployment settings, generated contract diffs, dependency audits, and container configuration/builds.
 
-Pull requests and pushes to `main` run one workflow, `ci`, whose jobs are: `backend-lint` (Ruff, mypy), `backend-test` (migrations on an empty database, pytest with the coverage gate, `makemigrations --check`, `check --deploy` under the production settings), `frontend-lint`, `frontend-test` (unit and browser-mode tests, the layout benchmark, a production build and the bundle budget), `contracts-diff` (generation checks), `e2e` (end-to-end tests against a stub backend), `edge` (the edge checks), `e2e-fullstack` (full-stack browser tests through the edge), `bench` (the server budgets measured through the edge of the test stack), `audit` (dependency audits), and `images` (Compose validation, backend image and production edge image). The nightly scheduled run executes only the dependency audits. Pull requests should have green CI before merge.
+Pull requests and pushes to `main` run one workflow, `ci`, whose jobs are: `backend-lint` (Ruff, mypy), `backend-test` (migrations on an empty database, pytest with the coverage gate, `makemigrations --check`, `check --deploy` under the production settings), `frontend-lint`, `frontend-test` (unit and browser-mode tests, the layout benchmark, a production build and the bundle budget), `contracts-diff` (generation checks), `e2e` (end-to-end tests against a stub backend), `edge` (the edge checks), `e2e-fullstack` (full-stack browser tests through the edge), `bench` (the server budgets measured through the edge of the test stack), `prod-smoke` (the production stack built and checked with throwaway values, then a backup, destroy and restore round trip; see [docs/operations.md](docs/operations.md)), `audit` (dependency audits), and `images` (Compose validation, backend image and production edge image). The nightly scheduled run executes only the dependency audits. Pull requests should have green CI before merge.
 
 ## Security highlights
 
@@ -315,7 +316,7 @@ Pull requests and pushes to `main` run one workflow, `ci`, whose jobs are: `back
 - **Browser:** same origin everywhere and no CORS; the edge sends a strict Content-Security-Policy with a per-request style nonce and no inline script, plus HSTS, `nosniff` and `Referrer-Policy: no-referrer`; Django sends `default-src 'none'` on API responses.
 - **Supply chain:** exact version pins, locked installs, `pip-audit` and `npm audit` on every pull request and nightly, actions pinned by commit SHA with a read-only token.
 
-The status of every item of the security checklist, with the tests that prove it, is in [docs/security-checklist.md](docs/security-checklist.md): 21 items are verified, item 17 (raw SQL) is a documented deviation pending acceptance (P6-SEC-01), and item 23 (backup, restore and rollback) is deferred to Phase 7.
+The status of every item of the security checklist, with the tests that prove it, is in [docs/security-checklist.md](docs/security-checklist.md): all 23 items are verified; for item 23 the rollback procedure across releases is reviewed rather than tested (see [Known limitations](#known-limitations)). Item 17 (raw SQL) is verified on the strength of [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md), which accepts a short, test-pinned list of row-lock, timeout and probe statements beyond the specification's wording.
 
 ## Project status
 
@@ -327,18 +328,21 @@ The status of every item of the security checklist, with the tests that prove it
 | P3 | Maps and operations core: contracts, constraints, operation log, undo and redo, export, duplicate, demo seed | Done |
 | P4 | Realtime: tickets, WebSocket consumer, revocation, commit-ordered broadcast, presence, rate limits, benchmark | Done |
 | P5 | Map editor: store and operation queue, SVG canvas, layouts, shortcuts, presence, history, export | Done |
-| P6 | Hardening: performance budgets, security checklist, Schemathesis, axe checks, full Playwright suite in CI | Done (pull request in progress) |
-| P7 | Release readiness: production Compose file with nginx and Uvicorn workers, tested backup and restore, documented rollback, final docs and ADRs, final report with known limitations | Planned |
+| P6 | Hardening: performance budgets, security checklist, Schemathesis, axe checks, full Playwright suite in CI | Done |
+| P7 | Release readiness: production Compose file with nginx and Uvicorn workers, tested backup and restore, documented rollback, final docs and ADRs, final report with known limitations | Done |
 
-Lattice is not ready for deployment until Phase 7 adds the production stack, backup and restore, and the rollback procedure.
+The project is complete: every phase of the plan is done. The production stack, backups, restore and rollback are described in [docs/operations.md](docs/operations.md), and the decisions taken at release are in [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md).
 
 ### Known limitations
 
-- **Phase 7 is not done:** there is no production Compose file, no tested backup and restore, and no documented rollback yet.
+- **Rollback across releases is untested:** backup, restore and the round trip are tested in CI, but with only one release so far, a rollback across two real schema versions has not been exercised; the procedure in [docs/operations.md](docs/operations.md) is reviewed, not tested.
+- **Single-host production:** `compose.prod.yaml` runs one PostgreSQL and one Redis on one host, with no replication, automatic failover or zero-downtime deploy. Backups are taken by the operator (`uv run tasks.py backup`, by hand or from cron); retention and off-host copies are the operator's job. See [docs/operations.md](docs/operations.md).
+- **Account deactivation:** there is no self-service account deactivation and no UI for it; operators use the `deactivate_user` management command, which refuses to leave a workspace with other active members without an active owner.
+- **Ownership handover:** there is no one-step transfer of ownership. An owner makes another member an owner from the members page and then steps down or leaves.
+- **Undoing separate deletions:** when two users delete the two ends of a cross-link and each undoes their own deletion, the nodes come back but the link stays deleted, because each undo revives only what its own deletion removed ([ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)).
 - **Browsers and assistive technology:** every browser test runs in Chromium (Playwright's Desktop Chrome profile). Firefox and Safari are untested, and accessibility is checked with axe and keyboard tests, not with real screen readers.
-- **Budgets on CI runners:** the budgets are met on the GitHub-hosted runner in CI run 46320666784 (numbers in [docs/performance.md](docs/performance.md)). The previous run, 46313064238, missed the frame-time gate before the canvas optimisation, and frame timing on hosted runners is noisy, so that gate can still vary between runs.
-- **Raw SQL:** item 17 of the security checklist is a documented deviation pending acceptance (P6-SEC-01); a few constant, parametrised statements (row locks, transaction timeouts, an isolation-level read, the health probe) fall outside what the item allows.
-- **Badges:** while the repository is private, the CI badges show no status to readers who are not signed in to GitHub with access to it.
+- **Frame time on hosted CI runners:** frame delivery on GitHub-hosted runners varies from run to run (the same commit dropped 2 to 24 % of frames), so there the delivery checks are reported in the job summary but not enforced. The main-thread work budget stays a hard gate on every runner, and all frame checks are enforced locally and on self-hosted runners ([docs/performance.md](docs/performance.md), "Frame delivery on hosted runners").
+- **Accepted session residuals:** two rare multi-tab cases are accepted rather than fixed: an extra, harmless refresh after a tab closes mid hand-over, and a tab that keeps an adopted session when its confirmation request fails offline ([ADR 0010](docs/adr/0010-browser-session-handling.md), [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)).
 - **Demo data:** the demo accounts and their password are published; `demo` and `seed` are for local databases only.
 
 ## Project structure
@@ -347,24 +351,25 @@ Lattice is not ready for deployment until Phase 7 adds the production stack, bac
 lattice/
 ├── backend/               Django project: apps (accounts, workspaces, maps, operations, exports, realtime), common/, config/, scripts/, tests/
 ├── frontend/              Angular app (core, shared, features), development proxy, edge image, Playwright tests
-├── deploy/nginx/          Edge configuration, index hardening step, test certificate script, edge and CSP checks
+├── deploy/               Edge (nginx) configuration and checks, production env example
 ├── tools/codegen/         TypeScript generator for the API types and message validators
 ├── contracts/             OpenAPI contract (generated), WebSocket protocol, shared JSON Schemas
-├── docs/                  Architecture, ADRs, performance budgets, security checklist, screenshots
+├── docs/                  Architecture, ADRs, operations guide, performance budgets, security checklist, screenshots
 ├── .github/workflows/     CI: the ci workflow
 ├── compose.yaml           Development stack
 ├── compose.test.yaml      Isolated test stack with the HTTPS edge
+├── compose.prod.yaml      Production stack
 ├── tasks.py               Task runner
 └── .env.example
 ```
 
 - `backend/` — Django project and settings, the `accounts`, `workspaces`, `maps`, `operations`, `exports`, and `realtime` apps under `backend/apps/`, shared helpers in `backend/common/` (errors, pagination, ASGI body limit, email, tasks, health, logging), Celery configuration, container image definition, and Python dependency configuration.
 - `frontend/` — Angular app (`src/app/core` for the HTTP and session layer, `src/app/shared` for the UI kit and theme, `src/app/features` for screens), development proxy, the edge image definition (`frontend/Dockerfile`), and Playwright browser tests.
-- `deploy/nginx/` — nginx configuration of the edge, a build step that removes the inline script from `index.html`, a self-signed certificate script for the test stack, and the `check_edge.py`, `check-csp.mjs`, and `check_edge_logs.py` checks.
+- `deploy/nginx/` — nginx configuration of the edge, a build step that removes the inline script from `index.html`, a self-signed certificate script for the test stack, and the `check_edge.py`, `check-csp.mjs`, and `check_edge_logs.py` checks; `deploy/prod.env.example` is the production environment template.
 - `tools/codegen/` — TypeScript tooling that generates API types from OpenAPI (output: `frontend/src/app/core/http/api.types.ts`).
 - `contracts/` — the OpenAPI contract of the REST API (`contracts/openapi.yaml`, generated, not edited by hand), the operation protocol (`contracts/ws-protocol.md`), and the JSON Schemas of operations and map state (`contracts/shared-types/`, exported from the backend models).
-- `docs/` — architecture notes (`docs/architecture.md`), architecture decision records (`docs/adr/`), performance budgets (`docs/performance.md`), the security checklist (`docs/security-checklist.md`), and the README screenshots (`docs/images/`).
-- `compose.yaml`, `compose.test.yaml` — development and isolated test service stacks.
+- `docs/` — architecture notes (`docs/architecture.md`), architecture decision records (`docs/adr/`), the operations guide (`docs/operations.md`), performance budgets (`docs/performance.md`), the security checklist (`docs/security-checklist.md`), and the README screenshots (`docs/images/`).
+- `compose.yaml`, `compose.test.yaml`, `compose.prod.yaml` — development, isolated test, and production service stacks.
 - `tasks.py` — cross-project task runner.
 
 ## Documentation
@@ -372,9 +377,10 @@ lattice/
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Components, backend structure, authentication, rate limiting, maps and operations, realtime, API endpoints, frontend and editor, edge, test layers |
-| [docs/adr/](docs/adr/) | Architecture decision records 0001 to 0017: monorepo, ASGI stack, sessions, rate limiting, ownership, invitations, signal stores, UI kit, edge and CSP, browser sessions, concurrency, ordering keys, undo, client ids, realtime tickets, token bucket, client reconciliation and SVG canvas |
+| [docs/adr/README.md](docs/adr/README.md) | Index of the architecture decision records 0001 to 0018 (monorepo, ASGI stack, sessions, rate limiting, ownership, invitations, signal stores, UI kit, edge and CSP, browser sessions, concurrency, ordering keys, undo, client ids, realtime tickets, token bucket, client reconciliation and SVG canvas, release decisions and accepted deviations) and the topics each one decides |
+| [docs/operations.md](docs/operations.md) | Production stack: deploy, configuration, proxy trust, backup, restore, release and rollback, the smoke run |
 | [docs/performance.md](docs/performance.md) | Performance budgets: method, where they are enforced, latest numbers |
-| [docs/security-checklist.md](docs/security-checklist.md) | Every security checklist item with its status, evidence and the open gap |
+| [docs/security-checklist.md](docs/security-checklist.md) | Every security checklist item with its status and evidence |
 | [contracts/](contracts/) | `openapi.yaml` (generated), `ws-protocol.md`, `shared-types/` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branches and commits, gates before a pull request, conventions, contract and schema changes, the raw SQL inventory |
 

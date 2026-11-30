@@ -5,6 +5,8 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
+  ElementRef,
   inject,
   signal,
   type Signal,
@@ -13,7 +15,7 @@ import {
 } from '@angular/core';
 
 import { DIALOG_CONTEXT } from '../../../shared/ui';
-import { type PaletteEntry, searchNodes } from './palette-search';
+import { type PaletteEntry, type PaletteResult, searchNodes } from './palette-search';
 
 export interface PaletteDialogData {
   /** Searchable nodes, kept current while the palette is open. */
@@ -56,14 +58,94 @@ export class PaletteDialog {
       : $localize`:@@mapEditor.palette.many:${count}:count: nodes`;
   });
 
+  /** The result list the active option was last placed on. */
+  private shown: readonly PaletteResult[] | null = null;
+  /** Keys held while `results` was not yet shown, in order; at most one Enter, at the end. */
+  private held: { results: readonly PaletteResult[]; keys: HeldKey[] } | null = null;
+
   constructor() {
+    // Keys pressed between typing and the next render would act on the old option list (and
+    // the old order), so they are held here, in the capture phase before the combobox sees
+    // them, and replayed once the listbox shows the results they were pressed for.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const onKeydown = (event: KeyboardEvent): void => {
+      this.holdKey(event);
+    };
+    host.addEventListener('keydown', onKeydown, { capture: true });
+    inject(DestroyRef).onDestroy(() => {
+      host.removeEventListener('keydown', onKeydown, { capture: true });
+    });
+
     // A new result list starts on its best match, so Enter jumps at once.
     afterRenderEffect(() => {
-      this.results();
+      const results = this.results();
       const listbox = this.listbox();
+      // The listbox learns its option order from a DOM observer, which can lag one render, and
+      // `gotoIndex` counts in that order. Neither the public API nor the DOM (already in the new
+      // order) tells when it has caught up, so the underscored `_collection` is read here; the
+      // spec 'reads the option order the listbox navigates by' fails if aria drops it.
+      const rendered = listbox?._collection.orderedItems() ?? [];
       // Untracked: moving the active option must not re-run this effect.
-      untracked(() => listbox?.gotoFirst());
+      untracked(() => {
+        if (listbox === undefined || results === this.shown || !sameOrder(rendered, results)) {
+          return;
+        }
+        this.shown = results;
+        // Keys pressed for an older result list that was never shown are dropped.
+        const keys = this.held?.results === results ? this.held.keys : [];
+        this.held = null;
+        const count = results.length;
+        if (count === 0) {
+          return;
+        }
+        // From the best match, wrapping at both ends as single presses do.
+        let index = 0;
+        for (const key of keys) {
+          if (key === 'Enter') {
+            const chosen = results[index];
+            if (chosen !== undefined) {
+              this.ref.close(chosen.entry.id);
+            }
+            return;
+          }
+          index = (index + (key === 'ArrowDown' ? 1 : count - 1)) % count;
+        }
+        listbox.gotoIndex(index);
+      });
     });
+  }
+
+  private holdKey(event: KeyboardEvent): void {
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+    // Keys that drive an input method (picking or confirming a candidate) are never navigation.
+    // Safari sends the confirming Enter after compositionend, recognisable by keyCode 229.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only signal for that Enter.
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
+    const results = this.results();
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      results === this.shown ||
+      !isHeldKey(event.key)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.held?.results !== results) {
+      this.held = { results, keys: [] };
+    }
+    // Nothing after the first Enter: it closes the palette.
+    if (this.held.keys.at(-1) !== 'Enter') {
+      this.held.keys.push(event.key);
+    }
   }
 
   /** The combobox keeps Escape to itself, so the dialog closes from here. */
@@ -77,4 +159,21 @@ export class PaletteDialog {
       this.ref.close(id);
     }
   }
+}
+
+type HeldKey = 'ArrowDown' | 'ArrowUp' | 'Enter';
+
+function isHeldKey(key: string): key is HeldKey {
+  return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter';
+}
+
+/** Whether the listbox's options are the results, in the same order. */
+function sameOrder(
+  options: readonly Pick<Option<unknown>, 'value'>[],
+  results: readonly PaletteResult[],
+): boolean {
+  return (
+    options.length === results.length &&
+    options.every((option, index) => option.value() === results[index]?.entry.id)
+  );
 }

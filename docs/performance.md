@@ -217,13 +217,15 @@ suite, against `compose.test.yaml` and through the edge with the production CSP.
    - Refresh period = the median interval of compositor `BeginFrame` ticks.
    - Delivered interval of a frame that had an update = one period plus one period for each frame
      dropped just before it.
-   - Gates:
+   - Limits:
      - dropped ratio <= 20 % of the frames with an update;
      - p95 delivered interval <= 1.5 refresh periods;
-     - at least 200 frames per layout.
+     - at least 200 frames per layout (always enforced).
    - Why these thresholds: a 60 Hz run drops about 1 % and has a p95 of one period. A 30 fps
-     pattern drops about 50 % and has a p95 of two periods. The limits sit between the two, with
-     room for a noisy shared runner.
+     pattern drops about 50 % and has a p95 of two periods. The limits sit between the two.
+   - Where they fail the test: everywhere except GitHub-hosted runners, where they are measured
+     and reported but not enforced (see "Frame delivery on hosted runners" below). The work
+     budget is a hard gate on every runner.
    - Check against a real slowdown: with the CPU throttled 6x through CDP (one throwaway local
      run), the same gesture gave 36-38 % dropped and a p95 delivered interval of 33.3 ms, so all
      three gates would fail. Unthrottled it gave 0-1 % dropped and a p95 of 16.7 ms.
@@ -287,6 +289,62 @@ rAF interval was p50 / p95 / max 16.67 / 24.80 / 56.36 ms (tree) and 16.68 / 20.
 runners are software-rendered and noisy, so frame timing there varies from run to run: the
 earlier run 46313064238 missed the frame-time gate, and the numbers above are one passing run, not
 a guarantee.
+
+### Frame delivery on hosted runners
+
+The delivery checks fail the test on local machines and self-hosted runners, and are measured and
+reported, but do not fail it, on GitHub-hosted runners (`RUNNER_ENVIRONMENT=github-hosted`). The
+logic is in `frontend/e2e/fullstack/support/frame-gates.ts`. `E2E_FRAME_DELIVERY=enforce` or
+`report` overrides the choice. The limits are the same in both modes (20 % dropped, p95 delivered
+interval 1.5 periods), and the job summary has a gate table that marks each one `pass`, `FAIL` or
+`over the limit (reported only)`. A delivery value over its limit on a hosted runner also adds a
+`warning` annotation to the test and a `::warning` line to the job log. Main-thread work per frame
+(p95 <= 16 ms), the frame count and the level-of-detail checks fail the test on every runner.
+
+Every measurement of the gate so far (dropped = dropped share of frames with an update):
+
+| Run | Code | Layout | Work p95 ms | Delivered p95 ms | Dropped | Old gate |
+|---|---|---|---|---|---|---|
+| local 1, 2026-11-30, Windows 11 desktop, headless | after | tree | 2.87 | 16.67 | 0 % (0 of 339) | pass |
+| local 1 | after | radial | 2.24 | 16.67 | 0 % (0 of 339) | pass |
+| local 2 | after | tree | 3.78 | 16.67 | 0 % (0 of 359) | pass |
+| local 2 | after | radial | 2.28 | 16.67 | 0 % (0 of 361) | pass |
+| local 3 | after | tree | 3.42 | 16.67 | 0 % (0 of 351) | pass |
+| local 3 | after | radial | 2.43 | 16.67 | 0 % (0 of 361) | pass |
+| local 4, report mode forced | after | tree / radial | 2.99 / 2.06 | 16.67 / 16.67 | 0 % / 0 % | pass |
+| local, 2026-11-29 (three runs, table below) | after | tree / radial | 4.70-5.58 / 5.39-6.71 | 16.67 | 0-1 % | pass |
+| hosted 46313064238 (PR) | before | tree | **16.01** | 33.33 | 18 % (86 of 479) | fail (work) |
+| hosted 46313064238 (PR) | before | radial | 13.57 | 16.67 | 14 % (73 of 504) | pass |
+| hosted 46320666784 (PR) | after | tree | 13.17 | 16.67 | 10 % (38 of 366) | pass |
+| hosted 46320666784 (PR) | after | radial | 7.41 | 16.67 | 4 % (23 of 598) | pass |
+| hosted 46321513727 (PR) | after | tree | 8.38 | 16.67 | 3 % (10 of 393) | pass |
+| hosted 46321513727 (PR) | after | radial | 7.76 | 16.67 | 7 % (34 of 511) | pass |
+| hosted 46322284555 attempt 1 (main) | after | tree | 14.24 | 33.33 | **24 %** (111 of 454) | fail (dropped) |
+| hosted 46322284555 attempt 1 (main) | after | radial | 10.93 | **33.33** | **23 %** (116 of 506) | would fail (dropped, delivered p95) |
+| hosted 46322284555 attempt 2 (main) | after | tree | 9.23 | 16.67 | 2 % (7 of 365) | pass |
+| hosted 46322284555 attempt 2 (main) | after | radial | 10.01 | **33.33** | 12 % (55 of 456) | fail (delivered p95) |
+
+Why the delivery checks are reported on hosted runners instead of taking a median of runs:
+
+- **The noise comes from the runner, not from our code.** The same commit gave 3 %, 10 %, 24 %
+  and 2-12 % dropped frames on four hosted runs. Each run tripped a different delivery check
+  (tree dropped ratio, then radial delivered p95), while work p95 stayed at 7.4-14.2 ms.
+  Locally, seven runs dropped 0-1 % with a delivered p95 of exactly one period.
+- **A median of runs would not help, because a bad runner stays bad for the whole job.** On
+  attempt 1 both layouts, measured about 10 s apart, dropped 23-24 %. Three repeats on that
+  runner would very likely all have been over 20 %, and they would add about 50 s to the suite.
+- **On hosted runners the metric cannot tell a regression from noise.** The pre-optimisation
+  code, a real regression, dropped 18 % and 14 %. That is inside the 2-24 % range of the
+  optimised code. The work gate caught that regression (16.01 ms), not the delivery gate.
+- **The failing hosted traces wait off the main thread.** In the attempt 1 trace (tree layout)
+  the renderer main thread was busy 34 % of the gesture. The viz compositor thread was busy
+  48 % and the raster workers 20 %. In the pre-optimisation trace those were 43 %, 16 % and
+  38 %. Hosted runners composite in software on shared vCPUs, so the compositor's share depends
+  on the neighbours.
+  - Follow-up, not gated: the compositor's share roughly tripled after the HTML dot-grid layer.
+    That is worth a look if delivery on hosted runners matters later.
+- **A wider hosted-only limit was rejected.** No hosted limit separates the observed noise (up
+  to 24 %) from the 36-38 % of a local 6x CPU throttle with a margin worth trusting.
 
 The CI job writes the same table to its job summary (`GITHUB_STEP_SUMMARY`). The JSON is attached
 to the HTML report, and the gzipped traces are kept in `frontend/test-results/fullstack/` (uploaded

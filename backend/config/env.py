@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
-from pydantic import AnyUrl, Field, SecretStr, ValidationError, field_validator
+from pydantic import AnyUrl, Field, SecretStr, ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 if TYPE_CHECKING:
@@ -166,6 +166,23 @@ class EnvSettings(BaseSettings):
     # Presence entries without an update or ping expire after this many seconds.
     presence_ttl_seconds: float = Field(default=30.0, gt=0, le=3_600)
 
+    # psycopg connection pool of ONE process. Every uvicorn worker and every
+    # Celery child has its own pool, so the database must accept the sum of
+    # all max sizes (docs/operations.md, "Sizing"). Timeout: seconds a request
+    # waits for a free connection before it fails.
+    db_pool_min_size: int = Field(default=1, ge=0, le=100)
+    db_pool_max_size: int = Field(default=10, ge=1, le=100)
+    db_pool_timeout: float = Field(default=5.0, gt=0, le=60)
+
+    @field_validator("db_pool_max_size")
+    @classmethod
+    def _validate_pool_bounds(cls, value: int, info: ValidationInfo) -> int:
+        minimum = info.data.get("db_pool_min_size")
+        if isinstance(minimum, int) and value < minimum:
+            msg = "must not be below LATTICE_DB_POOL_MIN_SIZE"
+            raise ValueError(msg)
+        return value
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def _split_comma_list(cls, value: object) -> object:
@@ -281,6 +298,14 @@ class EnvSettings(BaseSettings):
             "PASSWORD": unquote(parts.password or ""),
             "HOST": parts.hostname or "",
             "PORT": str(parts.port or 5432),
+        }
+
+    def database_pool(self) -> dict[str, int | float]:
+        """Return the psycopg pool options of ``DATABASES['default']['OPTIONS']``."""
+        return {
+            "min_size": self.db_pool_min_size,
+            "max_size": self.db_pool_max_size,
+            "timeout": self.db_pool_timeout,
         }
 
     def database_options(self) -> dict[str, str]:

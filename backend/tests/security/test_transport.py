@@ -6,9 +6,10 @@ import importlib.util
 import os
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
+import yaml
 from django.conf import settings
 
 from apps.accounts.tests.factories import UserFactory
@@ -132,3 +133,43 @@ def test_django_owns_referrer_policy_and_nosniff() -> None:
     assert settings.SECURE_CONTENT_TYPE_NOSNIFF is True
     assert "django.middleware.security.SecurityMiddleware" in settings.MIDDLEWARE
     assert "django.middleware.csp.ContentSecurityPolicyMiddleware" in settings.MIDDLEWARE
+
+
+def _compose(name: str) -> dict[str, Any]:
+    loaded = yaml.safe_load((BACKEND.parent / name).read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+@pytest.mark.parametrize("name", ["compose.test.yaml", "compose.prod.yaml"])
+def test_the_backend_trusts_forwarded_headers_from_the_edge_address_only(name: str) -> None:
+    compose = _compose(name)
+    services = compose["services"]
+    edge_address = services["edge"]["networks"]["edge"]["ipv4_address"]
+    environment = services["backend"]["environment"]
+
+    assert edge_address == "${LATTICE_EDGE_ADDRESS:-172.31.240.2}"
+    assert environment["FORWARDED_ALLOW_IPS"] == edge_address
+    assert "*" not in environment["FORWARDED_ALLOW_IPS"]
+    ipam = compose["networks"]["edge"]["ipam"]["config"][0]
+    assert ipam["subnet"] == "${LATTICE_EDGE_SUBNET:-172.31.240.0/29}"
+    # Automatic addresses (the backend's) cannot take the edge address.
+    assert ipam["ip_range"] == "${LATTICE_EDGE_IP_RANGE:-172.31.240.4/30}"
+    assert "edge" in services["backend"]["networks"]
+    command = services["backend"].get("command", [])
+    if "--forwarded-allow-ips" in command:
+        assert command[command.index("--forwarded-allow-ips") + 1] == edge_address
+
+
+def test_production_publishes_no_backend_port() -> None:
+    services = _compose("compose.prod.yaml")["services"]
+
+    assert "ports" not in services["backend"]
+    assert {name for name, service in services.items() if "ports" in service} == {"edge"}
+
+
+def test_production_beat_uses_the_heartbeat_scheduler_and_probe() -> None:
+    beat = _compose("compose.prod.yaml")["services"]["beat"]
+
+    assert "config.celery:HeartbeatScheduler" in beat["command"]
+    assert beat["healthcheck"]["test"] == ["CMD", "python", "config/beat_health.py"]

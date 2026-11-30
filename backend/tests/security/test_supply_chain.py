@@ -210,3 +210,12 @@ def test_env_example_holds_no_real_looking_secret() -> None:
     for name, value in values.items():
         if "PASSWORD" in name:
             assert value.endswith("-dev-password"), name
+
+
+def test_ci_smoke_tests_the_production_stack_with_a_backup_round_trip() -> None:
+    jobs = _ci()["jobs"]
+
+    assert "uv run tasks.py prod-smoke" in _run_lines(jobs["prod-smoke"])
+    assert "compose.prod.yaml --env-file deploy/prod.env.example config -q" in _run_lines(
+        jobs["images"]
+    )

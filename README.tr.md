@@ -16,6 +16,7 @@
 [![edge](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=edge&label=edge)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![e2e-fullstack](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=e2e-fullstack&label=e2e-fullstack)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![bench](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=bench&label=bench)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
+[![prod-smoke](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=prod-smoke&label=prod-smoke)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![audit](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=audit&label=audit)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![images](https://img.shields.io/github/check-runs/ayberkaarda/lattice/main?nameFilter=images&label=images)](https://github.com/ayberkaarda/lattice/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -31,7 +32,7 @@
 - **REST ve WebSocket için tek hız sınırı.** İşlem gönderimleri, geri alma ve yineleme, hangi kanalı kullanırlarsa kullansınlar kullanıcı başına tek bir atomik Redis jeton kovasından tüketir ([ADR 0016](docs/adr/0016-shared-token-bucket.md)).
 - **Özellik tabanlı testler.** Schemathesis, `contracts/openapi.yaml`'dan istekler üretir ve her yanıtı aynı belgeye göre denetler; Hypothesis durum makineleri uzun rastgele işlem dizileri uygular (tek çalıştırmada 500'den fazla) ve saklanan ters işlemler katlandığında özgün içeriğin geri geldiğini denetler.
 - **Varsayılan değil, ölçülen bütçeler.** Anlık görüntü, gönderimden onaya ve yayın gecikmesi, yerleşim süresi ve paket boyutunun CI'ın zorunlu tuttuğu bütçeleri vardır ([docs/performance.md](docs/performance.md)).
-- **Testlerle desteklenen bir güvenlik kontrol listesi.** [docs/security-checklist.md](docs/security-checklist.md) dosyasındaki her madde, onu kanıtlayan testleri veya CI adımlarını adlandırır; 17. madde (ham SQL) hâlâ açık, onay bekleyen ve belgelenmiş bir sapmadır.
+- **Testlerle desteklenen bir güvenlik kontrol listesi.** [docs/security-checklist.md](docs/security-checklist.md) dosyasındaki her madde, onu kanıtlayan testleri veya CI adımlarını adlandırır; buna CI'da üretim ortamıyla yapılan bir yedekleme ve geri yükleme turu da dahildir. Kodun özgün şartnameden ayrıldığı birkaç nokta [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)'de kayıtlıdır.
 
 ## Özellikler
 
@@ -177,11 +178,11 @@ Ana hat, görünen her düğümün erişilebilir bir ağacıdır. Klavye odağı
 | contracts | [`contracts`](contracts) | Arka uçtan üretilen OpenAPI 3.1, WebSocket protokolü, işlemlerin ve harita durumunun JSON Şemaları |
 | services | [`compose.yaml`](compose.yaml), [`compose.test.yaml`](compose.test.yaml) | Docker Compose, PostgreSQL 19.0, Redis 8.12.0, Mailpit 1.34.0 |
 | tooling | [`tasks.py`](tasks.py) | `uv` ile çalışan görev çalıştırıcı (yalnızca standart kütüphane), Ruff 0.17.6, mypy 2.4.1 (strict), pytest 9.2.0, Hypothesis, Schemathesis 4.34.2, ESLint 10, Prettier 3.10 |
-| CI | [`.github/workflows`](.github/workflows) | GitHub Actions: on bir işli tek bir `ci` iş akışı, commit SHA'sıyla sabitlenmiş action'lar, gecelik bağımlılık denetimi |
+| CI | [`.github/workflows`](.github/workflows) | GitHub Actions: on iki işli tek bir `ci` iş akışı, commit SHA'sıyla sabitlenmiş action'lar, gecelik bağımlılık denetimi |
 
 ## Hızlı başlangıç
 
-Lattice yerelde, servisler için Docker Compose ve uygulama için Angular geliştirme sunucusuyla çalışır; henüz dağıtım (deployment) talimatı yoktur (bkz. [Proje durumu](#proje-durumu)).
+Lattice yerelde, servisler için Docker Compose ve uygulama için Angular geliştirme sunucusuyla çalışır. `compose.prod.yaml` ile üretimde çalıştırma, yedekleme, geri yükleme ve geri dönüş [docs/operations.md](docs/operations.md) dosyasında anlatılır (İngilizce). Üretim ve test ortamları edge'e ayrı bir Docker ağında sabit bir adres verir (varsayılan `172.31.240.0/29`); bu alt ağ ana makinenizdeki bir ağla çakışırsa `LATTICE_EDGE_SUBNET`, `LATTICE_EDGE_IP_RANGE` ve `LATTICE_EDGE_ADDRESS` değişkenlerini ayarlayın.
 
 **Gereksinimler:**
 
@@ -241,7 +242,7 @@ uv run tasks.py down
 # veya: docker compose -f compose.yaml --profile app down --remove-orphans     (veri birimlerini de silmek için --volumes ekleyin)
 ```
 
-Depodaki görev çalıştırıcıyla bir görevi `uv run tasks.py <hedef>` olarak çalıştırın. Kullanılabilir hedefler `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench` ve `openapi`'dir; `uv run tasks.py --help` ve `uv run tasks.py <hedef> --help` bunları açıklar. Yalnızca PostgreSQL, Redis ve Mailpit'i başlatmak için `uv run tasks.py up --deps-only` kullanın. `uv run tasks.py migrate`, migration'ları ana makineden geliştirme veritabanına uygular (veritabanının çalışıyor olması ve `.env`'in ona işaret etmesi gerekir). Ortamı `uv run tasks.py down` ile durdurun; veri birimlerini de silmek için `--volumes` ekleyin.
+Depodaki görev çalıştırıcıyla bir görevi `uv run tasks.py <hedef>` olarak çalıştırın. Kullanılabilir hedefler `up`, `down`, `migrate`, `lint`, `typecheck`, `test`, `e2e`, `edge`, `e2e-fullstack`, `seed`, `demo`, `bench`, `openapi` ve üretim ortamı için `backup`, `restore` ile `prod-smoke`'tur; `uv run tasks.py --help` ve `uv run tasks.py <hedef> --help` bunları açıklar. Yalnızca PostgreSQL, Redis ve Mailpit'i başlatmak için `uv run tasks.py up --deps-only` kullanın. `uv run tasks.py migrate`, migration'ları ana makineden geliştirme veritabanına uygular (veritabanının çalışıyor olması ve `.env`'in ona işaret etmesi gerekir). Ortamı `uv run tasks.py down` ile durdurun; veri birimlerini de silmek için `--volumes` ekleyin.
 
 ### Windows notları
 
@@ -301,7 +302,7 @@ Yöntem, son sayılar ve kaydırma ile yakınlaştırma sırasında kare süresi
 
 Arka uç test yapılandırması %90 kapsam eşiğini zorunlu tutar. Ön uç denetimleri CI'da lint, biçimlendirme, tip denetimi, testler ve bir üretim derlemesini içerir. CI ayrıca migration'ları, Django dağıtım ayarlarını, üretilen sözleşme farklarını, bağımlılık denetimlerini ve konteyner yapılandırmasını/derlemelerini denetler.
 
-Pull request'ler ve `main`'e yapılan push'lar tek bir iş akışı, `ci`, çalıştırır; işleri şunlardır: `backend-lint` (Ruff, mypy), `backend-test` (boş bir veritabanında migration'lar, kapsam eşiğiyle pytest, `makemigrations --check`, üretim ayarlarıyla `check --deploy`), `frontend-lint`, `frontend-test` (birim ve tarayıcı modu testleri, yerleşim kıyaslaması, bir üretim derlemesi ve paket bütçesi), `contracts-diff` (üretim denetimleri), `e2e` (sahte arka uca karşı uçtan uca testler), `edge` (edge denetimleri), `e2e-fullstack` (edge üzerinden tam yığın tarayıcı testleri), `bench` (test ortamının edge'i üzerinden ölçülen sunucu bütçeleri), `audit` (bağımlılık denetimleri) ve `images` (Compose doğrulaması, arka uç imajı ve üretim edge imajı). Gecelik zamanlanmış çalıştırma yalnızca bağımlılık denetimlerini yürütür. Pull request'lerin birleştirilmeden önce CI'ının yeşil olması gerekir.
+Pull request'ler ve `main`'e yapılan push'lar tek bir iş akışı, `ci`, çalıştırır; işleri şunlardır: `backend-lint` (Ruff, mypy), `backend-test` (boş bir veritabanında migration'lar, kapsam eşiğiyle pytest, `makemigrations --check`, üretim ayarlarıyla `check --deploy`), `frontend-lint`, `frontend-test` (birim ve tarayıcı modu testleri, yerleşim kıyaslaması, bir üretim derlemesi ve paket bütçesi), `contracts-diff` (üretim denetimleri), `e2e` (sahte arka uca karşı uçtan uca testler), `edge` (edge denetimleri), `e2e-fullstack` (edge üzerinden tam yığın tarayıcı testleri), `bench` (test ortamının edge'i üzerinden ölçülen sunucu bütçeleri), `prod-smoke` (atılacak değerlerle derlenip denetlenen üretim ortamı, ardından yedekleme, silme ve geri yükleme turu; bkz. [docs/operations.md](docs/operations.md)), `audit` (bağımlılık denetimleri) ve `images` (Compose doğrulaması, arka uç imajı ve üretim edge imajı). Gecelik zamanlanmış çalıştırma yalnızca bağımlılık denetimlerini yürütür. Pull request'lerin birleştirilmeden önce CI'ının yeşil olması gerekir.
 
 ## Güvenlik özeti
 
@@ -315,7 +316,7 @@ Pull request'ler ve `main`'e yapılan push'lar tek bir iş akışı, `ci`, çal�
 - **Tarayıcı:** her yerde aynı origin ve CORS yok; edge, istek başına bir stil nonce'u içeren ve satır içi betiğe izin vermeyen sıkı bir Content-Security-Policy ile HSTS, `nosniff` ve `Referrer-Policy: no-referrer` gönderir; Django API yanıtlarında `default-src 'none'` gönderir.
 - **Tedarik zinciri:** tam sürüm sabitlemeleri, kilit dosyalı kurulumlar, her pull request'te ve her gece `pip-audit` ve `npm audit`, salt okunur bir jetonla commit SHA'sıyla sabitlenmiş action'lar.
 
-Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle birlikte [docs/security-checklist.md](docs/security-checklist.md) dosyasındadır (İngilizce): 21 madde doğrulanmıştır, 17. madde (ham SQL) onay bekleyen, belgelenmiş bir sapmadır (P6-SEC-01) ve 23. madde (yedekleme, geri yükleme ve geri dönüş) Faz 7'ye ertelenmiştir.
+Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle birlikte [docs/security-checklist.md](docs/security-checklist.md) dosyasındadır (İngilizce): 23 maddenin tamamı doğrulanmıştır; 23. maddede sürümler arası geri dönüş prosedürü test edilmemiş, gözden geçirilmiştir (bkz. [Bilinen sınırlamalar](#bilinen-sınırlamalar)). 17. madde (ham SQL), şartnamenin ifadesinin ötesindeki kısa ve testlerle sabitlenmiş bir satır kilidi, zaman aşımı ve yoklama ifadeleri listesini kabul eden [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)'e dayanarak doğrulanmış sayılır.
 
 ## Proje durumu
 
@@ -327,18 +328,21 @@ Güvenlik kontrol listesinin her maddesinin durumu, onu kanıtlayan testlerle bi
 | P3 | Harita ve işlem çekirdeği: sözleşmeler, kısıtlar, işlem günlüğü, geri alma ve yineleme, dışa aktarma, çoğaltma, demo verisi | Tamamlandı |
 | P4 | Gerçek zamanlı: biletler, WebSocket tüketicisi, iptal, commit sıralı yayın, varlık bilgisi, hız sınırları, kıyaslama | Tamamlandı |
 | P5 | Harita düzenleyicisi: store ve işlem kuyruğu, SVG tuvali, yerleşimler, kısayollar, varlık bilgisi, geçmiş, dışa aktarma | Tamamlandı |
-| P6 | Sağlamlaştırma: performans bütçeleri, güvenlik kontrol listesi, Schemathesis, axe denetimleri, CI'da tam Playwright takımı | Tamamlandı (pull request sürüyor) |
-| P7 | Yayına hazırlık: nginx ve Uvicorn worker'lı üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme, belgelenmiş geri dönüş, son belgeler ve ADR'ler, bilinen sınırlamalarla son rapor | Planlandı |
+| P6 | Sağlamlaştırma: performans bütçeleri, güvenlik kontrol listesi, Schemathesis, axe denetimleri, CI'da tam Playwright takımı | Tamamlandı |
+| P7 | Yayına hazırlık: nginx ve Uvicorn worker'lı üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme, belgelenmiş geri dönüş, son belgeler ve ADR'ler, bilinen sınırlamalarla son rapor | Tamamlandı |
 
-Faz 7 üretim ortamını, yedekleme ve geri yüklemeyi ve geri dönüş prosedürünü ekleyene kadar Lattice dağıtıma hazır değildir.
+Proje tamamlanmıştır: planın bütün fazları bitti. Üretim ortamı, yedekleme, geri yükleme ve geri dönüş [docs/operations.md](docs/operations.md) dosyasında, yayın sırasında alınan kararlar [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)'de anlatılır (İngilizce).
 
 ### Bilinen sınırlamalar
 
-- **Faz 7 tamamlanmadı:** henüz üretim Compose dosyası, test edilmiş yedekleme ve geri yükleme ya da belgelenmiş bir geri dönüş yok.
+- **Sürümler arası geri dönüş test edilmedi:** yedekleme, geri yükleme ve tam tur CI'da test edilir, ama şimdiye kadar tek bir sürüm olduğu için iki gerçek şema sürümü arasında geri dönüş denenmedi; [docs/operations.md](docs/operations.md) dosyasındaki prosedür gözden geçirilmiştir, test edilmemiştir.
+- **Tek sunuculu üretim:** `compose.prod.yaml` tek bir ana makinede tek PostgreSQL ve tek Redis çalıştırır; çoğaltma (replication), otomatik yük devretme ya da kesintisiz dağıtım yoktur. Yedekleri operatör alır (`uv run tasks.py backup`, elle ya da cron ile); saklama süresi ve ana makine dışına kopyalama da operatörün işidir. Bkz. [docs/operations.md](docs/operations.md).
+- **Hesap devre dışı bırakma:** kullanıcının kendi hesabını devre dışı bırakabileceği bir yol ve bunun için bir arayüz yoktur; operatörler `deactivate_user` yönetim komutunu kullanır. Komut, başka etkin üyeleri olan bir çalışma alanını etkin bir sahip olmadan bırakmayı reddeder.
+- **Sahipliğin devri:** sahipliği tek adımda devretme yoktur. Bir sahip, üyeler sayfasından başka bir üyeyi sahip yapar, ardından sahiplikten çekilir ya da çalışma alanından ayrılır.
+- **Ayrı silmelerin geri alınması:** iki kullanıcı bir çapraz bağlantının iki ucunu siler ve her biri kendi silmesini geri alırsa düğümler geri gelir ama bağlantı silinmiş kalır, çünkü her geri alma yalnızca kendi silmesinin kaldırdığını geri getirir ([ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)).
 - **Tarayıcılar ve yardımcı teknolojiler:** bütün tarayıcı testleri Chromium'da çalışır (Playwright'ın Desktop Chrome profili). Firefox ve Safari test edilmedi; erişilebilirlik gerçek ekran okuyucularla değil, axe ve klavye testleriyle denetlenir.
-- **CI çalıştırıcılarında bütçeler:** [docs/performance.md](docs/performance.md) dosyasındaki sayılarla bütçeler, GitHub'ın barındırdığı çalıştırıcıda 46320666784 numaralı CI çalıştırmasında karşılandı. Önceki çalıştırma (46313064238), tuval iyileştirmesinden önce kare süresi eşiğini kaçırmıştı; barındırılan çalıştırıcılarda kare süresi ölçümü gürültülüdür, bu yüzden bu eşik çalıştırmalar arasında yine de değişebilir.
-- **Ham SQL:** güvenlik kontrol listesinin 17. maddesi onay bekleyen, belgelenmiş bir sapmadır (P6-SEC-01); birkaç sabit, parametreli ifade (satır kilitleri, işlem zaman aşımları, bir yalıtım düzeyi okuması, sağlık yoklaması) maddenin izin verdiğinin dışında kalır.
-- **Rozetler:** depo gizli kaldığı sürece CI rozetleri, GitHub'da depoya erişimi olan bir hesapla oturum açmamış okuyuculara durum göstermez.
+- **Barındırılan CI çalıştırıcılarında kare süresi:** GitHub'ın barındırdığı çalıştırıcılarda kare teslimi çalıştırmadan çalıştırmaya değişir (aynı commit karelerin %2 ile %24'ünü düşürdü), bu yüzden orada teslim denetimleri iş özetinde raporlanır ama zorunlu tutulmaz. Ana iş parçacığı iş bütçesi her çalıştırıcıda kesin bir eşik olarak kalır; bütün kare denetimleri yerelde ve kendi barındırılan çalıştırıcılarda zorunludur ([docs/performance.md](docs/performance.md), "Frame delivery on hosted runners").
+- **Kabul edilen oturum kalıntıları:** iki nadir çok sekmeli durum düzeltilmek yerine kabul edilmiştir: bir sekme devir sırasında kapanınca yapılan fazladan ve zararsız bir yenileme, ve onay isteği çevrimdışıyken başarısız olduğunda devraldığı oturumu koruyan bir sekme ([ADR 0010](docs/adr/0010-browser-session-handling.md), [ADR 0018](docs/adr/0018-release-decisions-and-accepted-deviations.md)).
 - **Demo verisi:** demo hesapları ve parolaları herkese açıktır; `demo` ve `seed` yalnızca yerel veritabanları içindir.
 
 ## Proje yapısı
@@ -347,24 +351,25 @@ Faz 7 üretim ortamını, yedekleme ve geri yüklemeyi ve geri dönüş prosedü
 lattice/
 ├── backend/               Django projesi: uygulamalar (accounts, workspaces, maps, operations, exports, realtime), common/, config/, scripts/, tests/
 ├── frontend/              Angular uygulaması (core, shared, features), geliştirme proxy'si, edge imajı, Playwright testleri
-├── deploy/nginx/          Edge yapılandırması, index sağlamlaştırma adımı, test sertifikası betiği, edge ve CSP denetimleri
+├── deploy/               Edge (nginx) yapılandırması ve denetimleri, üretim ortam değişkeni örneği
 ├── tools/codegen/         API tipleri ve mesaj doğrulayıcıları için TypeScript üreticisi
 ├── contracts/             OpenAPI sözleşmesi (üretilmiş), WebSocket protokolü, paylaşılan JSON Şemaları
-├── docs/                  Mimari, ADR'ler, performans bütçeleri, güvenlik kontrol listesi, ekran görüntüleri
+├── docs/                  Mimari, ADR'ler, işletim kılavuzu, performans bütçeleri, güvenlik kontrol listesi, ekran görüntüleri
 ├── .github/workflows/     CI: ci iş akışı
 ├── compose.yaml           Geliştirme ortamı
 ├── compose.test.yaml      HTTPS edge'li yalıtılmış test ortamı
+├── compose.prod.yaml      Üretim ortamı
 ├── tasks.py               Görev çalıştırıcı
 └── .env.example
 ```
 
 - `backend/` — Django projesi ve ayarları, `backend/apps/` altında `accounts`, `workspaces`, `maps`, `operations`, `exports` ve `realtime` uygulamaları, `backend/common/` altında paylaşılan yardımcılar (hatalar, sayfalama, ASGI gövde sınırı, e-posta, görevler, sağlık, günlükleme), Celery yapılandırması, konteyner imajı tanımı ve Python bağımlılık yapılandırması.
 - `frontend/` — Angular uygulaması (HTTP ve oturum katmanı için `src/app/core`, arayüz kiti ve tema için `src/app/shared`, ekranlar için `src/app/features`), geliştirme proxy'si, edge imajı tanımı (`frontend/Dockerfile`) ve Playwright tarayıcı testleri.
-- `deploy/nginx/` — edge'in nginx yapılandırması, `index.html` içindeki satır içi betiği kaldıran bir derleme adımı, test ortamı için kendinden imzalı sertifika betiği ve `check_edge.py`, `check-csp.mjs` ile `check_edge_logs.py` denetimleri.
+- `deploy/nginx/` — edge'in nginx yapılandırması, `index.html` içindeki satır içi betiği kaldıran bir derleme adımı, test ortamı için kendinden imzalı sertifika betiği ve `check_edge.py`, `check-csp.mjs` ile `check_edge_logs.py` denetimleri; `deploy/prod.env.example` üretim ortam değişkenleri şablonudur.
 - `tools/codegen/` — OpenAPI'den API tipleri üreten TypeScript araçları (çıktı: `frontend/src/app/core/http/api.types.ts`).
 - `contracts/` — REST API'nin OpenAPI sözleşmesi (`contracts/openapi.yaml`, üretilmiştir, elle düzenlenmez), işlem protokolü (`contracts/ws-protocol.md`) ve işlemlerle harita durumunun JSON Şemaları (`contracts/shared-types/`, arka uç modellerinden dışa aktarılır).
-- `docs/` — mimari notları (`docs/architecture.md`), mimari karar kayıtları (`docs/adr/`), performans bütçeleri (`docs/performance.md`), güvenlik kontrol listesi (`docs/security-checklist.md`) ve README ekran görüntüleri (`docs/images/`).
-- `compose.yaml`, `compose.test.yaml` — geliştirme ve yalıtılmış test servis ortamları.
+- `docs/` — mimari notları (`docs/architecture.md`), mimari karar kayıtları (`docs/adr/`), işletim kılavuzu (`docs/operations.md`), performans bütçeleri (`docs/performance.md`), güvenlik kontrol listesi (`docs/security-checklist.md`) ve README ekran görüntüleri (`docs/images/`).
+- `compose.yaml`, `compose.test.yaml`, `compose.prod.yaml` — geliştirme, yalıtılmış test ve üretim servis ortamları.
 - `tasks.py` — projeler arası görev çalıştırıcı.
 
 ## Dokümantasyon
@@ -372,9 +377,10 @@ lattice/
 | Belge | İçerik |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Bileşenler, arka uç yapısı, kimlik doğrulama, hız sınırları, haritalar ve işlemler, gerçek zamanlı katman, API uç noktaları, ön uç ve düzenleyici, edge, test katmanları |
-| [docs/adr/](docs/adr/) | 0001-0017 numaralı mimari karar kayıtları: monorepo, ASGI yığını, oturumlar, hız sınırları, sahiplik, davetler, sinyal store'ları, arayüz kiti, edge ve CSP, tarayıcı oturumları, eşzamanlılık, sıralama anahtarları, geri alma, istemci kimlikleri, gerçek zamanlı biletler, jeton kovası, istemci uzlaştırması ve SVG tuvali |
+| [docs/adr/README.md](docs/adr/README.md) | 0001-0018 numaralı mimari karar kayıtlarının dizini (monorepo, ASGI yığını, oturumlar, hız sınırları, sahiplik, davetler, sinyal store'ları, arayüz kiti, edge ve CSP, tarayıcı oturumları, eşzamanlılık, sıralama anahtarları, geri alma, istemci kimlikleri, gerçek zamanlı biletler, jeton kovası, istemci uzlaştırması ve SVG tuvali, yayın kararları ve kabul edilen sapmalar) ve her birinin karara bağladığı konular |
+| [docs/operations.md](docs/operations.md) | Üretim ortamı: dağıtım, yapılandırma, vekil sunucu güveni, yedekleme, geri yükleme, yayın ve geri dönüş, duman testi |
 | [docs/performance.md](docs/performance.md) | Performans bütçeleri: yöntem, nerede zorunlu tutuldukları, son sayılar |
-| [docs/security-checklist.md](docs/security-checklist.md) | Güvenlik kontrol listesinin her maddesi; durumu, kanıtı ve açık kalan eksikle |
+| [docs/security-checklist.md](docs/security-checklist.md) | Güvenlik kontrol listesinin her maddesi; durumu ve kanıtıyla |
 | [contracts/](contracts/) | `openapi.yaml` (üretilmiş), `ws-protocol.md`, `shared-types/` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Dallar ve commit'ler, pull request öncesi kapılar, kurallar, sözleşme ve şema değişiklikleri, ham SQL envanteri |
 

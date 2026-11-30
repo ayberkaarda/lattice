@@ -8,8 +8,11 @@ require_production_safe(ENV)
 DEBUG = False
 LATTICE_IS_PRODUCTION = True
 
-# TLS terminates at the edge proxy, which sets X-Forwarded-Proto.
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# TLS terminates at the edge proxy, which sets X-Forwarded-Proto. uvicorn
+# (--proxy-headers, --forwarded-allow-ips <edge address>) applies it to the
+# request scheme only for connections from the edge. SECURE_PROXY_SSL_HEADER
+# stays unset on purpose: Django would read the raw header from any peer, so a
+# client reaching the backend directly could claim HTTPS.
 SECURE_SSL_REDIRECT = True
 # Probes reach the container over plain HTTP inside the private network.
 SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^readyz$"]

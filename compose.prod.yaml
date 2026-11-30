@@ -1,0 +1,263 @@
+# Production stack: one host, docker compose, TLS at the nginx edge.
+#
+#   cp deploy/prod.env.example .env.prod   # fill in every value, keep it private
+#   docker compose -f compose.prod.yaml --env-file .env.prod build
+#   docker compose -f compose.prod.yaml --env-file .env.prod up --detach --wait
+#
+# Nothing secret has a default here: every secret is required with ${VAR:?}
+# and comes from the env file. Images carry the immutable LATTICE_IMAGE_TAG, so
+# a rollback redeploys the previous tag. See docs/operations.md.
+name: lattice-prod
+
+x-backend-build: &backend-build
+  context: ./backend
+  dockerfile: Dockerfile
+  labels:
+    org.opencontainers.image.version: ${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+# Application containers run as the images' non-root users with a read-only
+# root filesystem and no Linux capabilities.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: config.settings.prod
+  LATTICE_SECRET_KEY: ${LATTICE_SECRET_KEY:?set LATTICE_SECRET_KEY (50+ random characters)}
+  LATTICE_DEBUG: "false"
+  LATTICE_ALLOWED_HOSTS: ${LATTICE_ALLOWED_HOSTS:?set LATTICE_ALLOWED_HOSTS to the public host name}
+  # The password is part of a URL: use URL-safe characters only.
+  LATTICE_DATABASE_URL: postgresql://${LATTICE_DB_USER:-lattice}:${LATTICE_DB_PASSWORD:?set LATTICE_DB_PASSWORD}@db:5432/${LATTICE_DB_NAME:-lattice}
+  LATTICE_REDIS_URL: redis://redis:6379/0
+  LATTICE_ALLOWED_ORIGINS: ${LATTICE_PUBLIC_ORIGIN:?set LATTICE_PUBLIC_ORIGIN to https://your.host}
+  LATTICE_FRONTEND_URL: ${LATTICE_PUBLIC_ORIGIN:?set LATTICE_PUBLIC_ORIGIN to https://your.host}
+  LATTICE_LOG_LEVEL: ${LATTICE_LOG_LEVEL:-INFO}
+  LATTICE_EMAIL_URL: ${LATTICE_EMAIL_URL:?set LATTICE_EMAIL_URL to an smtp:// URL}
+  LATTICE_EMAIL_FROM: ${LATTICE_EMAIL_FROM:?set LATTICE_EMAIL_FROM}
+  # Pool of ONE process; the web tier opens up to workers x this many connections.
+  LATTICE_DB_POOL_MIN_SIZE: ${LATTICE_DB_POOL_MIN_SIZE:-1}
+  LATTICE_DB_POOL_MAX_SIZE: ${LATTICE_DB_POOL_MAX_SIZE:-10}
+  LATTICE_DB_POOL_TIMEOUT: ${LATTICE_DB_POOL_TIMEOUT:-5}
+
+services:
+  db:
+    image: postgres:19.0
+    command: ["postgres", "-c", "max_connections=${LATTICE_DB_MAX_CONNECTIONS:-100}"]
+    environment:
+      POSTGRES_DB: ${LATTICE_DB_NAME:-lattice}
+      POSTGRES_USER: ${LATTICE_DB_USER:-lattice}
+      POSTGRES_PASSWORD: ${LATTICE_DB_PASSWORD:?set LATTICE_DB_PASSWORD}
+    volumes:
+      # PostgreSQL 18+ images keep PGDATA in a version-specific subdirectory
+      # (/var/lib/postgresql/19/docker), so the mount point is the parent.
+      - pgdata:/var/lib/postgresql
+    networks: [data]
+    restart: unless-stopped
+    shm_size: 256m
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:8.12.0
+    # Broker queue, channel layer, throttles and presence. The append-only file
+    # keeps queued mail across restarts; everything else is short-lived.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    <<: *hardening
+    image: ${LATTICE_BACKEND_IMAGE:-lattice-backend}:${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    build: *backend-build
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    environment: *backend-env
+    networks: [data]
+    restart: "no"
+    tmpfs:
+      - /tmp
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    <<: *hardening
+    image: ${LATTICE_BACKEND_IMAGE:-lattice-backend}:${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    build: *backend-build
+    # uvicorn trusts X-Forwarded-For/-Proto only from the edge, whose address
+    # is fixed on the edge network below; nginx overwrites those headers.
+    command:
+      - uvicorn
+      - config.asgi:application
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - ${LATTICE_WEB_WORKERS:-2}
+      - --lifespan
+      - "off"
+      - --no-server-header
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - ${LATTICE_EDGE_ADDRESS:-172.31.240.2}
+      - --ws-max-size
+      - "65536"
+    environment:
+      <<: *backend-env
+      # Same single address as the flag above (uvicorn's fallback variable).
+      FORWARDED_ALLOW_IPS: ${LATTICE_EDGE_ADDRESS:-172.31.240.2}
+    networks:
+      data: {}
+      edge: {}
+    restart: unless-stopped
+    # Lets open WebSocket connections close cleanly on a redeploy.
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "common.healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  worker:
+    <<: *hardening
+    image: ${LATTICE_BACKEND_IMAGE:-lattice-backend}:${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    build: *backend-build
+    command: ["celery", "-A", "config", "worker", "--loglevel", "INFO", "--concurrency", "${LATTICE_WORKER_CONCURRENCY:-2}"]
+    environment:
+      <<: *backend-env
+      # Each Celery child runs one task at a time and needs one connection.
+      LATTICE_DB_POOL_MIN_SIZE: "1"
+      LATTICE_DB_POOL_MAX_SIZE: "2"
+    # egress: outgoing mail to the SMTP relay.
+    networks: [data, egress]
+    restart: unless-stopped
+    tmpfs:
+      - /tmp
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping --timeout 5 --destination \"celery@$$HOSTNAME\""]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  beat:
+    <<: *hardening
+    image: ${LATTICE_BACKEND_IMAGE:-lattice-backend}:${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    build: *backend-build
+    command: ["celery", "-A", "config", "beat", "--scheduler", "config.celery:HeartbeatScheduler", "--loglevel", "INFO", "--schedule", "/run/beat/celerybeat-schedule"]
+    environment:
+      <<: *backend-env
+      LATTICE_DB_POOL_MIN_SIZE: "0"
+      LATTICE_DB_POOL_MAX_SIZE: "1"
+    networks: [data]
+    restart: unless-stopped
+    tmpfs:
+      - /tmp
+      - /run/beat:uid=10001,gid=10001,mode=0700
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "config/beat_health.py"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  edge:
+    <<: *hardening
+    image: ${LATTICE_EDGE_IMAGE:-lattice-edge}:${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: edge
+      additional_contexts:
+        edge-config: ./deploy/nginx
+      labels:
+        org.opencontainers.image.version: ${LATTICE_IMAGE_TAG:?set LATTICE_IMAGE_TAG to the release tag}
+    environment:
+      BACKEND_UPSTREAM: backend:8000
+      TLS_CERT_FILE: /run/edge-tls/tls.crt
+      TLS_KEY_FILE: /run/edge-tls/tls.key
+    ports:
+      - "${LATTICE_EDGE_BIND:-0.0.0.0}:${LATTICE_HTTPS_PORT:-443}:8443"
+      - "${LATTICE_EDGE_BIND:-0.0.0.0}:${LATTICE_HTTP_PORT:-80}:8080"
+    volumes:
+      # The operator's certificate chain (tls.crt) and key (tls.key), readable
+      # by the nginx user (uid 101). Never a self-signed one in production.
+      - ${LATTICE_TLS_DIR:?set LATTICE_TLS_DIR to the directory holding tls.crt and tls.key}:/run/edge-tls:ro
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=1777
+      # The image entrypoint renders the site templates here at start.
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    networks:
+      edge:
+        ipv4_address: ${LATTICE_EDGE_ADDRESS:-172.31.240.2}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/edge-healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+networks:
+  # Database and Redis: no route out, no published ports.
+  data:
+    internal: true
+  # Edge <-> backend. The fixed subnet gives the edge a fixed address, the only
+  # one the backend trusts for forwarded headers.
+  edge:
+    ipam:
+      config:
+        - subnet: ${LATTICE_EDGE_SUBNET:-172.31.240.0/29}
+          # Addresses handed out automatically (the backend) come from this
+          # range, so they never take the edge's fixed address.
+          ip_range: ${LATTICE_EDGE_IP_RANGE:-172.31.240.4/30}
+  egress: {}
+
+volumes:
+  pgdata:
+  redisdata:
