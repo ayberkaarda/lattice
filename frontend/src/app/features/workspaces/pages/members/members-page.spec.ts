@@ -410,7 +410,7 @@ describe('MembersPage', () => {
         }),
         previous_owner: member({ role: 'viewer' }),
       });
-      expect(await transferred).toBeNull();
+      expect((await transferred).status).toBe('done');
       close.next('viewer');
       await flush(fixture);
 
@@ -425,11 +425,28 @@ describe('MembersPage', () => {
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Members' }));
     });
 
+    it('neither demotes nor announces a transfer that was not sent', async () => {
+      const { fixture, backend, close, data, toasts, store } = await openTransfer();
+      // A role change of the recipient is still running.
+      await choose(fixture, 'Alan Turing', 'Make viewer');
+      expect(await data.transfer('editor')).toEqual({ status: 'busy' });
+      backend.expectNone((request) => request.method === 'POST');
+      expect(store.role()).toBe('owner');
+      expect(toasts.shown).toEqual([]);
+      expectCall(backend, 'PATCH', `${LIST}u-alan/`).flush(
+        member({ user_id: 'u-alan', display_name: 'Alan Turing', role: 'viewer' }),
+      );
+      await flush(fixture);
+      close.next(undefined);
+      await flush(fixture);
+      expect(store.role()).toBe('owner');
+    });
+
     it('reloads the workspace and the list when access changed', async () => {
       const { fixture, backend, close, data, toasts, store } = await openTransfer();
       const transferred = data.transfer('editor');
       fail(expectCall(backend, 'POST', TRANSFER), 'FORBIDDEN', 403);
-      expect((await transferred)?.reason).toBe('FORBIDDEN');
+      expect(await transferred).toMatchObject({ status: 'failed', error: { reason: 'FORBIDDEN' } });
       // The dialog shows the error; the page does not add a toast.
       expect(toasts.shown).toEqual([]);
       expectCall(backend, 'GET', WS).flush(workspace({ role: 'editor' }));
@@ -444,7 +461,10 @@ describe('MembersPage', () => {
       const { fixture, backend, close, data, toasts, store } = await openTransfer();
       const transferred = data.transfer('editor');
       fail(expectCall(backend, 'POST', TRANSFER), 'INACTIVE_USER', 409);
-      expect((await transferred)?.reason).toBe('INACTIVE_USER');
+      expect(await transferred).toMatchObject({
+        status: 'failed',
+        error: { reason: 'INACTIVE_USER' },
+      });
       expect(toasts.shown).toEqual([]);
       expect(store.role()).toBe('owner');
       backend.expectNone(() => true);
@@ -457,7 +477,10 @@ describe('MembersPage', () => {
       vi.spyOn(TestBed.inject(MembersApi), 'transferOwnership').mockReturnValueOnce(
         throwError(superseded),
       );
-      expect((await data.transfer('editor'))?.reason).toBe('SESSION_CHANGED');
+      expect(await data.transfer('editor')).toMatchObject({
+        status: 'failed',
+        error: { reason: 'SESSION_CHANGED' },
+      });
       close.next(undefined);
       await flush(fixture);
       expect(toasts.shown).toEqual([]);

@@ -24,7 +24,7 @@ import {
   MENU_IMPORTS,
   ToastService,
 } from '../../../../shared/ui';
-import { MembersStore } from '../../data/members.store';
+import { MembersStore, type TransferOutcome } from '../../data/members.store';
 import { WorkspaceStore } from '../../data/workspace.store';
 import { errorMessage, isAccessChange, isSuperseded } from '../../errors';
 import { ROLES, ROLE_LABELS, can, isRole } from '../../roles';
@@ -172,18 +172,17 @@ export class MembersPage {
     if (slug === null) {
       return;
     }
-    const ref = this.dialogs.open<
-      InvitationRole,
-      TransferOwnershipDialogData,
-      TransferOwnershipDialog
-    >(TransferOwnershipDialog, {
-      data: {
-        member,
-        workspaceName: this.workspace.workspace()?.name ?? '',
-        transfer: (ownRole) => this.sendTransfer(slug, member, ownRole),
+    const ref = this.dialogs.open<Role, TransferOwnershipDialogData, TransferOwnershipDialog>(
+      TransferOwnershipDialog,
+      {
+        data: {
+          member,
+          workspaceName: this.workspace.workspace()?.name ?? '',
+          transfer: (ownRole) => this.sendTransfer(slug, member, ownRole),
+        },
+        size: 'sm',
       },
-      size: 'sm',
-    });
+    );
     if ((await firstValueFrom(ref.closed)) !== undefined) {
       this.focusAfterRender(() => this.heading());
     }
@@ -265,31 +264,33 @@ export class MembersPage {
   }
 
   /**
-   * Sends a transfer for the dialog. The dialog shows errors itself; this reloads what a
-   * failure may have made stale and, on success, applies the new own role and confirms it
-   * (also when the dialog was closed meanwhile).
+   * Sends a transfer for the dialog, which shows every outcome but success itself. The own role
+   * and the confirmation follow only a transfer the server confirmed, with the role it
+   * returned (also when the dialog was closed meanwhile). A failure reloads what it may have
+   * made stale.
    */
   private async sendTransfer(
     slug: string,
     member: Member,
     ownRole: InvitationRole,
-  ): Promise<ApiError | null> {
-    const error = await this.store.transferOwnership(slug, member.user_id, ownRole);
-    if (error === null) {
+  ): Promise<TransferOutcome> {
+    const outcome = await this.store.transferOwnership(slug, member.user_id, ownRole);
+    if (outcome.status === 'done') {
+      const role = outcome.previousOwner.role;
       if (this.workspace.slug() === slug) {
-        this.workspace.setOwnRole(ownRole);
+        this.workspace.setOwnRole(role);
       }
       this.toasts.show({
         tone: 'success',
-        message: $localize`:@@workspaces.transfer.done:${member.display_name}:name: is now an owner. You are now ${ROLE_LABELS[ownRole]}:role:.`,
+        message: $localize`:@@workspaces.transfer.done:${member.display_name}:name: is now an owner. You are now ${ROLE_LABELS[role]}:role:.`,
       });
-    } else if (isSuperseded(error)) {
+    } else if (outcome.status === 'failed' && isSuperseded(outcome.error)) {
       void this.workspace.refresh();
-    } else if (isAccessChange(error)) {
+    } else if (outcome.status === 'failed' && isAccessChange(outcome.error)) {
       void this.workspace.refresh();
       void this.store.reload();
     }
-    return error;
+    return outcome;
   }
 
   /** Shows the failure; reloads what it may have made stale (roles, membership, owner count). */
