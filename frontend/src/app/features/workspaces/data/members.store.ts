@@ -11,7 +11,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AuthStore } from '../../../core/auth/auth.store';
 import { type ApiError, toApiError } from '../../../core/http/api-error';
-import type { Member, Role } from '../../../core/http/api-schema';
+import type { InvitationRole, Member, Role } from '../../../core/http/api-schema';
 import { MembersApi } from '../../../core/http/members-api';
 import { isSuperseded } from '../errors';
 import {
@@ -24,7 +24,7 @@ import {
 export const MEMBER_PAGE_SIZE = 100;
 
 /** What is running for one member row. */
-export type MemberBusy = 'role' | 'remove';
+export type MemberBusy = 'role' | 'remove' | 'transfer';
 
 interface MembersState extends PagedState<Member> {
   readonly slug: string | null;
@@ -38,7 +38,10 @@ function without(
   return Object.fromEntries(Object.entries(busy).filter(([id]) => id !== userId));
 }
 
-/** Members of the open workspace: list, change a role, remove someone, or leave. */
+/**
+ * Members of the open workspace: list, change a role, hand ownership to someone, remove
+ * someone, or leave.
+ */
 export const MembersStore = signalStore(
   withState<MembersState>({ ...initialPagedState<Member>(), slug: null, busy: {} }),
   withProps(() => ({
@@ -191,6 +194,54 @@ export const MembersStore = signalStore(
         } finally {
           if (showing && store.slug() === slug) {
             setBusy(userId, null);
+          }
+        }
+      },
+
+      /**
+       * Makes `userId` an owner of `slug` and gives the caller `ownRole`, in one request. Unlike
+       * a role change nothing is shown before the server agrees: both rows are busy meanwhile,
+       * then show the memberships the server returned. A transfer while one is running for
+       * either row is not sent. Resolves to the error, or to null on success.
+       */
+      async transferOwnership(
+        slug: string,
+        userId: string,
+        ownRole: InvitationRole,
+      ): Promise<ApiError | null> {
+        const showing = store.slug() === slug;
+        const selfId = store.selfId();
+        const rows = selfId === null ? [userId] : [userId, selfId];
+        if (showing && rows.some((id) => store.busy()[id] !== undefined)) {
+          return null;
+        }
+        if (showing) {
+          rows.forEach((id) => {
+            setBusy(id, 'transfer');
+          });
+        }
+        try {
+          const result = await firstValueFrom(
+            store._api.transferOwnership(slug, { user_id: userId, own_role: ownRole }),
+          );
+          if (showing && store.slug() === slug) {
+            for (const updated of [result.owner, result.previous_owner]) {
+              replace(updated.user_id, () => updated);
+            }
+            void store._pages.invalidate(fetchPage);
+          }
+          return null;
+        } catch (caught: unknown) {
+          const error = toApiError(caught);
+          if (showing && store.slug() === slug && isSuperseded(error)) {
+            void store._pages.first(fetchPage);
+          }
+          return error;
+        } finally {
+          if (showing && store.slug() === slug) {
+            rows.forEach((id) => {
+              setBusy(id, null);
+            });
           }
         }
       },

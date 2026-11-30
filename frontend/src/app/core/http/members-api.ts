@@ -2,13 +2,26 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { type Observable, map } from 'rxjs';
 
-import type { JsonResponse, Member, MemberListQuery, MemberRoleRequest } from './api-schema';
+import type {
+  JsonRequest,
+  JsonResponse,
+  Member,
+  MemberListQuery,
+  MemberRoleRequest,
+} from './api-schema';
 import { ApiUrl } from './api-url';
-import { isMember, isMemberPage, validated } from './response-guards';
+import { type Guard, isMember, isMemberPage, objectOf, validated } from './response-guards';
 import { type KeysetPager, createKeysetPager } from './keyset';
 import { toHttpParams } from './query-params';
 
 export type MemberPage = JsonResponse<'members_list', 200>;
+export type OwnershipTransferRequest = JsonRequest<'members_transfer_ownership'>;
+export type OwnershipTransfer = JsonResponse<'members_transfer_ownership', 200>;
+
+const isOwnershipTransfer: Guard<OwnershipTransfer> = objectOf<OwnershipTransfer>({
+  owner: isMember,
+  previous_owner: isMember,
+});
 
 /** Typed calls to `/workspaces/{slug}/members/`. */
 @Injectable({ providedIn: 'root' })
@@ -39,6 +52,16 @@ export class MembersApi {
         body,
       )
       .pipe(validated(isMember, 'member'));
+  }
+
+  /**
+   * Makes another member an owner and gives the caller `own_role` (editor or viewer) in one
+   * step. Resolves to both memberships as they are afterwards.
+   */
+  transferOwnership(slug: string, body: OwnershipTransferRequest): Observable<OwnershipTransfer> {
+    return this.http
+      .post<unknown>(this.url.to('/workspaces/{slug}/ownership-transfer/', { slug }), body)
+      .pipe(validated(isOwnershipTransfer, 'ownership transfer'));
   }
 
   /** Removes a member, or leaves the workspace when `userId` is the caller. */

@@ -169,6 +169,93 @@ describe('MembersStore', () => {
     expect((await removed)?.reason).toBe('FORBIDDEN');
     expect(store.items().find((item) => item.user_id === 'u-alan')?.role).toBe('editor');
   });
+  describe('ownership transfer', () => {
+    const TRANSFER = '/workspaces/research-lab/ownership-transfer/';
+
+    function roleOf(store: MembersStore, userId: string): string | undefined {
+      return store.items().find((item) => item.user_id === userId)?.role;
+    }
+
+    it('waits for the server, then shows both new roles', async () => {
+      const { store, backend } = await loaded();
+      const transferred = store.transferOwnership('research-lab', 'u-alan', 'viewer');
+      // Nothing changes before the server agrees; both rows are busy meanwhile.
+      expect(roleOf(store, 'u-alan')).toBe('editor');
+      expect(store.busy()).toEqual({ 'u-alan': 'transfer', [TEST_USER.id]: 'transfer' });
+      // A second transfer while one runs is not sent.
+      expect(await store.transferOwnership('research-lab', 'u-edsger', 'editor')).toBeNull();
+
+      const request = expectCall(backend, 'POST', TRANSFER);
+      expect(request.request.body).toEqual({ user_id: 'u-alan', own_role: 'viewer' });
+      request.flush({
+        owner: member({ user_id: 'u-alan', display_name: 'Alan Turing', role: 'owner' }),
+        previous_owner: member({ role: 'viewer' }),
+      });
+      expect(await transferred).toBeNull();
+      expect(roleOf(store, 'u-alan')).toBe('owner');
+      expect(roleOf(store, TEST_USER.id)).toBe('viewer');
+      expect(store.self()?.role).toBe('viewer');
+      expect(store.busy()).toEqual({});
+    });
+
+    it.each([
+      ['FORBIDDEN', 403],
+      ['NOT_FOUND', 404],
+      ['INACTIVE_USER', 409],
+      ['INVALID_PAYLOAD', 422],
+      ['RATE_LIMITED', 429],
+      ['SERVICE_UNAVAILABLE', 503],
+    ] as const)('keeps every role when the server answers %s', async (reason, status) => {
+      const { store, backend } = await loaded();
+      const transferred = store.transferOwnership('research-lab', 'u-alan', 'editor');
+      // A POST is never retried, so a 503 is reported at once like the others.
+      fail(expectCall(backend, 'POST', TRANSFER), reason, status);
+      expect((await transferred)?.reason).toBe(reason);
+      expect(roleOf(store, 'u-alan')).toBe('editor');
+      expect(roleOf(store, TEST_USER.id)).toBe('owner');
+      expect(store.busy()).toEqual({});
+    });
+
+    it('transfers in the confirmed workspace without touching the open list', async () => {
+      const { store, backend } = await loaded();
+      const transferred = store.transferOwnership('beta', 'u-alan', 'editor');
+      expect(store.busy()).toEqual({});
+      expectCall(backend, 'POST', '/workspaces/beta/ownership-transfer/').flush({
+        owner: member({ user_id: 'u-alan', role: 'owner' }),
+        previous_owner: member({ role: 'editor' }),
+      });
+      expect(await transferred).toBeNull();
+      expect(roleOf(store, 'u-alan')).toBe('editor');
+    });
+
+    it('drops a late answer after another workspace opened', async () => {
+      const { store, backend } = await loaded();
+      const transferred = store.transferOwnership('research-lab', 'u-alan', 'editor');
+      const switched = store.load('beta');
+      expectCall(backend, 'GET', '/workspaces/beta/members/').flush(page(team()));
+      await switched;
+      expectCall(backend, 'POST', TRANSFER).flush({
+        owner: member({ user_id: 'u-alan', role: 'owner' }),
+        previous_owner: member({ role: 'editor' }),
+      });
+      expect(await transferred).toBeNull();
+      expect(roleOf(store, 'u-alan')).toBe('editor');
+      expect(store.busy()).toEqual({});
+    });
+
+    it('reads the list again when the session changed meanwhile', async () => {
+      const { store, backend } = await loaded();
+      vi.spyOn(TestBed.inject(MembersApi), 'transferOwnership').mockReturnValueOnce(
+        throwError(superseded),
+      );
+      const error = await store.transferOwnership('research-lab', 'u-alan', 'editor');
+      expect(error?.reason).toBe('SESSION_CHANGED');
+      expect(store.busy()).toEqual({});
+      expectCall(backend, 'GET', LIST).flush(page(team()));
+      await settle();
+    });
+  });
+
   it('appends later pages without members it already shows or removed', async () => {
     const { store, backend } = await loaded(team(), 'c2');
     const removed = store.remove('research-lab', 'u-edsger');
