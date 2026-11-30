@@ -213,12 +213,51 @@ describe('A busy dialog', () => {
     return { ...view, result };
   }
 
-  it('cannot be closed from its close button, Escape or the backdrop while busy', async () => {
-    const { fixture, result } = await openBusy();
+  /** Opens the busy dialog from a focused button, as a page would. */
+  async function openFromButton(busy: boolean) {
+    BusyDialog.busy.set(busy);
+    const view = await setup();
+    const opener = document.createElement('button');
+    opener.textContent = 'Publish';
+    document.body.append(opener);
+    opener.focus();
+    const result = { value: 'pending' as unknown };
+    view.fixture.componentInstance.dialogs.open<string>(BusyDialog).closed.subscribe((value) => {
+      result.value = value;
+    });
+    await view.fixture.whenStable();
+    return { ...view, opener, result };
+  }
+
+  function backdrop(): HTMLElement {
+    const element = document.querySelector<HTMLElement>('.lt-dialog-backdrop');
+    if (element === null) {
+      throw new Error('No dialog backdrop');
+    }
+    return element;
+  }
+
+  it('closes from the backdrop while idle and returns focus to the opener', async () => {
+    const { fixture, opener, result } = await openFromButton(false);
+    fireEvent.click(backdrop());
+    await fixture.whenStable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('ignores the close button, Escape and the backdrop only while busy', async () => {
+    const { fixture, opener, result } = await openFromButton(false);
     const close = screen.getByRole<HTMLButtonElement>('button', { name: 'Close dialog' });
+    expect(close.disabled).toBe(false);
+
+    BusyDialog.busy.set(true);
+    await fixture.whenStable();
     expect(close.disabled).toBe(true);
     fireEvent.click(close);
     escape();
+    fireEvent.click(backdrop());
     await fixture.whenStable();
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(result.value).toBe('pending');
@@ -226,10 +265,28 @@ describe('A busy dialog', () => {
     BusyDialog.busy.set(false);
     await fixture.whenStable();
     expect(close.disabled).toBe(false);
+    fireEvent.click(backdrop());
+    await fixture.whenStable();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('closes on Escape once the work that started busy has ended', async () => {
+    const { fixture, opener, result } = await openFromButton(true);
+    escape();
+    await fixture.whenStable();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    BusyDialog.busy.set(false);
+    await fixture.whenStable();
     escape();
     await fixture.whenStable();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(result.value).toBeUndefined();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 
   it('stays non-dismissible after the work ends when it was opened that way', async () => {
